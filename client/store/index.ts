@@ -15,6 +15,7 @@ import adminPaymentsReducer from "./slices/adminPaymentsSlice";
 import adminHostsReducer from "./slices/adminHostsSlice";
 import adminMarinasReducer from "./slices/adminMarinasSlice";
 import hostOnboardingReducer from "./slices/hostOnboardingSlice";
+import contentReducer from "./slices/contentSlice";
 
 export const store = configureStore({
   reducer: {
@@ -32,6 +33,7 @@ export const store = configureStore({
     adminHosts: adminHostsReducer,
     adminMarinas: adminMarinasReducer,
     hostOnboarding: hostOnboardingReducer,
+    content: contentReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

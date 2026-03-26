@@ -189,14 +189,17 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       boxShadow: {
-        'ocean-sm': '0 1px 2px 0 rgba(2, 132, 199, 0.1)',
-        'ocean-md': '0 4px 6px -1px rgba(2, 132, 199, 0.1), 0 2px 4px -1px rgba(2, 132, 199, 0.06)',
-        'ocean-lg': '0 10px 15px -3px rgba(2, 132, 199, 0.1), 0 4px 6px -2px rgba(2, 132, 199, 0.05)',
-        'glow': '0 0 15px rgba(2, 132, 199, 0.3)',
+        "ocean-sm": "0 1px 2px 0 rgba(2, 132, 199, 0.1)",
+        "ocean-md":
+          "0 4px 6px -1px rgba(2, 132, 199, 0.1), 0 2px 4px -1px rgba(2, 132, 199, 0.06)",
+        "ocean-lg":
+          "0 10px 15px -3px rgba(2, 132, 199, 0.1), 0 4px 6px -2px rgba(2, 132, 199, 0.05)",
+        glow: "0 0 15px rgba(2, 132, 199, 0.3)",
       },
       backgroundImage: {
-        'gradient-ocean': 'linear-gradient(135deg, #0284c7 0%, #075985 100%)',
-        'gradient-hero': 'linear-gradient(135deg, #1e293b 0%, #0369a1 50%, #0284c7 100%)',
+        "gradient-ocean": "linear-gradient(135deg, #0284c7 0%, #075985 100%)",
+        "gradient-hero":
+          "linear-gradient(135deg, #1e293b 0%, #0369a1 50%, #0284c7 100%)",
       },
       keyframes: {
         "accordion-down": {
@@ -222,5 +225,5 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography")],
 } satisfies Config;

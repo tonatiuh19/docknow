@@ -413,3 +413,16 @@ export type MarinaAvailabilityApiResponse = ApiResponse<AvailabilityResponse>;
 export type PaymentIntentApiResponse = ApiResponse<PaymentIntentResponse>;
 export type BookingConfirmationApiResponse =
   ApiResponse<BookingConfirmationResponse>;
+
+// Content pages (Terms of Service, Privacy Policy, etc.)
+export interface ContentPage {
+  id: number;
+  slug: string;
+  title_en: string;
+  title_es: string;
+  content_en: string;
+  content_es: string;
+  updated_at: string;
+}
+
+export type ContentPageApiResponse = ApiResponse<ContentPage>;

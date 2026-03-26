@@ -25,6 +25,8 @@ import AdminMarinas from "./pages/admin/Marinas";
 import AdminHosts from "./pages/admin/Hosts";
 import AdminPreCheckout from "./pages/admin/PreCheckout";
 import BecomeHost from "./pages/BecomeHost";
+import Terms from "./pages/Terms";
+import Privacy from "./pages/Privacy";
 
 const AppRoutes = () => (
   <>
@@ -35,6 +37,8 @@ const AppRoutes = () => (
       <Route path="/discover" element={<Discover />} />
       <Route path="/discover/:slug" element={<MarinaDetail />} />
       <Route path="/become-a-member" element={<BecomeHost />} />
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/privacy" element={<Privacy />} />
 
       {/* User Protected Routes */}
       <Route

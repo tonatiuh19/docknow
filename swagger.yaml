@@ -2450,6 +2450,50 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   # ════════════════════════════════════════════════════════
+  # CONTENT PAGES
+  # ════════════════════════════════════════════════════════
+  /content/{slug}:
+    get:
+      tags: [Content]
+      summary: Get a content page by slug
+      operationId: getContentPage
+      description: |
+        Returns a content page (e.g. terms-of-service, privacy-policy) by its slug.
+        Content is available in English (`content_en`) and Spanish (`content_es`).
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+            enum: [terms-of-service, privacy-policy]
+          description: The URL slug of the content page
+      responses:
+        "200":
+          description: Content page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      slug: { type: string }
+                      title_en: { type: string }
+                      title_es: { type: string }
+                      content_en: { type: string }
+                      content_es: { type: string }
+                      updated_at: { type: string, format: date-time }
+        "404":
+          description: Content page not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  # ════════════════════════════════════════════════════════
   # PAYMENTS CONFIG
   # ════════════════════════════════════════════════════════
   /payments/config:

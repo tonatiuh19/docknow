@@ -96,7 +96,8 @@ async function getStripeClient(isMobileApp: boolean): Promise<Stripe> {
   if (!isMobileApp) {
     return stripe;
   }
-  const useTestMode = process.env.NODE_ENV !== "production";
+  /* const useTestMode = process.env.NODE_ENV !== "production"; */
+  const useTestMode = true;
   const rows = await query<EnvironmentKey[]>(
     `SELECT key_string
      FROM environment_keys
@@ -134,7 +135,8 @@ const handleGetPaymentsConfig = async (
   res: Response,
 ): Promise<void> => {
   try {
-    const useTestMode = process.env.NODE_ENV !== "production";
+    /*  const useTestMode = process.env.NODE_ENV !== "production"; */
+    const useTestMode = true;
     const testFlag = useTestMode ? 1 : 0;
 
     const rows = await query<EnvironmentKey[]>(
@@ -227,7 +229,8 @@ const handleUpsertEnvironmentKey = async (
       return;
     }
 
-    const testFlag = isTest ? 1 : 0;
+    /* const testFlag = isTest ? 1 : 0; */
+    const testFlag = true;
 
     const rows = await query<EnvironmentKey[]>(
       `SELECT id
@@ -7474,6 +7477,53 @@ const handleTrackHomeVisitor = async (req: Request, res: Response) => {
 };
 
 // =====================================================
+// CONTENT PAGES ROUTES
+// =====================================================
+
+interface ContentPageRow extends RowDataPacket {
+  id: number;
+  slug: string;
+  title_en: string;
+  title_es: string;
+  content_en: string;
+  content_es: string;
+  updated_at: string;
+}
+
+/**
+ * GET /api/content/:slug
+ * Returns a content page (terms-of-service, privacy-policy, etc.) by slug.
+ */
+const handleGetContentPage = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { slug } = req.params;
+
+    const rows = await query<ContentPageRow[]>(
+      `SELECT id, slug, title_en, title_es, content_en, content_es, updated_at
+       FROM content_pages
+       WHERE slug = ?
+       LIMIT 1`,
+      [slug],
+    );
+
+    if (!rows[0]) {
+      res.status(404).json({ success: false, error: "Content page not found" });
+      return;
+    }
+
+    res.json({ success: true, data: rows[0] });
+  } catch (error) {
+    console.error("[handleGetContentPage] Error:", error);
+    res
+      .status(500)
+      .json({ success: false, error: "Failed to fetch content page" });
+  }
+};
+
+// =====================================================
 // ADMIN ROUTES
 // =====================================================
 
@@ -7981,6 +8031,9 @@ function createServer() {
 
   // Tracking routes
   expressApp.post("/api/track-home-visitor", handleTrackHomeVisitor);
+
+  // Content pages routes
+  expressApp.get("/api/content/:slug", handleGetContentPage);
 
   // Admin routes
   expressApp.get("/api/admin/home-analytics", handleAdminHomeAnalytics);
