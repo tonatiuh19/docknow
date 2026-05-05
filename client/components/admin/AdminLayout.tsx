@@ -7,6 +7,7 @@ import {
   DollarSign,
   Building2,
   ClipboardCheck,
+  LifeBuoy,
   Menu,
   X,
   LogOut,
@@ -71,6 +72,11 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       name: "Pre-Checkout",
       href: "/admin/pre-checkout",
       icon: ClipboardCheck,
+    },
+    {
+      name: "Support Tickets",
+      href: "/admin/support",
+      icon: LifeBuoy,
     },
   ];
 

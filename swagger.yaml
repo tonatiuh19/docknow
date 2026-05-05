@@ -1105,6 +1105,82 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /user/deactivate/request:
+    post:
+      tags: [User Profile]
+      summary: Request account deactivation — sends OTP to the account email
+      operationId: requestDeactivationCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, example: "user@example.com" }
+      responses:
+        "200":
+          description: OTP sent (generic response to prevent email enumeration)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string, example: "If an account with that email exists, a verification code has been sent." }
+        "400":
+          description: Email missing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /user/deactivate/confirm:
+    post:
+      tags: [User Profile]
+      summary: Confirm account deactivation with OTP — permanently soft-deletes the account
+      operationId: confirmDeactivation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email, example: "user@example.com" }
+                code: { type: string, example: "482916" }
+      responses:
+        "200":
+          description: Account deactivated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string, example: "Account deactivated successfully" }
+        "400":
+          description: Missing email or code
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401":
+          description: Invalid or expired code
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   # ════════════════════════════════════════════════════════
   # BOOKINGS
   # ════════════════════════════════════════════════════════
@@ -2328,6 +2404,84 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /support/admin/tickets:
+    get:
+      tags: [Support]
+      summary: Admin — list all support tickets with optional filters
+      operationId: adminGetAllTickets
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: priority
+          schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: List of tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SupportTicket" }
+                  total: { type: integer }
+
+  /support/admin/tickets/{ticketNumber}/status:
+    patch:
+      tags: [Support]
+      summary: Admin — update ticket status
+      operationId: adminUpdateTicketStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: ticketNumber
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [open, in_progress, waiting_customer, resolved, closed]
+      responses:
+        "200":
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      ticketNumber: { type: string }
+                      status: { type: string }
 
   # ════════════════════════════════════════════════════════
   # STRIPE

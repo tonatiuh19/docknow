@@ -426,3 +426,104 @@ export interface ContentPage {
 }
 
 export type ContentPageApiResponse = ApiResponse<ContentPage>;
+
+// ─── FAQ ────────────────────────────────────────────────────────────
+export interface FaqCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  icon: string;
+  order_index: number;
+  question_count: number;
+}
+
+export interface FaqQuestion {
+  id: number;
+  question: string;
+  answer: string;
+  slug: string;
+  views_count: number;
+  helpful_count: number;
+  not_helpful_count: number;
+  is_featured: boolean;
+  category_id: number;
+  category_name: string;
+  category_slug: string;
+  category_icon?: string;
+}
+
+export type FaqCategoriesApiResponse = ApiResponse<FaqCategory[]>;
+export type FaqQuestionsApiResponse = ApiResponse<FaqQuestion[]>;
+
+// ─── Support Tickets ─────────────────────────────────────────────────
+export type SupportTicketCategory =
+  | "booking"
+  | "payment"
+  | "technical"
+  | "account"
+  | "marina"
+  | "other";
+
+export type SupportTicketPriority = "low" | "medium" | "high" | "urgent";
+
+export type SupportTicketStatus =
+  | "open"
+  | "in_progress"
+  | "waiting_customer"
+  | "resolved"
+  | "closed";
+
+export interface SupportTicket {
+  id: number;
+  ticket_number: string;
+  user_id?: number;
+  name: string;
+  email: string;
+  phone?: string;
+  subject: string;
+  category: SupportTicketCategory;
+  priority: SupportTicketPriority;
+  status: SupportTicketStatus;
+  message: string;
+  booking_id?: number;
+  booking_number?: string;
+  created_at: string;
+  updated_at: string;
+  resolved_at?: string;
+}
+
+export interface SupportTicketMessage {
+  id: number;
+  sender_type: "user" | "admin";
+  sender_name: string;
+  message: string;
+  is_internal_note: boolean;
+  created_at: string;
+}
+
+export interface SupportTicketDetail extends SupportTicket {
+  messages: SupportTicketMessage[];
+}
+
+export interface CreateSupportTicketRequest {
+  name: string;
+  email: string;
+  phone?: string;
+  subject: string;
+  category: SupportTicketCategory;
+  priority?: SupportTicketPriority;
+  message: string;
+  bookingId?: number;
+}
+
+export interface CreateSupportTicketResponse {
+  ticketId: number;
+  ticketNumber: string;
+  message: string;
+}
+
+export type SupportTicketsApiResponse = ApiResponse<SupportTicket[]>;
+export type SupportTicketDetailApiResponse = ApiResponse<SupportTicketDetail>;
+export type CreateSupportTicketApiResponse =
+  ApiResponse<CreateSupportTicketResponse>;

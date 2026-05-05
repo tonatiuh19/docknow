@@ -1,7 +1,19 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Menu, X, Anchor, Search, Calendar, User, LogOut } from "lucide-react";
+import {
+  Menu,
+  X,
+  Anchor,
+  Search,
+  Calendar,
+  User,
+  LogOut,
+  LifeBuoy,
+  Tag,
+  Building2,
+  PlusCircle,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -47,6 +59,9 @@ const Navigation = () => {
 
   const navItems = [
     { href: "/discover", label: "Discover Ports", icon: Search },
+    { href: "/pricing", label: "Pricing", icon: Tag },
+    { href: "/for-marinas", label: "For Marinas", icon: Building2 },
+    { href: "/become-a-member", label: "List Your Venue", icon: PlusCircle },
     ...(isAuthenticated && user
       ? [{ href: "/reservations", label: "My Reservations", icon: Calendar }]
       : []),
@@ -54,10 +69,16 @@ const Navigation = () => {
 
   const isActive = (path: string) => location.pathname === path;
 
+  // Pages with dark hero images where transparent navbar works; all others need dark navbar immediately
+  const hasDarkHero =
+    location.pathname === "/" || location.pathname.startsWith("/discover");
+
+  const isDark = hasDarkHero ? scrolled : true;
+
   return (
     <nav
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        scrolled
+        isDark
           ? "bg-navy-950/80 backdrop-blur-lg border-b border-white/10 py-2"
           : "bg-transparent py-4"
       }`}
@@ -77,16 +98,13 @@ const Navigation = () => {
             </motion.div>
           </Link>
 
-          {/* Desktop Navigation - empty center */}
-          <div className="hidden md:flex items-center justify-center space-x-2" />
-
-          {/* Right Side Actions */}
-          <div className="hidden md:flex items-center space-x-3">
+          {/* Desktop Navigation - center */}
+          <div className="hidden md:flex items-center justify-center space-x-1">
             {navItems.map((item) => (
               <Link
                 key={item.href}
                 to={item.href}
-                className={`relative flex items-center space-x-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
+                className={`relative flex items-center space-x-2 px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
                   isActive(item.href)
                     ? "text-white"
                     : "text-navy-100 hover:text-white hover:bg-white/5"
@@ -94,7 +112,7 @@ const Navigation = () => {
               >
                 {isActive(item.href) && (
                   <motion.div
-                    layoutId="nav-pill"
+                    layoutId="nav-pill-center"
                     className="absolute inset-0 bg-white/10 rounded-xl"
                     transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                   />
@@ -103,6 +121,10 @@ const Navigation = () => {
                 <span>{item.label}</span>
               </Link>
             ))}
+          </div>
+
+          {/* Right Side Actions */}
+          <div className="hidden md:flex items-center space-x-3">
             {isAuthenticated && user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -142,6 +164,15 @@ const Navigation = () => {
                     >
                       <User className="w-4 h-4 mr-2" />
                       Profile Settings
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild className="cursor-pointer">
+                    <Link
+                      to="/help"
+                      className="flex items-center text-navy-100 hover:text-white hover:bg-white/5"
+                    >
+                      <LifeBuoy className="w-4 h-4 mr-2" />
+                      Help Center
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="bg-white/10" />
@@ -226,15 +257,25 @@ const Navigation = () => {
                       </Button>
                     </>
                   ) : (
-                    <Button
-                      onClick={() => {
-                        setShowSignInModal(true);
-                        setIsOpen(false);
-                      }}
-                      className="bg-gradient-ocean text-white border-none rounded-xl py-6 mt-2"
-                    >
-                      Sign In
-                    </Button>
+                    <>
+                      <Link
+                        to="/help"
+                        onClick={() => setIsOpen(false)}
+                        className="flex items-center space-x-3 px-4 py-3 rounded-xl text-base font-medium text-navy-100 hover:text-white hover:bg-white/5"
+                      >
+                        <LifeBuoy className="w-5 h-5" />
+                        <span>Help Center</span>
+                      </Link>
+                      <Button
+                        onClick={() => {
+                          setShowSignInModal(true);
+                          setIsOpen(false);
+                        }}
+                        className="bg-gradient-ocean text-white border-none rounded-xl py-6 mt-2"
+                      >
+                        Sign In
+                      </Button>
+                    </>
                   )}
                 </div>
               </div>

@@ -37,6 +37,10 @@ import {
   X,
   Lock,
   Anchor,
+  Layers,
+  Wrench,
+  DollarSign,
+  Check,
 } from "lucide-react";
 
 const Index = () => {
@@ -492,6 +496,114 @@ const Index = () => {
         </div>
       </section>
 
+      {/* Services Section */}
+      <section className="py-16 sm:py-28 bg-white border-t border-navy-100">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center mb-16"
+          >
+            <div className="inline-flex items-center gap-2 px-4 py-2 bg-ocean-100 rounded-full text-ocean-700 font-bold text-sm mb-6">
+              <Anchor className="w-4 h-4" />
+              Booking Services
+            </div>
+            <h2 className="text-4xl md:text-5xl font-bold text-navy-900 mb-4">
+              Every Way to Dock, Covered
+            </h2>
+            <p className="text-xl text-navy-500 max-w-2xl mx-auto">
+              From wet slips to full shipyard services — book exactly what your
+              vessel needs, at marinas worldwide.
+            </p>
+          </motion.div>
+
+          <div className="grid md:grid-cols-3 gap-8 mb-12">
+            {(
+              [
+                {
+                  icon: Anchor,
+                  title: "Marina Slip",
+                  subtitle: "Wet berthing",
+                  description:
+                    "Secure berthing in a fully-equipped wet slip. Choose from thousands of marinas with electricity, water, WiFi, and fuel docks.",
+                  gradient: "from-ocean-500 to-ocean-600",
+                  badge: "Most Popular",
+                },
+                {
+                  icon: Layers,
+                  title: "Dry Stack Storage",
+                  subtitle: "Ashore storage",
+                  description:
+                    "Forklift-based dry storage for your vessel. Launched on demand whenever you're ready to hit the water — no hauling required.",
+                  gradient: "from-navy-600 to-navy-800",
+                  badge: null,
+                },
+                {
+                  icon: Wrench,
+                  title: "Shipyard Services",
+                  subtitle: "Maintenance & haul-out",
+                  description:
+                    "Bottom paint, haul-outs, engine service, and full shipyard work — all bookable through DockNow at certified boatyards.",
+                  gradient: "from-ocean-700 to-navy-900",
+                  badge: null,
+                },
+              ] as const
+            ).map((service, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 30 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -6 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.1 }}
+                className="relative group rounded-[2rem] bg-white border border-navy-100 shadow-lg shadow-navy-200/40 hover:shadow-xl hover:shadow-ocean-500/15 transition-all duration-300 overflow-hidden"
+              >
+                {service.badge && (
+                  <div className="absolute top-5 right-5 z-10 bg-ocean-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow">
+                    {service.badge}
+                  </div>
+                )}
+                <div className={`bg-gradient-to-br ${service.gradient} p-8`}>
+                  <div className="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center mb-5">
+                    <service.icon className="w-7 h-7 text-white" />
+                  </div>
+                  <p className="text-white/60 text-sm font-semibold uppercase tracking-widest mb-1">
+                    {service.subtitle}
+                  </p>
+                  <h3 className="text-2xl font-bold text-white">
+                    {service.title}
+                  </h3>
+                </div>
+                <div className="p-8">
+                  <p className="text-navy-500 leading-relaxed">
+                    {service.description}
+                  </p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center"
+          >
+            <Button
+              variant="outline"
+              className="h-12 px-10 rounded-xl border-navy-200 text-navy-900 hover:bg-navy-50 font-bold text-base inline-flex items-center gap-2"
+              asChild
+            >
+              <Link to="/for-marinas">
+                Explore Our Services
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </Button>
+          </motion.div>
+        </div>
+      </section>
+
       {/* Why Choose Section */}
       <section className="py-16 sm:py-32 bg-navy-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -829,6 +941,141 @@ const Index = () => {
               </div>
             </motion.div>
           </div>
+        </div>
+      </section>
+
+      {/* Pricing Overview Section */}
+      <section className="py-16 sm:py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center mb-12"
+          >
+            <div className="inline-flex items-center gap-2 px-4 py-2 bg-ocean-100 rounded-full text-ocean-700 font-bold text-sm mb-6">
+              <DollarSign className="w-4 h-4" />
+              Pricing for Marina Operators
+            </div>
+            <h2 className="text-4xl font-bold text-navy-900 mb-4">
+              Simple, Transparent Plans
+            </h2>
+            <p className="text-lg text-navy-500 max-w-xl mx-auto">
+              No subscriptions for boaters. Clear transaction-based fees for
+              marina operators — start free, scale as you grow.
+            </p>
+          </motion.div>
+
+          <div className="grid md:grid-cols-3 gap-6 mb-10">
+            {(
+              [
+                {
+                  name: "Starter",
+                  price: "Free",
+                  period: "to list",
+                  highlight: false,
+                  features: [
+                    "Up to 10 slips",
+                    "Basic booking calendar",
+                    "5% transaction fee",
+                  ],
+                },
+                {
+                  name: "Professional",
+                  price: "Contact Us",
+                  period: "for pricing",
+                  highlight: true,
+                  features: [
+                    "Unlimited slip listings",
+                    "Advanced calendar & rules",
+                    "Reduced transaction fee",
+                    "Analytics & revenue reports",
+                  ],
+                },
+                {
+                  name: "Enterprise",
+                  price: "Custom",
+                  period: "negotiated",
+                  highlight: false,
+                  features: [
+                    "Multi-marina dashboard",
+                    "API access & integrations",
+                    "Dedicated account manager",
+                  ],
+                },
+              ] as const
+            ).map((tier, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.1 }}
+                className={`rounded-2xl p-8 border transition-all duration-200 ${
+                  tier.highlight
+                    ? "bg-navy-900 border-ocean-500/40 shadow-xl shadow-ocean-500/20 scale-[1.04]"
+                    : "bg-white border-navy-100 shadow-md shadow-navy-200/30"
+                }`}
+              >
+                {tier.highlight && (
+                  <div className="inline-flex items-center gap-1.5 bg-ocean-500/20 text-ocean-300 text-xs font-bold px-3 py-1 rounded-full mb-4">
+                    <Star className="w-3 h-3" /> Recommended
+                  </div>
+                )}
+                <p
+                  className={`text-sm font-bold uppercase tracking-widest mb-3 ${
+                    tier.highlight ? "text-ocean-400" : "text-navy-400"
+                  }`}
+                >
+                  {tier.name}
+                </p>
+                <div className="mb-6">
+                  <span
+                    className={`text-3xl font-black ${
+                      tier.highlight ? "text-white" : "text-navy-900"
+                    }`}
+                  >
+                    {tier.price}
+                  </span>
+                  <span className="text-sm ml-2 text-navy-400">
+                    {tier.period}
+                  </span>
+                </div>
+                <ul className="space-y-2.5">
+                  {tier.features.map((f, fi) => (
+                    <li
+                      key={fi}
+                      className={`flex items-center gap-2.5 text-sm ${
+                        tier.highlight ? "text-navy-300" : "text-navy-500"
+                      }`}
+                    >
+                      <Check
+                        className={`w-4 h-4 shrink-0 ${
+                          tier.highlight ? "text-ocean-400" : "text-ocean-500"
+                        }`}
+                      />
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
+            ))}
+          </div>
+
+          <motion.div
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            viewport={{ once: true }}
+            className="text-center"
+          >
+            <Link
+              to="/pricing"
+              className="inline-flex items-center gap-2 text-navy-700 hover:text-ocean-600 font-bold transition-colors group"
+            >
+              View full pricing details
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </Link>
+          </motion.div>
         </div>
       </section>
 

@@ -1,0 +1,94 @@
+DockNow – App Review Notes
+==========================
+
+OVERVIEW
+--------
+DockNow is a marketplace platform for discovering and reserving marine docking spaces — including marina slips, yacht club berths, boatyards, and anchorages. Boat owners can search by location, view real-time availability, and complete secure bookings directly in the app. Marina operators and slip owners list their facilities through a separate host portal.
+
+
+DEMO ACCOUNT FOR TESTING
+------------------------
+To avoid requiring a personal phone number or payment method during review, please use the test account below:
+
+  Email:            test@docknow.com
+  Login Code:       123456
+
+  Note: The app uses a one-time passcode (OTP) sent to the registered email for authentication. The code above is a static test code accepted for this account without sending an actual email. No real personal data is required.
+
+  Guest Access: The app also supports browsing without any login. Tap "Continue as Guest" on the login screen to explore the map, search ports, and view marina details without creating an account.
+
+
+KEY FEATURES TO TEST
+--------------------
+
+1. MAP & PORT DISCOVERY
+   - Open the app to see the interactive map with marinas and ports.
+   - Pan and zoom to explore different regions.
+   - Tap any pin to see a marina summary card, then tap through to the full detail view including photos, amenities, slip types, and pricing.
+
+2. SEARCH & FILTER
+   - Use the search bar to search by location name, marina name, or city.
+   - Example search to test: "Topolobampo" or "La Paz, BCS"
+   - Apply filters for service type (transient slip, dry storage, fuel, etc.), boat size, and amenities.
+
+3. MAKE A TEST RESERVATION
+   - From a marina detail page, select an available slip or service and choose arrival/departure dates.
+   - Proceed through the booking flow. When prompted for a vessel, tap "Add a new vessel" and enter any test values (name and length are required).
+   - At the payment screen, use the following Stripe test card:
+
+       Card Number:  4242 4242 4242 4242
+       Expiry:       03/37
+       CVV:          123
+       ZIP:          Any 5-digit number (e.g., 92663)
+
+   - Tap "Confirm Booking" to complete the reservation.
+   - The confirmed booking will appear under "My Reservations."
+
+4. MY RESERVATIONS
+   - All confirmed and past bookings are listed under "My Reservations."
+   - Tap a reservation to view full details including marina info, dates, slip assignment, and booking status.
+
+5. HELP & SUPPORT
+   - The Help section includes a searchable FAQ organized by category.
+   - Users can submit a support ticket directly from the app through the Contact tab in the Help section.
+
+6. PROFILE & ACCOUNT SETTINGS
+   - Access your profile to update personal information (name, phone, date of birth) and language preference.
+   - Account deletion is available at: https://www.docknow.com/account/delete
+
+
+LOCATION PERMISSIONS
+--------------------
+The app requests location access ("When In Use") to:
+  - Display nearby marinas on the map centered on the user's current position.
+  - Provide distance-based sorting in search results.
+
+Location access is entirely optional. All features — including search, booking, and account management — are fully functional without granting location permission. If denied, the map defaults to a general view and search results are shown without distance sorting.
+
+
+PAYMENT PROCESSING
+------------------
+The app integrates Stripe for all payment transactions. For this review build, Stripe is running in test mode — no real charges will be processed.
+
+  Test Card:   4242 4242 4242 4242  |  Expiry: 03/37  |  CVV: 123
+
+All payment data is handled directly by Stripe's SDK. DockNow does not store or transmit raw card numbers.
+
+
+EXTERNAL LINKS
+--------------
+The following URLs are referenced within the app and are publicly accessible:
+
+  Terms of Service:   https://www.docknow.com/terms
+  Privacy Policy:     https://www.docknow.com/privacy
+  Account Deletion:   https://www.docknow.com/account/delete
+
+
+CONTACT
+-------
+For any questions during the review process, please contact:
+
+  Support Email:  support@docknow.com
+  Phone:          (800) 782-0464
+  Address:        2717 West Coast Hwy. Suite C, Newport Beach, CA 92663
+  Website:        https://www.docknow.com

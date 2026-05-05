@@ -10,7 +10,7 @@ UPDATE `content_pages` SET
 <p>If you do not agree to these Terms, do not access or use the Platform.</p>
 
 <h2>1. About DockNow</h2>
-<p>DockNow operates an online marketplace that enables registered marina operators, boatyards, yacht clubs, and private slip owners ("Hosts") to list their facilities, and registered boat owners and operators ("Guests") to discover and book those facilities. DockNow itself does not own, operate, manage, or control any marina, slip, anchorage, or mooring. DockNow is not a party to transactions between Hosts and Guests; it provides the technology and payment infrastructure to facilitate those transactions.</p>
+<p>DockNow, LLC, a California limited liability company, operates an online marketplace that enables registered marina operators, boatyards, yacht clubs, and private slip owners ("Hosts") to list their facilities, and registered boat owners and operators ("Guests") to discover and book those facilities. DockNow itself does not own, operate, manage, or control any marina, slip, anchorage, or mooring. DockNow is not a party to transactions between Hosts and Guests; it provides the technology and payment infrastructure to facilitate those transactions.</p>
 <p>When a Guest books a slip or marine service through DockNow, a direct contractual relationship is formed between the Guest and the Host. DockNow''s role is limited to facilitating that connection and processing payments on behalf of the parties.</p>
 
 <h2>2. Eligibility and Account Registration</h2>
@@ -192,7 +192,7 @@ UPDATE `content_pages` SET
 <p>If you do not agree to these Terms, do not access or use the Platform.</p>
 
 <h2>1. About DockNow</h2>
-<p>DockNow operates an online marketplace that enables registered marina operators, boatyards, yacht clubs, and private slip owners ("Hosts") to list their facilities, and registered boat owners and operators ("Guests") to discover and book those facilities. DockNow itself does not own, operate, manage, or control any marina, slip, anchorage, or mooring. DockNow is not a party to transactions between Hosts and Guests; it provides the technology and payment infrastructure to facilitate those transactions.</p>
+<p>DockNow, LLC, a California limited liability company, operates an online marketplace that enables registered marina operators, boatyards, yacht clubs, and private slip owners ("Hosts") to list their facilities, and registered boat owners and operators ("Guests") to discover and book those facilities. DockNow itself does not own, operate, manage, or control any marina, slip, anchorage, or mooring. DockNow is not a party to transactions between Hosts and Guests; it provides the technology and payment infrastructure to facilitate those transactions.</p>
 <p>When a Guest books a slip or marine service through DockNow, a direct contractual relationship is formed between the Guest and the Host. DockNow''s role is limited to facilitating that connection and processing payments on behalf of the parties.</p>
 
 <h2>2. Eligibility and Account Registration</h2>
@@ -265,7 +265,7 @@ UPDATE `content_pages` SET
   `title_es` = 'Privacy Policy',
   `content_en` = '<h1>Privacy Policy</h1>
 <p><strong>Effective Date: March 25, 2026</strong></p>
-<p>DockNow, Inc. ("DockNow", "we", "us", or "our") is committed to protecting your privacy and being transparent about how we handle your personal information. This Privacy Policy describes the data we collect, why we collect it, how we use and share it, and the choices you have regarding your information when you use the DockNow website, mobile applications, and related services (collectively, the "Platform").</p>
+<p>DockNow, LLC, a California limited liability company ("DockNow", "we", "us", or "our") is committed to protecting your privacy and being transparent about how we handle your personal information. This Privacy Policy describes the data we collect, why we collect it, how we use and share it, and the choices you have regarding your information when you use the DockNow website, mobile applications, and related services (collectively, the "Platform").</p>
 <p>By using DockNow, you agree to the collection and use of information in accordance with this Privacy Policy. Please read this document carefully.</p>
 
 <h2>1. Information We Collect</h2>
@@ -440,7 +440,7 @@ UPDATE `content_pages` SET
 <p>If you are located in the European Union and believe we have not adequately addressed your privacy concerns, you have the right to lodge a complaint with the supervisory authority in your member state.</p>',
   `content_es` = '<h1>Privacy Policy</h1>
 <p><strong>Effective Date: March 25, 2026</strong></p>
-<p>DockNow, Inc. ("DockNow", "we", "us", or "our") is committed to protecting your privacy and being transparent about how we handle your personal information. This Privacy Policy describes the data we collect, why we collect it, how we use and share it, and the choices you have regarding your information when you use the DockNow website, mobile applications, and related services (collectively, the "Platform").</p>
+<p>DockNow, LLC, a California limited liability company ("DockNow", "we", "us", or "our") is committed to protecting your privacy and being transparent about how we handle your personal information. This Privacy Policy describes the data we collect, why we collect it, how we use and share it, and the choices you have regarding your information when you use the DockNow website, mobile applications, and related services (collectively, the "Platform").</p>
 <p>By using DockNow, you agree to the collection and use of information in accordance with this Privacy Policy. Please read this document carefully.</p>
 
 <h2>1. Information We Collect</h2>

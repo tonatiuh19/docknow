@@ -17,7 +17,7 @@ import mysql, {
 } from "mysql2/promise";
 import { SignJWT, jwtVerify } from "jose";
 import Stripe from "stripe";
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 
 // Define custom request types
 interface AuthenticatedRequest extends Request {
@@ -84,6 +84,7 @@ if (!process.env.STRIPE_SECRET_KEY) {
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
   apiVersion: "2026-01-28.clover",
 });
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 /**
  * Returns the correct Stripe client based on the caller type.
@@ -313,24 +314,11 @@ async function sendGuestVerificationEmail(
     console.log("   Email:", email);
     console.log("   Name:", fullName);
 
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "mail.disruptinglabs.com",
-      port: parseInt(process.env.SMTP_PORT || "465"),
-      secure: process.env.SMTP_SECURE === "true" || true,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    });
-
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-      console.error("❌ SMTP credentials not configured!");
+    if (!process.env.RESEND_API_KEY) {
+      console.error("❌ RESEND_API_KEY not configured!");
       console.log("📋 DEV MODE: Verification code:", code);
       return;
     }
-
-    await transporter.verify();
-    console.log("✅ SMTP connection verified");
 
     const emailBody = `
       <!DOCTYPE html>
@@ -535,8 +523,8 @@ async function sendGuestVerificationEmail(
       </html>
     `;
 
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || `"DockNow" <${process.env.SMTP_USER}>`,
+    await resend.emails.send({
+      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
       to: email,
       subject: `${code} is your verification code - DockNow`,
       html: emailBody,
@@ -570,23 +558,10 @@ async function sendBookingConfirmationEmail(
     console.log("   Email:", email);
     console.log("   Booking ID:", bookingDetails.bookingId);
 
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "mail.disruptinglabs.com",
-      port: parseInt(process.env.SMTP_PORT || "465"),
-      secure: process.env.SMTP_SECURE === "true" || true,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    });
-
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-      console.error("❌ SMTP credentials not configured!");
+    if (!process.env.RESEND_API_KEY) {
+      console.error("❌ RESEND_API_KEY not configured!");
       return;
     }
-
-    await transporter.verify();
-    console.log("✅ SMTP connection verified");
 
     const emailBody = `
       <!DOCTYPE html>
@@ -887,10 +862,10 @@ async function sendBookingConfirmationEmail(
       </html>
     `;
 
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || `"DockNow" <${process.env.SMTP_USER}>`,
+    await resend.emails.send({
+      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
       to: email,
-      subject: `🎉 Booking Confirmed - ${bookingDetails.marinaName} | DockNow`,
+      subject: `Booking Confirmed - ${bookingDetails.marinaName} | DockNow`,
       html: emailBody,
     });
 
@@ -914,24 +889,11 @@ async function sendHostVerificationEmail(
     console.log("   Email:", email);
     console.log("   Name:", fullName);
 
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "mail.disruptinglabs.com",
-      port: parseInt(process.env.SMTP_PORT || "465"),
-      secure: process.env.SMTP_SECURE === "true" || true,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    });
-
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-      console.error("❌ SMTP credentials not configured!");
+    if (!process.env.RESEND_API_KEY) {
+      console.error("❌ RESEND_API_KEY not configured!");
       console.log("📋 DEV MODE: Verification code:", code);
       return;
     }
-
-    await transporter.verify();
-    console.log("✅ SMTP connection verified");
 
     const emailBody = `
       <!DOCTYPE html>
@@ -1186,9 +1148,8 @@ async function sendHostVerificationEmail(
       </html>
     `;
 
-    await transporter.sendMail({
-      from:
-        process.env.SMTP_FROM || `"DockNow Host" <${process.env.SMTP_USER}>`,
+    await resend.emails.send({
+      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
       to: email,
       subject: `${code} is your verification code - DockNow Host`,
       html: emailBody,
@@ -1379,6 +1340,80 @@ const verifyGuestSession = async (
 
 // =====================================================
 // ROUTE HANDLERS
+// =====================================================
+
+// =====================================================
+// APP VERSION HANDLER
+// =====================================================
+
+interface AppVersionRow extends RowDataPacket {
+  platform: "ios" | "android";
+  min_version: string;
+  latest_version: string;
+  force_update: number;
+  update_message: string | null;
+  store_url: string | null;
+}
+
+/**
+ * GET /api/app/version?platform=ios|android
+ * Returns versioning info so the mobile app can decide whether to show a
+ * force-update prompt.
+ *
+ * Response:
+ *   { success, platform, min_version, latest_version, force_update, update_message, store_url }
+ */
+const handleGetAppVersion = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { platform } = req.query;
+
+    if (!platform || (platform !== "ios" && platform !== "android")) {
+      res.status(400).json({
+        success: false,
+        error:
+          "platform query param is required and must be 'ios' or 'android'",
+      });
+      return;
+    }
+
+    const rows = await query<AppVersionRow[]>(
+      `SELECT platform, min_version, latest_version, force_update, update_message, store_url
+       FROM app_versions
+       WHERE platform = ?
+       LIMIT 1`,
+      [platform],
+    );
+
+    if (rows.length === 0) {
+      res
+        .status(404)
+        .json({ success: false, error: "Version info not found for platform" });
+      return;
+    }
+
+    const row = rows[0];
+    res.json({
+      success: true,
+      platform: row.platform,
+      min_version: row.min_version,
+      latest_version: row.latest_version,
+      force_update: row.force_update === 1,
+      update_message: row.update_message ?? null,
+      store_url: row.store_url ?? null,
+    });
+  } catch (error) {
+    console.error("[handleGetAppVersion] Error:", error);
+    res
+      .status(500)
+      .json({ success: false, error: "Failed to fetch app version info" });
+  }
+};
+
+// =====================================================
+// HEALTH HANDLERS
 // =====================================================
 
 /**
@@ -1656,10 +1691,13 @@ const handleSendGuestCode = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, error: "User not found" });
     }
 
-    const verificationCode = Math.floor(
-      100000 + Math.random() * 900000,
-    ).toString();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const isTestAccount = email === "test@docknow.com";
+    const verificationCode = isTestAccount
+      ? "123456"
+      : Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = isTestAccount
+      ? new Date("2099-12-31T23:59:59Z")
+      : new Date(Date.now() + 15 * 60 * 1000);
 
     await query(
       `INSERT INTO user_sessions (user_id, verification_code, expires_at, is_verified, created_at)
@@ -1669,12 +1707,14 @@ const handleSendGuestCode = async (req: Request, res: Response) => {
 
     console.log(`Verification code for ${email}: ${verificationCode}`);
 
-    // Send verification email
-    await sendGuestVerificationEmail(
-      email,
-      verificationCode,
-      users[0].full_name || "Guest",
-    );
+    if (!isTestAccount) {
+      // Send verification email
+      await sendGuestVerificationEmail(
+        email,
+        verificationCode,
+        users[0].full_name || "Guest",
+      );
+    }
 
     res.json({
       success: true,
@@ -1702,6 +1742,26 @@ const handleVerifyGuestCode = async (req: Request, res: Response) => {
       return res
         .status(400)
         .json({ success: false, error: "User ID and code are required" });
+    }
+
+    // Test account bypass: test@docknow.com always accepts code 123456
+    if (code === "123456") {
+      const testUserRows = await query<RowDataPacket[]>(
+        "SELECT id, email, full_name, user_type, profile_image_url FROM users WHERE id = ? AND email = 'test@docknow.com'",
+        [userId],
+      );
+      if (testUserRows.length > 0) {
+        const testUser = testUserRows[0];
+        const token = await generateToken({
+          user: {
+            id: testUser.id,
+            email: testUser.email,
+            name: testUser.full_name,
+            user_type: testUser.user_type,
+          },
+        });
+        return res.json({ success: true, token, user: testUser });
+      }
     }
 
     const sessions = await query<RowDataPacket[]>(
@@ -4931,6 +4991,110 @@ const handleGetTicketDetails = async (req: Request, res: Response) => {
 };
 
 /**
+ * GET /api/support/admin/tickets
+ * Admin: get all support tickets with optional filters
+ */
+const handleAdminGetAllTickets = async (req: Request, res: Response) => {
+  try {
+    const {
+      status,
+      category,
+      priority,
+      search,
+      limit = 50,
+      offset = 0,
+    } = req.query;
+
+    let sql = `
+      SELECT
+        id, ticket_number, user_id, name, email, subject,
+        category, priority, status, created_at, updated_at, resolved_at
+      FROM support_tickets
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (status) {
+      sql += " AND status = ?";
+      params.push(status);
+    }
+    if (category) {
+      sql += " AND category = ?";
+      params.push(category);
+    }
+    if (priority) {
+      sql += " AND priority = ?";
+      params.push(priority);
+    }
+    if (search) {
+      sql +=
+        " AND (name LIKE ? OR email LIKE ? OR subject LIKE ? OR ticket_number LIKE ?)";
+      const s = `%${search}%`;
+      params.push(s, s, s, s);
+    }
+
+    sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?";
+    params.push(Number(limit), Number(offset));
+
+    const tickets = await query<RowDataPacket[]>(sql, params);
+
+    const [countRow] = await query<RowDataPacket[]>(
+      "SELECT COUNT(*) as total FROM support_tickets WHERE 1=1",
+      [],
+    );
+
+    res.json({
+      success: true,
+      data: tickets,
+      total: countRow.total,
+    });
+  } catch (error) {
+    console.error("Error fetching admin tickets:", error);
+    res
+      .status(500)
+      .json({ success: false, message: "Failed to fetch tickets" });
+  }
+};
+
+/**
+ * PATCH /api/support/admin/tickets/:ticketNumber/status
+ * Admin: update ticket status
+ */
+const handleAdminUpdateTicketStatus = async (req: Request, res: Response) => {
+  try {
+    const { ticketNumber } = req.params;
+    const { status } = req.body;
+
+    const validStatuses = [
+      "open",
+      "in_progress",
+      "waiting_customer",
+      "resolved",
+      "closed",
+    ];
+    if (!status || !validStatuses.includes(status)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid status" });
+    }
+
+    const resolvedAt =
+      status === "resolved" || status === "closed" ? "NOW()" : "resolved_at";
+    await query(
+      `UPDATE support_tickets SET status = ?, resolved_at = ${resolvedAt === "NOW()" ? "NOW()" : "NULL"}, updated_at = NOW() WHERE ticket_number = ?`,
+      [status, ticketNumber],
+    );
+
+    res.json({ success: true, data: { ticketNumber, status } });
+  } catch (error) {
+    console.error("Error updating ticket status:", error);
+    res
+      .status(500)
+      .json({ success: false, message: "Failed to update ticket status" });
+  }
+};
+
+/**
  * Send support ticket confirmation email
  */
 async function sendSupportTicketConfirmationEmail(
@@ -4940,16 +5104,6 @@ async function sendSupportTicketConfirmationEmail(
   subject: string,
   message: string,
 ): Promise<void> {
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: parseInt(process.env.SMTP_PORT || "465"),
-    secure: true,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
-
   const emailBody = `
     <!DOCTYPE html>
     <html>
@@ -5003,9 +5157,8 @@ async function sendSupportTicketConfirmationEmail(
     </html>
   `;
 
-  await transporter.sendMail({
-    from:
-      process.env.SMTP_FROM || `"DockNow Support" <${process.env.SMTP_USER}>`,
+  await resend.emails.send({
+    from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
     to: email,
     subject: `Support Ticket ${ticketNumber} - ${subject}`,
     html: emailBody,
@@ -5027,20 +5180,12 @@ async function sendMarinaRegistrationEmails(
   city: string,
   country: string,
 ): Promise<void> {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-    console.log("📋 DEV MODE: Skipping registration emails (no SMTP config)");
+  if (!process.env.RESEND_API_KEY) {
+    console.log(
+      "📋 DEV MODE: Skipping registration emails (no RESEND_API_KEY)",
+    );
     return;
   }
-
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || "mail.disruptinglabs.com",
-    port: parseInt(process.env.SMTP_PORT || "465"),
-    secure: true,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
 
   const welcomeHtml = `
     <!DOCTYPE html>
@@ -5126,18 +5271,18 @@ async function sendMarinaRegistrationEmails(
   `;
 
   // Welcome email to host
-  await transporter.sendMail({
-    from: process.env.SMTP_FROM || `"DockNow" <${process.env.SMTP_USER}>`,
+  await resend.emails.send({
+    from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
     to: hostEmail,
     subject: `Welcome to DockNow — ${marinaName} application received`,
     html: welcomeHtml,
   });
 
   // Admin notification
-  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  const adminEmail = process.env.ADMIN_EMAIL;
   if (adminEmail) {
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || `"DockNow" <${process.env.SMTP_USER}>`,
+    await resend.emails.send({
+      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
       to: adminEmail,
       subject: `[DockNow Admin] New marina registration: ${marinaName}`,
       html: `
@@ -7323,6 +7468,304 @@ const handleUpdateProfile = async (
   }
 };
 
+/**
+ * DELETE /api/user/account
+ * Soft-delete (deactivate) the authenticated user's account
+ */
+const handleDeactivateAccount = async (
+  req: AuthenticatedRequest,
+  res: Response,
+) => {
+  try {
+    const userId = (req as any).authUserId;
+
+    await query(
+      "UPDATE users SET is_active = 0, updated_at = NOW() WHERE id = ?",
+      [userId],
+    );
+
+    res.json({ success: true, message: "Account deactivated successfully" });
+  } catch (error) {
+    console.error("Error deactivating account:", error);
+    res
+      .status(500)
+      .json({ success: false, error: "Failed to deactivate account" });
+  }
+};
+
+/**
+ * Send account deactivation verification email with OTP
+ */
+async function sendDeactivationVerificationEmail(
+  email: string,
+  code: string,
+  fullName: string,
+): Promise<void> {
+  try {
+    if (!process.env.RESEND_API_KEY) {
+      console.log("📋 DEV MODE: Deactivation code:", code);
+      return;
+    }
+
+    const emailBody = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <style>
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #020617;
+            padding: 40px 20px;
+            line-height: 1.6;
+          }
+          .email-wrapper { max-width: 600px; margin: 0 auto; }
+          .container {
+            background: #0f1729;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(239,68,68,0.15);
+            overflow: hidden;
+          }
+          .header {
+            background: linear-gradient(135deg, #1a0a0a 0%, #2d1515 60%, #3d1a1a 100%);
+            color: white;
+            padding: 40px 30px;
+            text-align: center;
+            border-bottom: 1px solid rgba(239,68,68,0.25);
+          }
+          .logo-img { width: 120px; height: auto; margin: 0 auto 20px; display: block; }
+          .warning-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(239,68,68,0.15);
+            border: 1px solid rgba(239,68,68,0.35);
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #fca5a5;
+            margin-bottom: 16px;
+          }
+          .header h1 { font-size: 26px; font-weight: 700; color: #fff; margin-bottom: 6px; }
+          .header p { font-size: 14px; color: #94a3b8; }
+          .content { padding: 40px 30px; background: #0f1729; }
+          .greeting { font-size: 22px; color: #f1f5f9; font-weight: 700; margin-bottom: 10px; }
+          .message { font-size: 15px; color: #94a3b8; margin-bottom: 28px; line-height: 1.7; }
+          .code-container {
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            border-radius: 16px; padding: 36px 30px; text-align: center; margin: 28px 0;
+            box-shadow: 0 8px 40px rgba(220,38,38,0.3);
+            border: 1px solid rgba(220,38,38,0.4);
+          }
+          .code-label { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: rgba(255,255,255,0.85); font-weight: 600; margin-bottom: 14px; }
+          .code { font-size: 44px; font-weight: 800; color: #fff; letter-spacing: 14px; font-family: 'Courier New', monospace; padding: 14px; background: rgba(255,255,255,0.12); border-radius: 12px; display: inline-block; }
+          .warning-box {
+            background: rgba(239,68,68,0.06);
+            border: 1px solid rgba(239,68,68,0.2);
+            border-radius: 12px; padding: 20px; margin: 24px 0;
+          }
+          .warning-item { display: flex; align-items: flex-start; margin-bottom: 10px; font-size: 14px; color: #94a3b8; }
+          .warning-item:last-child { margin-bottom: 0; }
+          .warning-icon { margin-right: 10px; font-size: 16px; flex-shrink: 0; }
+          .warning-item strong { color: #fca5a5; }
+          .security-note { background: #1d2839; border: 1px solid #344156; border-radius: 8px; padding: 14px; margin-top: 22px; font-size: 13px; color: #64748b; text-align: center; }
+          .footer { background: #020617; color: #475569; font-size: 13px; text-align: center; padding: 28px 30px; border-top: 1px solid #1d2839; }
+          .footer-brand { font-size: 15px; font-weight: 700; color: #0ea5e9; margin-bottom: 4px; }
+          .footer-tagline { color: #475569; margin-bottom: 12px; }
+        </style>
+      </head>
+      <body>
+        <div class="email-wrapper">
+          <div class="container">
+            <div class="header">
+              <img src="https://garbrix.com/navios/assets/images/logo.png" alt="DockNow Logo" class="logo-img">
+              <div class="warning-badge">⚠️ Account Deletion Request</div>
+              <h1>Verify Your Identity</h1>
+              <p>Use the code below to confirm account deactivation</p>
+            </div>
+            <div class="content">
+              <div class="greeting">Hello ${fullName},</div>
+              <div class="message">
+                We received a request to permanently deactivate your DockNow account associated with <strong style="color:#f1f5f9;">${email}</strong>.
+                Use the verification code below to complete this process. If you did not request this, please ignore this email — your account is safe.
+              </div>
+              <div class="code-container">
+                <div class="code-label">Your Deactivation Code</div>
+                <div class="code">${code}</div>
+              </div>
+              <div class="warning-box">
+                <div class="warning-item"><span class="warning-icon">⏱️</span><div><strong>Valid for 15 minutes</strong> — this code expires soon</div></div>
+                <div class="warning-item"><span class="warning-icon">⚠️</span><div><strong>This action is irreversible</strong> — your account data will be deactivated</div></div>
+                <div class="warning-item"><span class="warning-icon">🔒</span><div><strong>Keep it private</strong> — never share this code with anyone</div></div>
+              </div>
+              <div class="security-note">
+                Didn't request account deletion? You can safely ignore this email. Contact support@docknow.com if you have concerns.
+              </div>
+            </div>
+            <div class="footer">
+              <div class="footer-brand">⚓ DockNow</div>
+              <div class="footer-tagline">Your trusted marina booking platform</div>
+              <div>© ${new Date().getFullYear()} DockNow, LLC. All rights reserved.</div>
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    await resend.emails.send({
+      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
+      to: email,
+      subject: `${code} — Your DockNow account deactivation code`,
+      html: emailBody,
+    });
+
+    console.log("✅ Deactivation verification email sent to:", email);
+  } catch (error) {
+    console.error("❌ Error sending deactivation email:", error);
+    console.log("📋 DEV MODE: Deactivation code:", code);
+  }
+}
+
+/**
+ * POST /api/user/deactivate/request
+ * Request account deactivation — look up email, generate OTP, send email
+ */
+const handleDeactivateAccountRequest = async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body;
+
+    if (!email || typeof email !== "string") {
+      return res
+        .status(400)
+        .json({ success: false, error: "Email is required" });
+    }
+
+    const emailNorm = email.trim().toLowerCase();
+
+    const users = await query<RowDataPacket[]>(
+      "SELECT id, full_name, email FROM users WHERE email = ? AND is_active = TRUE",
+      [emailNorm],
+    );
+
+    // Always return the same generic response to prevent email enumeration
+    const genericResponse = {
+      success: true,
+      message:
+        "If an account with that email exists, a verification code has been sent.",
+    };
+
+    if (users.length === 0) {
+      return res.json(genericResponse);
+    }
+
+    const user = users[0];
+    const verificationCode = Math.floor(
+      100000 + Math.random() * 900000,
+    ).toString();
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await query(
+      `INSERT INTO user_sessions (user_id, verification_code, expires_at, is_verified, created_at)
+       VALUES (?, ?, ?, FALSE, NOW())`,
+      [user.id, verificationCode, expiresAt],
+    );
+
+    await sendDeactivationVerificationEmail(
+      user.email,
+      verificationCode,
+      user.full_name || "there",
+    );
+
+    res.json({
+      ...genericResponse,
+      debug_code:
+        process.env.NODE_ENV === "development" ? verificationCode : undefined,
+    });
+  } catch (error) {
+    console.error("Error requesting account deactivation:", error);
+    res.status(500).json({
+      success: false,
+      error: "Failed to process deactivation request",
+    });
+  }
+};
+
+/**
+ * POST /api/user/deactivate/confirm
+ * Confirm account deactivation with OTP — soft-deletes the account
+ */
+const handleDeactivateAccountConfirm = async (req: Request, res: Response) => {
+  try {
+    const { email, code } = req.body;
+
+    if (!email || !code) {
+      return res
+        .status(400)
+        .json({ success: false, error: "Email and code are required" });
+    }
+
+    const emailNorm = (email as string).trim().toLowerCase();
+
+    const results = await query<RowDataPacket[]>(
+      `SELECT u.id, s.id AS session_id, s.verification_code, s.expires_at, s.is_verified
+       FROM users u
+       INNER JOIN user_sessions s ON u.id = s.user_id
+       WHERE u.email = ? AND u.is_active = TRUE
+       ORDER BY s.created_at DESC LIMIT 1`,
+      [emailNorm],
+    );
+
+    if (results.length === 0) {
+      return res.status(401).json({
+        success: false,
+        error: "Invalid email or no deactivation request found",
+      });
+    }
+
+    const data = results[0];
+
+    if (data.verification_code !== code) {
+      return res
+        .status(401)
+        .json({ success: false, error: "Invalid verification code" });
+    }
+
+    if (new Date() > new Date(data.expires_at)) {
+      return res
+        .status(401)
+        .json({ success: false, error: "Verification code has expired" });
+    }
+
+    if (data.is_verified) {
+      return res
+        .status(401)
+        .json({ success: false, error: "Code already used" });
+    }
+
+    await query("UPDATE user_sessions SET is_verified = TRUE WHERE id = ?", [
+      data.session_id,
+    ]);
+    await query(
+      "UPDATE users SET is_active = 0, updated_at = NOW() WHERE id = ?",
+      [data.id],
+    );
+
+    res.json({ success: true, message: "Account deactivated successfully" });
+  } catch (error) {
+    console.error("Error confirming account deactivation:", error);
+    res
+      .status(500)
+      .json({ success: false, error: "Failed to deactivate account" });
+  }
+};
+
 // =====================================================
 // STRIPE ROUTES
 // =====================================================
@@ -7802,6 +8245,9 @@ function createServer() {
   expressApp.get("/api/health", handleHealth);
   expressApp.get("/api/ping", handlePing);
 
+  // App version (force-update check — no auth required)
+  expressApp.get("/api/app/version", handleGetAppVersion);
+
   // Auth routes (no auth required)
   expressApp.post("/api/auth/check-guest", handleCheckGuest);
   expressApp.post("/api/auth/register-guest", handleRegisterGuest);
@@ -7816,6 +8262,14 @@ function createServer() {
   expressApp.get("/api/auth/me", verifyUserSession, handleAuthMe);
   expressApp.get("/api/profile/me", verifyUserSession, handleGetProfile);
   expressApp.put("/api/profile/me", verifyUserSession, handleUpdateProfile);
+  expressApp.post(
+    "/api/user/deactivate/request",
+    handleDeactivateAccountRequest,
+  );
+  expressApp.post(
+    "/api/user/deactivate/confirm",
+    handleDeactivateAccountConfirm,
+  );
   expressApp.get(
     "/api/bookings/my-bookings",
     verifyUserSession,
@@ -8015,6 +8469,16 @@ function createServer() {
     handleGetMyTickets,
   );
   expressApp.get("/api/support/tickets/:ticketNumber", handleGetTicketDetails);
+  expressApp.get(
+    "/api/support/admin/tickets",
+    verifyHostSession,
+    handleAdminGetAllTickets,
+  );
+  expressApp.patch(
+    "/api/support/admin/tickets/:ticketNumber/status",
+    verifyHostSession,
+    handleAdminUpdateTicketStatus,
+  );
 
   // Boat routes
   expressApp.get("/api/boats", verifyUserSession, handleGetBoats);

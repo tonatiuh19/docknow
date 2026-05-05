@@ -27,6 +27,11 @@ import AdminPreCheckout from "./pages/admin/PreCheckout";
 import BecomeHost from "./pages/BecomeHost";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
+import ForMarinas from "./pages/ForMarinas";
+import Pricing from "./pages/Pricing";
+import DeleteAccount from "./pages/DeleteAccount";
+import Help from "./pages/Help";
+import AdminSupportTickets from "./pages/admin/SupportTickets";
 
 const AppRoutes = () => (
   <>
@@ -39,6 +44,9 @@ const AppRoutes = () => (
       <Route path="/become-a-member" element={<BecomeHost />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
+      <Route path="/for-marinas" element={<ForMarinas />} />
+      <Route path="/pricing" element={<Pricing />} />
+      <Route path="/help" element={<Help />} />
 
       {/* User Protected Routes */}
       <Route
@@ -65,6 +73,7 @@ const AppRoutes = () => (
           </AuthGuard>
         }
       />
+      <Route path="/account/delete" element={<DeleteAccount />} />
 
       {/* Host/Admin Routes */}
       <Route path="/host/login" element={<HostLogin />} />
@@ -113,6 +122,14 @@ const AppRoutes = () => (
         element={
           <HostAuthGuard>
             <AdminPreCheckout />
+          </HostAuthGuard>
+        }
+      />
+      <Route
+        path="/admin/support"
+        element={
+          <HostAuthGuard>
+            <AdminSupportTickets />
           </HostAuthGuard>
         }
       />

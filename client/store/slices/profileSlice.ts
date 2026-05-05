@@ -21,6 +21,8 @@ interface ProfileState {
   profile: ProfileUpdateData | null;
   isLoading: boolean;
   isUpdating: boolean;
+  isRequestingDeactivation: boolean;
+  isConfirmingDeactivation: boolean;
   error: string | null;
   updateSuccess: boolean;
 }
@@ -29,6 +31,8 @@ const initialState: ProfileState = {
   profile: null,
   isLoading: false,
   isUpdating: false,
+  isRequestingDeactivation: false,
+  isConfirmingDeactivation: false,
   error: null,
   updateSuccess: false,
 };
@@ -87,6 +91,45 @@ export const updateProfile = createAsyncThunk(
   },
 );
 
+// Request account deactivation OTP
+export const requestDeactivationCode = createAsyncThunk(
+  "profile/requestDeactivationCode",
+  async (email: string, { rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(
+        `${apiBaseURL}/api/user/deactivate/request`,
+        { email },
+      );
+      return data;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to send deactivation code",
+      );
+    }
+  },
+);
+
+// Confirm account deactivation with OTP
+export const confirmDeactivation = createAsyncThunk(
+  "profile/confirmDeactivation",
+  async (
+    { email, code }: { email: string; code: string },
+    { rejectWithValue },
+  ) => {
+    try {
+      const { data } = await axios.post(
+        `${apiBaseURL}/api/user/deactivate/confirm`,
+        { email, code },
+      );
+      return data;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to confirm deactivation",
+      );
+    }
+  },
+);
+
 const profileSlice = createSlice({
   name: "profile",
   initialState,
@@ -135,6 +178,32 @@ const profileSlice = createSlice({
       state.isUpdating = false;
       state.error = action.payload as string;
       state.updateSuccess = false;
+    });
+
+    // Request deactivation code
+    builder.addCase(requestDeactivationCode.pending, (state) => {
+      state.isRequestingDeactivation = true;
+      state.error = null;
+    });
+    builder.addCase(requestDeactivationCode.fulfilled, (state) => {
+      state.isRequestingDeactivation = false;
+    });
+    builder.addCase(requestDeactivationCode.rejected, (state, action) => {
+      state.isRequestingDeactivation = false;
+      state.error = action.payload as string;
+    });
+
+    // Confirm deactivation
+    builder.addCase(confirmDeactivation.pending, (state) => {
+      state.isConfirmingDeactivation = true;
+      state.error = null;
+    });
+    builder.addCase(confirmDeactivation.fulfilled, (state) => {
+      state.isConfirmingDeactivation = false;
+    });
+    builder.addCase(confirmDeactivation.rejected, (state, action) => {
+      state.isConfirmingDeactivation = false;
+      state.error = action.payload as string;
     });
   },
 });

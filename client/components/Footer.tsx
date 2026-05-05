@@ -1,50 +1,47 @@
 import { Link } from "react-router-dom";
-import {
-  Anchor,
-  Mail,
-  Phone,
-  MapPin,
-  Facebook,
-  Twitter,
-  Instagram,
-  Linkedin,
-  Globe,
-} from "lucide-react";
+import { Mail, Phone, MapPin, Instagram, Twitter, Globe } from "lucide-react";
+import { FaTiktok } from "react-icons/fa6";
 
 const Footer = () => {
   const platformLinks = [
     { href: "/", label: "Home" },
     { href: "/discover", label: "Discover Ports" },
-    { href: "/reservations", label: "My Reservations" },
-    { href: "/how-it-works", label: "How It Works" },
     { href: "/pricing", label: "Pricing" },
-    { href: "/mobile-app", label: "Mobile App" },
+    { href: "/for-marinas", label: "For Marinas & Ports" },
+    { href: "/become-a-member", label: "List Your Venue" },
   ];
 
-  const supportLinks = [
+  const accountLinks = [
+    { href: "/reservations", label: "My Reservations" },
+    { href: "/profile", label: "Profile Settings" },
+  ];
+
+  const legalLinks = [
     { href: "/help", label: "Help Center" },
-    { href: "/contact", label: "Contact Us" },
-    { href: "/safety", label: "Safety" },
-    { href: "/cancellation", label: "Cancellation" },
-    { href: "/trust-safety", label: "Trust & Safety" },
     { href: "/terms", label: "Terms of Service" },
-  ];
-
-  const companyLinks = [
-    { href: "/about", label: "About Us" },
-    { href: "/careers", label: "Careers" },
-    { href: "/press", label: "Press" },
-    { href: "/investors", label: "Investors" },
     { href: "/privacy", label: "Privacy Policy" },
-    { href: "/accessibility", label: "Accessibility" },
     { href: "/host/login", label: "Marina Host Portal" },
   ];
 
   const socialLinks = [
-    { href: "#", icon: Facebook, label: "Facebook" },
-    { href: "#", icon: Twitter, label: "Twitter" },
-    { href: "#", icon: Instagram, label: "Instagram" },
-    { href: "#", icon: Linkedin, label: "LinkedIn" },
+    {
+      href: "https://www.instagram.com/docknowllc?igsh=MThzNWluZWI4bmd3aQ%3D%3D",
+      icon: Instagram,
+      label: "Instagram",
+      isReactIcon: false,
+    },
+    {
+      href: "https://www.tiktok.com/@docknowllc?_r=1&_t=ZS-94OTW15LmU8",
+      icon: FaTiktok,
+      label: "TikTok",
+      isReactIcon: true,
+    },
+    {
+      href: "https://x.com/docknowllc?s=11",
+      icon: Twitter,
+      label: "X",
+      isReactIcon: false,
+    },
   ];
 
   return (
@@ -73,11 +70,19 @@ const Footer = () => {
               </div>
               <div className="flex items-center space-x-3 text-navy-300">
                 <Phone className="w-4 h-4" />
-                <span>+1 (555) 123-4567</span>
+                <a
+                  href="tel:+18007820464"
+                  className="hover:text-white transition-colors"
+                >
+                  (800) 782-0464
+                </a>
               </div>
-              <div className="flex items-center space-x-3 text-navy-300">
-                <MapPin className="w-4 h-4" />
-                <span>San Francisco, CA</span>
+              <div className="flex items-start space-x-3 text-navy-300">
+                <MapPin className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>
+                  2717 West Coast Hwy. Suite C<br />
+                  Newport Beach, CA 92663
+                </span>
               </div>
             </div>
           </div>
@@ -99,11 +104,11 @@ const Footer = () => {
             </ul>
           </div>
 
-          {/* Support Links */}
+          {/* Account Links */}
           <div>
-            <h3 className="text-lg font-semibold mb-4">Support</h3>
+            <h3 className="text-lg font-semibold mb-4">Account</h3>
             <ul className="space-y-3">
-              {supportLinks.map((link) => (
+              {accountLinks.map((link) => (
                 <li key={link.href}>
                   <Link
                     to={link.href}
@@ -116,11 +121,11 @@ const Footer = () => {
             </ul>
           </div>
 
-          {/* Company Links */}
+          {/* Legal & Host Links */}
           <div>
-            <h3 className="text-lg font-semibold mb-4">Company</h3>
+            <h3 className="text-lg font-semibold mb-4">Legal & Host</h3>
             <ul className="space-y-3">
-              {companyLinks.map((link) => (
+              {legalLinks.map((link) => (
                 <li key={link.href}>
                   <Link
                     to={link.href}
@@ -151,6 +156,8 @@ const Footer = () => {
                 <a
                   key={social.label}
                   href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="w-10 h-10 bg-navy-900 hover:bg-navy-800 rounded-lg flex items-center justify-center transition-colors duration-200"
                   aria-label={social.label}
                 >
@@ -165,9 +172,9 @@ const Footer = () => {
         <div className="border-t border-navy-800 mt-12 pt-8">
           <div className="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0">
             <div className="text-navy-400 text-sm">
-              © {new Date().getFullYear()} Dock Now. All rights reserved.
+              © {new Date().getFullYear()} DockNow, LLC. All rights reserved.
             </div>
-            <div className="flex space-x-6 text-sm">
+            <div className="flex items-center space-x-6 text-sm">
               <Link
                 to="/privacy"
                 className="text-navy-400 hover:text-white transition-colors duration-200"
@@ -181,16 +188,11 @@ const Footer = () => {
                 Terms
               </Link>
               <Link
-                to="/cookies"
-                className="text-navy-400 hover:text-white transition-colors duration-200"
+                to="/account/delete"
+                className="text-navy-900 hover:text-navy-600 transition-colors duration-300 text-xs"
+                title="Delete account"
               >
-                Cookies
-              </Link>
-              <Link
-                to="/sitemap"
-                className="text-navy-400 hover:text-white transition-colors duration-200"
-              >
-                Sitemap
+                Delete Account
               </Link>
             </div>
           </div>
