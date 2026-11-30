@@ -39,6 +39,7 @@ import {
   Boxes,
   ShoppingCart,
   UtensilsCrossed,
+  ShieldCheck,
 } from "lucide-react";
 import {
   Popover,
@@ -738,6 +739,10 @@ export default function AdminSidebar({
             href: "/admin/support",
             icon: LifeBuoy,
           },
+          // DockNow staff only: verify owners claiming directory listings.
+          ...(host?.is_platform_admin
+            ? [{ name: t("admin.nav.marinaClaims"), href: "/admin/marina-claims", icon: ShieldCheck }]
+            : []),
         ],
       },
       {
@@ -864,7 +869,7 @@ export default function AdminSidebar({
         ],
       },
     ],
-    [t, canManageBranding],
+    [t, canManageBranding, host?.is_platform_admin],
   );
 
   const isActive = (path: string) =>

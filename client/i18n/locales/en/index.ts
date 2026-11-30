@@ -31,6 +31,7 @@ import errors from "./errors";
 import reservations from "./guest/reservations";
 import arrival from "./guest/arrival";
 import conversations from "./conversations";
+import claims from "./claims";
 import { mergeDeep } from "../../mergeDeep";
 
 export default mergeDeep(
@@ -41,6 +42,7 @@ export default mergeDeep(
   { weather },
   { errors },
   { conversations },
+  { claims },
   {
     guest: mergeDeep({ reservations }, { arrival }),
   },

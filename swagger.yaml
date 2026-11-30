@@ -832,6 +832,8 @@ tags:
     description: Shared marina inbox — threads, internal notes, smart cards, templates, scheduled and automated messages (Ably realtime)
   - name: Conversations
     description: Guest ⇄ marina messaging (booking threads and pre-booking inquiries)
+  - name: Marina Claims
+    description: Directory listings (imported Google Maps marinas) claimed by owners — email code, DockNow phone call, DockNow approval, go-live checklist
   - name: Platform Conversations
     description: DockNow staff (hosts.is_platform_admin) — every marina's threads, replies shown as "DockNow Chat", guest reports
   - name: Host Ops
@@ -11062,6 +11064,259 @@ paths:
           description: Rate limited
         "404":
           description: Not found
+  /marinas/{marinaId}/claims:
+    post:
+      tags: [Marina Claims]
+      summary: "Claim a directory listing {fullName, email, phone?, jobTitle?, message?}. Emails a 6-digit code (15 min). On an already claimed marina this files an ownership_dispute. 409 code=not_claimable for marinas already managed on DockNow; 429 after 5/hour per email or 10/hour per IP."
+      operationId: startMarinaClaim
+      parameters:
+        - in: path
+          name: marinaId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /marinas/{marinaId}/claims/{claimId}/verify:
+    post:
+      tags: [Marina Claims]
+      summary: "Verify the email code {code} → status pending_review (team Telegram alert). 5 attempts; codes expire after 15 min."
+      operationId: verifyMarinaClaim
+      parameters:
+        - in: path
+          name: marinaId
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: claimId
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /marinas/{marinaId}/claims/{claimId}/resend:
+    post:
+      tags: [Marina Claims]
+      summary: "Send a new email code (60 s cool-down)."
+      operationId: resendMarinaClaimCode
+      parameters:
+        - in: path
+          name: marinaId
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: claimId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /marinas/{marinaId}/watchers:
+    post:
+      tags: [Marina Claims]
+      summary: "Notify me when bookable {email, locale?}. Returns {bookable}."
+      operationId: watchMarina
+      parameters:
+        - in: path
+          name: marinaId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /platform/marina-claims:
+    get:
+      tags: [Marina Claims]
+      summary: "Review queue for platform admins (status: pending_review|approved|rejected|email_pending|cancelled|all; q)."
+      operationId: listMarinaClaims
+      security:
+        - HostAuth: []
+      parameters:
+        - in: query
+          name: status
+          required: false
+          schema: { type: string }
+        - in: query
+          name: q
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /platform/marina-claims/{claimId}/phone-check:
+    post:
+      tags: [Marina Claims]
+      summary: "Record the DockNow call to the marina's LISTED phone {confirmed: boolean, note?}."
+      operationId: marinaClaimPhoneCheck
+      security:
+        - HostAuth: []
+      parameters:
+        - in: path
+          name: claimId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /platform/marina-claims/{claimId}/approve:
+    post:
+      tags: [Marina Claims]
+      summary: "Approve {note?}. Requires email + phone verified (400 code=not_verified). Creates/activates the host, links it as primary, marks the marina claimed, rejects other pending claims; disputes transfer ownership."
+      operationId: approveMarinaClaim
+      security:
+        - HostAuth: []
+      parameters:
+        - in: path
+          name: claimId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /platform/marina-claims/{claimId}/reject:
+    post:
+      tags: [Marina Claims]
+      summary: "Reject {note?} (emailed to the claimant if it was in review)."
+      operationId: rejectMarinaClaim
+      security:
+        - HostAuth: []
+      parameters:
+        - in: path
+          name: claimId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
+  /host/marinas/{marinaId}/go-live:
+    get:
+      tags: [Marina Claims]
+      summary: "Go-live checklist (claimed, slips, pricing, photos). Turns a claimed directory marina bookable when every required item is done and emails its watchers."
+      operationId: hostGoLiveChecklist
+      security:
+        - HostAuth: []
+      parameters:
+        - in: path
+          name: marinaId
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+        "409":
+          description: Conflict
+        "429":
+          description: Rate limited
   /platform/conversations:
     get:
       tags: [Platform Conversations]
@@ -11237,7 +11492,7 @@ paths:
   /cron/conversations:
     get:
       tags: [Conversations]
-      summary: "Cron (~every 5 min, Bearer CRON_SECRET or x-cron-secret): due scheduled + automated messages, booking event cards (confirmed, cancelled, dates changed, refund, check-in/out day, completed), snooze wake-ups, auto-close 14 days after checkout/cancellation, and unread-message emails (after 10 quiet minutes)"
+      summary: "Cron (~every 5 min, Bearer CRON_SECRET or x-cron-secret): claimed directory marinas whose go-live checklist is complete turn bookable (marinasLive), due scheduled + automated messages, booking event cards (confirmed, cancelled, dates changed, refund, check-in/out day, completed), snooze wake-ups, auto-close 14 days after checkout/cancellation, and unread-message emails (after 10 quiet minutes)"
       operationId: cronConversations
       responses:
         "200":

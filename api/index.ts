@@ -18966,6 +18966,11 @@ const handleMarinaDetails = async (req: Request, res: Response) => {
       },
       isFeatured: marina.is_featured === 1,
       isDirectoryOnly: marina.is_directory_only === 1,
+      // Directory listings (additive): claim state + public Google facts from the import.
+      claimStatus: marina.claim_status || "unclaimed",
+      listingSource: marina.listing_source || "docknow",
+      googleRating: marina.google_rating != null ? Number(marina.google_rating) : null,
+      googleMapsUrl: marina.google_maps_url || null,
       rating: {
         average: marina.avg_rating
           ? parseFloat(marina.avg_rating).toFixed(1)
@@ -35329,6 +35334,8 @@ const handleCronConversations = async (req: Request, res: Response) => {
     ["woken", convWakeSnoozed],
     ["autoClosed", convAutoClose],
     ["emails", convSendUnreadEmails],
+    // Claimed directory marinas whose setup checklist is complete turn bookable.
+    ["marinasLive", marinaGoLiveSweep],
   ];
   // Steps are independent: one failing never blocks the rest.
   for (const [name, run] of steps) {
@@ -36636,6 +36643,546 @@ const handleConvPlatformAuditList = async (req: Request, res: Response) => {
     return opsFail(res, "list conversation audit", error);
   }
 };
+
+// ════════════════════════════════════════════════════════════════════
+// Marina directory claims (additive). Imported directory listings (marinas.is_directory_only=1,
+// listing_source='directory_import') can be claimed by their owner/manager:
+//   1. claimant submits details → 6-digit email code (claim status email_pending)
+//   2. code verified → pending_review (team Telegram alert)
+//   3. DockNow staff (hosts.is_platform_admin) call the marina's LISTED phone and record the result
+//   4. staff approve → host account (active, email verified) linked as primary; marinas.claim_status='claimed'
+//   5. the marina turns bookable automatically once setup is done (≥1 available slip with a price):
+//      checked on the host go-live checklist and in the cron sweep; watchers are emailed.
+// ════════════════════════════════════════════════════════════════════
+
+const CLAIM_CODE_TTL_MIN = 15;
+const CLAIM_CODE_MAX_ATTEMPTS = 5;
+const claimSha = (v: string) => crypto.createHash("sha256").update(v, "utf8").digest("hex");
+const claimEmailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) && v.length <= 255;
+
+function claimRequestIp(req: Request): string | null {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return (fwd || req.socket?.remoteAddress || "").slice(0, 45) || null;
+}
+
+/** Registrable-ish domain: strips www. and keeps the last two labels (enough for a strong-evidence flag). */
+function claimBaseDomain(host: string): string {
+  const parts = host.toLowerCase().replace(/^www\./, "").split(".").filter(Boolean);
+  return parts.slice(-2).join(".");
+}
+
+function claimEmailMatchesWebsite(email: string, website: string | null): boolean {
+  if (!website) return false;
+  try {
+    const site = claimBaseDomain(new URL(website).hostname);
+    const mail = claimBaseDomain(email.split("@")[1] || "");
+    const freeMail = /^(gmail|yahoo|hotmail|outlook|aol|icloud|live|msn|me|comcast|proton|protonmail)\./;
+    return !!site && site === mail && !freeMail.test(mail);
+  } catch {
+    return false;
+  }
+}
+
+async function claimSendCode(email: string, marinaName: string, code: string) {
+  await sendSimpleDockNowEmail({
+    to: email,
+    subject: `Your DockNow verification code: ${code}`,
+    heading: "Verify your marina claim",
+    bodyHtml: `<p style="color:#475569">Use this code to confirm your claim for <strong>${escapeHtml(marinaName)}</strong>:</p>
+      <p style="font-size:32px;letter-spacing:8px;font-weight:700;color:#0f172a;margin:16px 0">${code}</p>
+      <p style="color:#64748b;font-size:13px">It expires in ${CLAIM_CODE_TTL_MIN} minutes. If you didn't request this, ignore this email.</p>`,
+  });
+}
+
+function claimNewCode(): string {
+  return String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+}
+
+function claimMap(r: RowDataPacket) {
+  return {
+    id: Number(r.id),
+    publicId: r.public_id,
+    marinaId: Number(r.marina_id),
+    marinaName: r.marina_name ?? null,
+    marinaSlug: r.marina_slug ?? null,
+    marinaCity: r.marina_city ?? null,
+    marinaState: r.marina_state ?? null,
+    marinaPhone: r.marina_phone ?? null,
+    marinaWebsite: r.marina_website ?? null,
+    marinaClaimStatus: r.marina_claim_status ?? null,
+    kind: r.kind,
+    status: r.status,
+    fullName: r.full_name,
+    email: r.email,
+    phone: r.phone || null,
+    jobTitle: r.job_title || null,
+    message: r.message || null,
+    emailVerifiedAt: convIso(r.email_verified_at),
+    emailDomainMatch: !!r.email_domain_match,
+    phoneVerifiedAt: convIso(r.phone_verified_at),
+    phoneCheckNote: r.phone_check_note || null,
+    reviewedAt: convIso(r.reviewed_at),
+    reviewNote: r.review_note || null,
+    hostId: r.host_id ? Number(r.host_id) : null,
+    createdAt: convIso(r.created_at),
+    otherPendingClaims: r.other_pending != null ? Number(r.other_pending) : 0,
+  };
+}
+
+/** Requirements a claimed marina must meet before it turns bookable. */
+async function marinaGoLiveChecklist(marinaId: number) {
+  const [m] = await query<RowDataPacket[]>(
+    `SELECT id, name, is_directory_only, claim_status, price_per_day, cover_image_url, description, listing_source,
+            (SELECT COUNT(*) FROM slips s WHERE s.marina_id = m.id AND s.is_available = 1 AND s.price_per_day > 0) AS priced_slips,
+            (SELECT COUNT(*) FROM slips s WHERE s.marina_id = m.id) AS slips
+     FROM marinas m WHERE m.id = ?`,
+    [marinaId],
+  );
+  if (!m) return null;
+  const items = [
+    { key: "claimed", done: m.claim_status === "claimed" || m.listing_source !== "directory_import", required: true },
+    { key: "slips", done: Number(m.slips) > 0, required: true },
+    { key: "pricing", done: Number(m.priced_slips) > 0, required: true },
+    { key: "photos", done: !!String(m.cover_image_url || "").trim(), required: false },
+  ];
+  return {
+    marinaId: Number(m.id),
+    marinaName: m.name,
+    isDirectoryOnly: !!m.is_directory_only,
+    claimStatus: m.claim_status,
+    items,
+    canGoLive: items.filter((i) => i.required).every((i) => i.done),
+  };
+}
+
+/** Flip a claimed directory marina to bookable when its checklist is complete; email "notify me" watchers. */
+async function marinaMaybeGoLive(marinaId: number): Promise<boolean> {
+  const c = await marinaGoLiveChecklist(marinaId);
+  if (!c || !c.isDirectoryOnly || c.claimStatus !== "claimed" || !c.canGoLive) return false;
+  const r = await query<ResultSetHeader>(
+    `UPDATE marinas SET is_directory_only = 0 WHERE id = ? AND is_directory_only = 1 AND claim_status = 'claimed'`,
+    [marinaId],
+  );
+  if (!r.affectedRows) return false;
+  const [m] = await query<RowDataPacket[]>(`SELECT name, slug FROM marinas WHERE id = ?`, [marinaId]);
+  const watchers = await query<RowDataPacket[]>(
+    `SELECT id, email FROM marina_listing_watchers WHERE marina_id = ? AND notified_at IS NULL LIMIT 500`,
+    [marinaId],
+  );
+  const url = `${resolvePublicAppUrl()}/discover/${m?.slug || ""}`;
+  for (const w of watchers) {
+    try {
+      await query(`UPDATE marina_listing_watchers SET notified_at = UTC_TIMESTAMP() WHERE id = ? AND notified_at IS NULL`, [w.id]);
+      await sendSimpleDockNowEmail({
+        to: w.email,
+        subject: `${m?.name || "A marina"} is now bookable on DockNow`,
+        heading: "Good news: you can book now",
+        bodyHtml: `<p style="color:#475569"><strong>${escapeHtml(String(m?.name || ""))}</strong> now takes bookings on DockNow.</p>`,
+        ctaLabel: "Book a slip",
+        ctaUrl: url,
+      });
+    } catch (error) {
+      console.error(`Go-live watcher email failed (${w.id}):`, error);
+    }
+  }
+  await Promise.race([
+    notifyTeamTelegram(`⚓ <b>Marina now bookable</b>\n${tgTeamEscape(m?.name || "")}\n${url}`),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]).catch(() => undefined);
+  return true;
+}
+
+/** Cron sweep (inside /api/cron/conversations): claimed directory marinas whose checklist is complete. */
+async function marinaGoLiveSweep(): Promise<number> {
+  const rows = await query<RowDataPacket[]>(
+    `SELECT id FROM marinas WHERE is_directory_only = 1 AND claim_status = 'claimed' LIMIT 200`,
+  );
+  let n = 0;
+  for (const r of rows) if (await marinaMaybeGoLive(Number(r.id))) n++;
+  return n;
+}
+
+async function claimLoadMarina(res: Response, rawId: unknown): Promise<RowDataPacket | null> {
+  const id = opsPosInt(rawId);
+  const [m] = id
+    ? await query<RowDataPacket[]>(
+        `SELECT id, name, slug, website_url, contact_phone, is_directory_only, claim_status, is_active FROM marinas WHERE id = ? LIMIT 1`,
+        [id],
+      )
+    : [];
+  if (!m || !m.is_active) {
+    res.status(404).json({ success: false, error: "Marina not found" });
+    return null;
+  }
+  return m;
+}
+
+/** POST /api/marinas/:marinaId/claims { fullName, email, phone?, jobTitle?, message?, kind? } */
+const handleMarinaClaimStart = async (req: Request, res: Response) => {
+  try {
+    const marina = await claimLoadMarina(res, req.params.marinaId);
+    if (!marina) return;
+    const b = req.body || {};
+    const fullName = opsStr(b.fullName, 255);
+    const email = String(b.email || "").trim().toLowerCase();
+    const phone = opsStr(b.phone, 40);
+    if (!fullName || !claimEmailOk(email)) {
+      return res.status(400).json({ success: false, error: "Name and a valid email are required" });
+    }
+    const claimed = marina.claim_status === "claimed";
+    const kind = claimed ? "ownership_dispute" : "claim";
+    if (!claimed && !marina.is_directory_only) {
+      return res.status(409).json({ success: false, error: "This marina is already managed on DockNow", code: "not_claimable" });
+    }
+    const ip = claimRequestIp(req);
+    const [recent] = await query<RowDataPacket[]>(
+      `SELECT SUM(email = ?) AS by_email, SUM(ip_address = ?) AS by_ip FROM marina_claims
+       WHERE created_at >= UTC_TIMESTAMP() - INTERVAL 1 HOUR`,
+      [email, ip],
+    );
+    if (Number(recent?.by_email || 0) >= 5 || Number(recent?.by_ip || 0) >= 10) {
+      return res.status(429).json({ success: false, error: "Too many claim attempts. Try again in an hour.", code: "rate_limited" });
+    }
+    const code = claimNewCode();
+    const publicId = crypto.randomUUID();
+    await query(
+      `INSERT INTO marina_claims
+         (public_id, marina_id, kind, status, full_name, email, phone, job_title, message,
+          email_code_hash, email_code_expires_at, email_domain_match, ip_address)
+       VALUES (?, ?, ?, 'email_pending', ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP() + INTERVAL ${CLAIM_CODE_TTL_MIN} MINUTE, ?, ?)`,
+      [
+        publicId,
+        marina.id,
+        kind,
+        fullName,
+        email,
+        phone,
+        opsStr(b.jobTitle, 120),
+        opsStr(b.message, 2000),
+        claimSha(`${publicId}:${code}`),
+        claimEmailMatchesWebsite(email, marina.website_url) ? 1 : 0,
+        ip,
+      ],
+    );
+    await claimSendCode(email, marina.name, code);
+    return res.status(201).json({ success: true, data: { claimId: publicId, kind, codeExpiresInMinutes: CLAIM_CODE_TTL_MIN } });
+  } catch (error) {
+    return opsFail(res, "start marina claim", error);
+  }
+};
+
+async function claimLoad(res: Response, marinaId: unknown, publicId: unknown): Promise<RowDataPacket | null> {
+  const [c] = await query<RowDataPacket[]>(
+    `SELECT c.*, m.name AS marina_name FROM marina_claims c JOIN marinas m ON m.id = c.marina_id
+     WHERE c.public_id = ? AND c.marina_id = ? LIMIT 1`,
+    [String(publicId || ""), opsPosInt(marinaId)],
+  );
+  if (!c) {
+    res.status(404).json({ success: false, error: "Claim not found" });
+    return null;
+  }
+  return c;
+}
+
+/** POST /api/marinas/:marinaId/claims/:claimId/verify { code } */
+const handleMarinaClaimVerify = async (req: Request, res: Response) => {
+  try {
+    const c = await claimLoad(res, req.params.marinaId, req.params.claimId);
+    if (!c) return;
+    if (c.status !== "email_pending") {
+      return res.json({ success: true, data: { status: c.status } });
+    }
+    if (Number(c.email_code_attempts) >= CLAIM_CODE_MAX_ATTEMPTS) {
+      return res.status(429).json({ success: false, error: "Too many attempts. Request a new code.", code: "too_many_attempts" });
+    }
+    const expired = !c.email_code_expires_at || new Date(convIso(c.email_code_expires_at) || 0).getTime() < Date.now();
+    if (expired) return res.status(400).json({ success: false, error: "This code has expired. Request a new one.", code: "expired" });
+    const code = String(req.body?.code || "").replace(/\D/g, "");
+    const ok =
+      code.length === 6 &&
+      crypto.timingSafeEqual(
+        new Uint8Array(Buffer.from(claimSha(`${c.public_id}:${code}`))),
+        new Uint8Array(Buffer.from(String(c.email_code_hash || "").padEnd(64, "0").slice(0, 64))),
+      );
+    if (!ok) {
+      await query(`UPDATE marina_claims SET email_code_attempts = email_code_attempts + 1 WHERE id = ?`, [c.id]);
+      return res.status(400).json({ success: false, error: "That code isn't right", code: "invalid_code" });
+    }
+    await query(
+      `UPDATE marina_claims SET status = 'pending_review', email_verified_at = UTC_TIMESTAMP(), email_code_hash = NULL
+       WHERE id = ? AND status = 'email_pending'`,
+      [c.id],
+    );
+    const [m] = await query<RowDataPacket[]>(`SELECT name, slug, city, state, contact_phone FROM marinas WHERE id = ?`, [c.marina_id]);
+    await Promise.race([
+      notifyTeamTelegram(
+        `🏷️ <b>${c.kind === "ownership_dispute" ? "Ownership dispute" : "New marina claim"}</b>\n` +
+          `${tgTeamEscape(m?.name || "")} · ${tgTeamEscape([m?.city, m?.state].filter(Boolean).join(", "))}\n` +
+          `Claimant: ${tgTeamEscape(c.full_name)} (${tgTeamEscape(c.email)})${c.email_domain_match ? " ✅ email matches website" : ""}\n` +
+          `Call the listed number to verify: ${tgTeamEscape(m?.contact_phone || "none listed")}\n` +
+          `${resolvePublicAppUrl()}/admin/marina-claims`,
+      ),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]).catch(() => undefined);
+    await sendSimpleDockNowEmail({
+      to: c.email,
+      subject: `We received your claim for ${m?.name || "your marina"}`,
+      heading: "Claim received",
+      bodyHtml: `<p style="color:#475569">Thanks, ${escapeHtml(String(c.full_name).split(" ")[0])}. A DockNow team member will call <strong>${escapeHtml(m?.name || "the marina")}</strong> at its listed phone number to confirm, then email you within 1–2 business days.</p>`,
+    }).catch((e) => console.error("Claim received email failed:", e));
+    return res.json({ success: true, data: { status: "pending_review", emailDomainMatch: !!c.email_domain_match } });
+  } catch (error) {
+    return opsFail(res, "verify marina claim", error);
+  }
+};
+
+/** POST /api/marinas/:marinaId/claims/:claimId/resend — new code (rate-limited by the 60 s cool-down). */
+const handleMarinaClaimResend = async (req: Request, res: Response) => {
+  try {
+    const c = await claimLoad(res, req.params.marinaId, req.params.claimId);
+    if (!c) return;
+    if (c.status !== "email_pending") return res.status(409).json({ success: false, error: "This claim is already verified" });
+    const sentAt = new Date(convIso(c.email_code_expires_at) || 0).getTime() - CLAIM_CODE_TTL_MIN * 60_000;
+    if (Date.now() - sentAt < 60_000) {
+      return res.status(429).json({ success: false, error: "Wait a minute before requesting another code", code: "cooldown" });
+    }
+    const code = claimNewCode();
+    await query(
+      `UPDATE marina_claims SET email_code_hash = ?, email_code_expires_at = UTC_TIMESTAMP() + INTERVAL ${CLAIM_CODE_TTL_MIN} MINUTE,
+         email_code_attempts = 0 WHERE id = ?`,
+      [claimSha(`${c.public_id}:${code}`), c.id],
+    );
+    await claimSendCode(c.email, c.marina_name, code);
+    return res.json({ success: true, data: { codeExpiresInMinutes: CLAIM_CODE_TTL_MIN } });
+  } catch (error) {
+    return opsFail(res, "resend marina claim code", error);
+  }
+};
+
+/** POST /api/marinas/:marinaId/watchers { email, locale? } — "Notify me when bookable". */
+const handleMarinaWatch = async (req: Request, res: Response) => {
+  try {
+    const marina = await claimLoadMarina(res, req.params.marinaId);
+    if (!marina) return;
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!claimEmailOk(email)) return res.status(400).json({ success: false, error: "Enter a valid email" });
+    if (!marina.is_directory_only) return res.json({ success: true, data: { bookable: true } });
+    await query(
+      `INSERT IGNORE INTO marina_listing_watchers (marina_id, email, locale) VALUES (?, ?, ?)`,
+      [marina.id, email, opsStr(req.body?.locale, 5)],
+    );
+    return res.status(201).json({ success: true, data: { bookable: false } });
+  } catch (error) {
+    return opsFail(res, "watch marina", error);
+  }
+};
+
+// ── Platform review (hosts.is_platform_admin) ──────────────────────
+
+const CLAIM_LIST_SELECT = `
+  SELECT c.*, m.name AS marina_name, m.slug AS marina_slug, m.city AS marina_city, m.state AS marina_state,
+         m.contact_phone AS marina_phone, m.website_url AS marina_website, m.claim_status AS marina_claim_status,
+         (SELECT COUNT(*) FROM marina_claims o WHERE o.marina_id = c.marina_id AND o.id <> c.id AND o.status = 'pending_review') AS other_pending
+  FROM marina_claims c JOIN marinas m ON m.id = c.marina_id`;
+
+/** GET /api/platform/marina-claims?status=pending_review|approved|rejected|all&q= */
+const handlePlatformClaimsList = async (req: Request, res: Response) => {
+  try {
+    if (!convRequirePlatformAdmin(req, res)) return;
+    const status = String(req.query.status || "pending_review");
+    const where: string[] = [];
+    const params: any[] = [];
+    if (status !== "all") {
+      if (!["email_pending", "pending_review", "approved", "rejected", "cancelled"].includes(status)) {
+        return res.status(400).json({ success: false, error: "Invalid status" });
+      }
+      where.push("c.status = ?");
+      params.push(status);
+    }
+    const q = opsStr(req.query.q, 120);
+    if (q) {
+      where.push("(m.name LIKE ? OR c.email LIKE ? OR c.full_name LIKE ?)");
+      params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    }
+    const rows = await query<RowDataPacket[]>(
+      `${CLAIM_LIST_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY c.created_at DESC LIMIT 200`,
+      params,
+    );
+    const [counts] = await query<RowDataPacket[]>(
+      `SELECT SUM(status = 'pending_review') AS pending_review, SUM(status = 'approved') AS approved, SUM(status = 'rejected') AS rejected
+       FROM marina_claims`,
+    );
+    return res.json({
+      success: true,
+      data: {
+        claims: rows.map(claimMap),
+        counts: {
+          pending_review: Number(counts?.pending_review || 0),
+          approved: Number(counts?.approved || 0),
+          rejected: Number(counts?.rejected || 0),
+        },
+      },
+    });
+  } catch (error) {
+    return opsFail(res, "list marina claims", error);
+  }
+};
+
+async function claimLoadForReview(req: Request, res: Response): Promise<RowDataPacket | null> {
+  if (!convRequirePlatformAdmin(req, res)) return null;
+  const id = opsPosInt(req.params.claimId);
+  const [c] = id ? await query<RowDataPacket[]>(`${CLAIM_LIST_SELECT} WHERE c.id = ? LIMIT 1`, [id]) : [];
+  if (!c) {
+    res.status(404).json({ success: false, error: "Claim not found" });
+    return null;
+  }
+  return c;
+}
+
+/** POST /api/platform/marina-claims/:claimId/phone-check { confirmed: boolean, note? } — DockNow called the listed phone. */
+const handlePlatformClaimPhoneCheck = async (req: Request, res: Response) => {
+  try {
+    const c = await claimLoadForReview(req, res);
+    if (!c) return;
+    if (c.status !== "pending_review") return res.status(409).json({ success: false, error: "Only claims in review can be updated" });
+    const confirmed = req.body?.confirmed === true;
+    await query(
+      `UPDATE marina_claims SET phone_verified_at = ${confirmed ? "UTC_TIMESTAMP()" : "NULL"}, phone_verified_by_host_id = ?, phone_check_note = ? WHERE id = ?`,
+      [opsHostId(req), opsStr(req.body?.note, 500), c.id],
+    );
+    const [fresh] = await query<RowDataPacket[]>(`${CLAIM_LIST_SELECT} WHERE c.id = ?`, [c.id]);
+    return res.json({ success: true, data: claimMap(fresh) });
+  } catch (error) {
+    return opsFail(res, "record claim phone check", error);
+  }
+};
+
+/**
+ * POST /api/platform/marina-claims/:claimId/approve { note? }
+ * Requires email + phone verification. Creates/activates the host, links it as primary, marks the marina claimed,
+ * rejects other pending claims. Ownership disputes transfer the marina (previous hosts unlinked).
+ */
+const handlePlatformClaimApprove = async (req: Request, res: Response) => {
+  try {
+    const c = await claimLoadForReview(req, res);
+    if (!c) return;
+    if (c.status !== "pending_review") return res.status(409).json({ success: false, error: "Only claims in review can be approved" });
+    if (!c.email_verified_at || !c.phone_verified_at) {
+      return res.status(400).json({ success: false, error: "Email and phone must both be verified first", code: "not_verified" });
+    }
+    const marinaId = Number(c.marina_id);
+    const [existing] = await query<RowDataPacket[]>(`SELECT id FROM hosts WHERE LOWER(email) = LOWER(?) LIMIT 1`, [c.email]);
+    let hostId: number;
+    if (existing) {
+      hostId = Number(existing.id);
+      await query(`UPDATE hosts SET is_active = 1, email_verified = 1, marina_id = COALESCE(marina_id, ?) WHERE id = ?`, [marinaId, hostId]);
+    } else {
+      const r = await query<ResultSetHeader>(
+        `INSERT INTO hosts (marina_id, role, email, full_name, phone, is_active, email_verified) VALUES (?, 'primary', ?, ?, ?, 1, 1)`,
+        [marinaId, c.email, c.full_name, c.phone || null],
+      );
+      hostId = Number(r.insertId);
+    }
+    if (c.kind === "ownership_dispute") {
+      // Transfer: unlink previous owners/managers (DockNow staff links are kept).
+      await query(
+        `DELETE mh FROM marina_hosts mh JOIN hosts h ON h.id = mh.host_id
+         WHERE mh.marina_id = ? AND mh.host_id <> ? AND IFNULL(h.is_platform_admin, 0) = 0`,
+        [marinaId, hostId],
+      );
+    }
+    await query(
+      `INSERT INTO marina_hosts (host_id, marina_id, role) VALUES (?, ?, 'primary') ON DUPLICATE KEY UPDATE role = 'primary'`,
+      [hostId, marinaId],
+    );
+    await query(
+      `UPDATE marinas SET host_id = ?, claim_status = 'claimed', claimed_at = UTC_TIMESTAMP(),
+         contact_name = COALESCE(contact_name, ?), contact_email = COALESCE(contact_email, ?) WHERE id = ?`,
+      [hostId, c.full_name, c.email, marinaId],
+    );
+    await query(
+      `UPDATE marina_claims SET status = 'approved', reviewed_by_host_id = ?, reviewed_at = UTC_TIMESTAMP(), review_note = ?, host_id = ?
+       WHERE id = ?`,
+      [opsHostId(req), opsStr(req.body?.note, 1000), hostId, c.id],
+    );
+    await query(
+      `UPDATE marina_claims SET status = 'rejected', reviewed_by_host_id = ?, reviewed_at = UTC_TIMESTAMP(),
+         review_note = 'Another claim for this marina was approved'
+       WHERE marina_id = ? AND id <> ? AND status IN ('email_pending','pending_review')`,
+      [opsHostId(req), marinaId, c.id],
+    );
+    await sendSimpleDockNowEmail({
+      to: c.email,
+      subject: `You're approved: ${c.marina_name} on DockNow`,
+      heading: "Your marina is now yours on DockNow",
+      bodyHtml: `<p style="color:#475569">Your claim for <strong>${escapeHtml(c.marina_name)}</strong> was approved. Sign in with this email to add your slips and prices; your listing starts taking bookings as soon as the setup checklist is complete.</p>`,
+      ctaLabel: "Open my marina",
+      ctaUrl: `${resolvePublicAppUrl()}/host/login`,
+    }).catch((e) => console.error("Claim approved email failed:", e));
+    const [fresh] = await query<RowDataPacket[]>(`${CLAIM_LIST_SELECT} WHERE c.id = ?`, [c.id]);
+    return res.json({ success: true, data: claimMap(fresh) });
+  } catch (error) {
+    return opsFail(res, "approve marina claim", error);
+  }
+};
+
+/** POST /api/platform/marina-claims/:claimId/reject { note? } */
+const handlePlatformClaimReject = async (req: Request, res: Response) => {
+  try {
+    const c = await claimLoadForReview(req, res);
+    if (!c) return;
+    if (!["email_pending", "pending_review"].includes(c.status)) {
+      return res.status(409).json({ success: false, error: "This claim was already decided" });
+    }
+    const note = opsStr(req.body?.note, 1000);
+    await query(
+      `UPDATE marina_claims SET status = 'rejected', reviewed_by_host_id = ?, reviewed_at = UTC_TIMESTAMP(), review_note = ? WHERE id = ?`,
+      [opsHostId(req), note, c.id],
+    );
+    if (c.status === "pending_review") {
+      await sendSimpleDockNowEmail({
+        to: c.email,
+        subject: `Update on your claim for ${c.marina_name}`,
+        heading: "We couldn't approve your claim",
+        bodyHtml: `<p style="color:#475569">We weren't able to confirm your claim for <strong>${escapeHtml(c.marina_name)}</strong>.${
+          note ? ` ${escapeHtml(note)}` : ""
+        } Reply to this email if you think this is a mistake.</p>`,
+      }).catch((e) => console.error("Claim rejected email failed:", e));
+    }
+    const [fresh] = await query<RowDataPacket[]>(`${CLAIM_LIST_SELECT} WHERE c.id = ?`, [c.id]);
+    return res.json({ success: true, data: claimMap(fresh) });
+  } catch (error) {
+    return opsFail(res, "reject marina claim", error);
+  }
+};
+
+// ── Host go-live checklist ─────────────────────────────────────────
+
+/** GET /api/host/marinas/:marinaId/go-live — checklist; turns the marina bookable when complete. */
+const handleHostGoLiveChecklist = async (req: Request, res: Response) => {
+  try {
+    const marinaId = await opsRequireMarina(req, res, req.params.marinaId);
+    if (!marinaId) return;
+    await marinaMaybeGoLive(marinaId);
+    const checklist = await marinaGoLiveChecklist(marinaId);
+    if (!checklist) return res.status(404).json({ success: false, error: "Marina not found" });
+    return res.json({ success: true, data: checklist });
+  } catch (error) {
+    return opsFail(res, "load go-live checklist", error);
+  }
+};
+
+function wireMarinaClaimRoutes(expressApp: express.Application): void {
+  expressApp.post("/api/marinas/:marinaId/claims", handleMarinaClaimStart);
+  expressApp.post("/api/marinas/:marinaId/claims/:claimId/verify", handleMarinaClaimVerify);
+  expressApp.post("/api/marinas/:marinaId/claims/:claimId/resend", handleMarinaClaimResend);
+  expressApp.post("/api/marinas/:marinaId/watchers", handleMarinaWatch);
+  expressApp.get("/api/platform/marina-claims", verifyHostSession, handlePlatformClaimsList);
+  expressApp.post("/api/platform/marina-claims/:claimId/phone-check", verifyHostSession, handlePlatformClaimPhoneCheck);
+  expressApp.post("/api/platform/marina-claims/:claimId/approve", verifyHostSession, handlePlatformClaimApprove);
+  expressApp.post("/api/platform/marina-claims/:claimId/reject", verifyHostSession, handlePlatformClaimReject);
+  expressApp.get("/api/host/marinas/:marinaId/go-live", verifyHostSession, handleHostGoLiveChecklist);
+}
 
 function wireMarinaConversationRoutes(expressApp: express.Application): void {
   // Host (marina team)
@@ -38604,6 +39151,7 @@ function createServer() {
   wireMarinaOpsSuiteRoutes(expressApp);
   wireMarinaHospitalityRoutes(expressApp);
   wireMarinaConversationRoutes(expressApp);
+  wireMarinaClaimRoutes(expressApp);
 
   // Host AI Ask + remote MCP (Streamable HTTP / OAuth)
   wireHostAiRoutes(

@@ -46,6 +46,7 @@ import { Separator } from "@/components/ui/separator";
 import BookingCalendar from "@/components/BookingCalendar";
 import SignInModal from "@/components/SignInModal";
 import MessageMarinaButton from "@/components/conversations/MessageMarinaButton";
+import DirectoryListingCard from "@/components/marina/DirectoryListingCard";
 import BookingFlow from "@/components/BookingFlow";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -873,39 +874,16 @@ const MarinaDetail: React.FC = () => {
                   className="sticky top-20 space-y-4"
                 >
                   {isDirectoryOnly ? (
-                    /* ── Directory-only card ── */
-                    <div className="border-2 border-amber-200 rounded-2xl p-6 bg-gradient-to-br from-amber-50 to-orange-50 space-y-4">
-                      <div className="flex gap-3">
-                        <Info className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                        <div>
-                          <h3 className="font-bold text-gray-900">
-                            Not bookable on DockNow
-                          </h3>
-                          <p className="text-sm text-gray-600 mt-1">
-                            This is a directory listing. Contact the marina
-                            directly to reserve.
-                          </p>
-                        </div>
-                      </div>
-                      {(marina as any).contact?.phone && (
-                        <a
-                          href={`tel:${(marina as any).contact.phone}`}
-                          className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-ocean-600 hover:bg-ocean-700 text-white font-semibold text-sm transition-colors"
-                        >
-                          <Phone className="h-4 w-4" /> Call marina
-                        </a>
-                      )}
-                      {(marina as any).contact?.website && (
-                        <a
-                          href={(marina as any).contact.website}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-center gap-2 w-full py-3 rounded-xl border-2 border-ocean-200 text-ocean-600 hover:border-ocean-400 font-semibold text-sm transition-colors"
-                        >
-                          <Globe2 className="h-4 w-4" /> Visit website
-                        </a>
-                      )}
-                    </div>
+                    /* ── Directory listing: contact facts, notify-me, claim this marina ── */
+                    <DirectoryListingCard
+                      marinaId={marina.id}
+                      marinaName={marina.name}
+                      claimStatus={marina.claimStatus}
+                      phone={(marina as any).contact?.phone || null}
+                      website={(marina as any).contact?.website || null}
+                      googleRating={marina.googleRating ?? null}
+                      googleMapsUrl={marina.googleMapsUrl ?? null}
+                    />
                   ) : (
                     /* ── Main booking card ──
                          NOTE: No overflow-hidden — needed so the calendar

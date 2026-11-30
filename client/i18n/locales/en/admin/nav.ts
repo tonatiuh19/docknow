@@ -1,5 +1,6 @@
 export default {
   nav: {
+    marinaClaims: "Marina claims",
     conversations: "Conversations",
     overview: "Overview",
     insights: "Insights",

@@ -41,6 +41,11 @@ export interface MarinaDetail {
   is_active: boolean;
   is_featured: boolean;
   isDirectoryOnly?: boolean; // true = public directory listing, not bookable on DockNow
+  /** Directory listings: claimed = a verified owner was approved (bookable once setup is done). */
+  claimStatus?: "unclaimed" | "claimed";
+  listingSource?: "docknow" | "directory_import";
+  googleRating?: number | null;
+  googleMapsUrl?: string | null;
   created_at: string;
   updated_at: string;
   business_type_name?: string;

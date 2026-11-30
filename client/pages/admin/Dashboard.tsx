@@ -24,6 +24,7 @@ import {
   MapPin,
 } from "lucide-react";
 import AdminErrorMessage from "@/components/admin/AdminErrorMessage";
+import GoLiveChecklistCard from "@/components/admin/GoLiveChecklistCard";
 import AdminLayout from "@/components/admin/AdminLayout";
 import AdminSectionCard from "@/components/admin/AdminSectionCard";
 import MarinaConditionsPanel from "@/components/admin/MarinaConditionsPanel";
@@ -349,6 +350,8 @@ const AdminDashboard = () => {
       />
 
       <div className="space-y-6">
+        {/* Claimed directory listing: steps left before it takes DockNow bookings */}
+        <GoLiveChecklistCard marinaId={selectedMarina?.id} />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <motion.div {...fadeUp}>

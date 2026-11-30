@@ -3,6 +3,7 @@ import "dotenv/config";
 import { spawn } from "child_process";
 import { createInterface } from "readline/promises";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import mysql from "mysql2/promise";
 import {
@@ -27,8 +28,9 @@ import { collectReleaseChanges, markSnapshotAnnounced, writeReleaseNotes } from 
  * → release version → vercel --prod (survives the CLI's "fetch failed") → optional app_versions write
  * (mobile, explicit flags only) → git tag → AI "what's new" to the team group.
  *
- * Telegram: questions + started/live/aborted to your private deploy chat (scripts/deployAsk.ts),
- * read-only started/live/aborted + "what's new" to the DockNow team group (scripts/telegramGroup.ts).
+ * Telegram: questions + started / live / aborted + the announcement preview go to YOUR private deploy chat
+ * (scripts/deployAsk.ts). The DockNow team group (scripts/telegramGroup.ts) gets ONE message per successful
+ * release: "<version> is live" + what's new, after you approve, edit or skip the suggested summary.
  *
  * Flags: --allow-dirty, --release <x.y.z>, --skip-checks, --no-release-notes, plus the mobile
  * app_versions flags in scripts/deployProdHelpers.ts. Anything else is passed to `vercel --prod`.
@@ -84,13 +86,10 @@ let interrupted = false;
 /** Where the deploy is, for the abort message ("aborted during the tests"). */
 let stage = "starting";
 
-/** Every abort tells both chats why and where. Never throws; at most ~10s. */
+/** Aborts go to YOUR private deploy chat only (the team group only hears about successful releases). Never throws; ≤10s. */
 async function notifyAbort(reason: string): Promise<void> {
   const text = `❌ <b>${tgEscape(projectName)} deploy aborted</b> (during ${tgEscape(stage)})\n${tgEscape(reason).slice(0, 600)}\nNothing new went live.`;
-  await Promise.race([
-    Promise.all([notify(text), notifyGroup(text)]),
-    new Promise((r) => setTimeout(r, 10_000)),
-  ]);
+  await Promise.race([notify(text), new Promise((r) => setTimeout(r, 10_000))]);
 }
 
 /** Ctrl+C: tell the chats, then exit. A second Ctrl+C exits immediately. */
@@ -444,6 +443,9 @@ async function runPreDeployChecks() {
     );
   }
 
+  stage = "production database check";
+  await checkProductionDatabase();
+
   stage = "migrations";
   await checkMigrationsApplied();
 
@@ -462,6 +464,42 @@ async function runPreDeployChecks() {
 
   stage = "production env check";
   await checkProductionEnv();
+}
+
+/**
+ * Vercel Production must use the same database as .env (TiDB). Production pointed at a retired HostGator
+ * MySQL for 105 days while every migration ran on TiDB (Nov 2026), and the migration check below only
+ * looks at .env. DB_HOST / DB_NAME are stored non-sensitive on Vercel so they can be read back here.
+ */
+async function checkProductionDatabase() {
+  const file = path.join(os.tmpdir(), `docknow-prod-env-${process.pid}-${Date.now()}`);
+  try {
+    await captureCommand("npx", ["vercel", "env", "pull", file, "--environment=production", "--yes"]);
+    const remote = Object.fromEntries(
+      fs
+        .readFileSync(file, "utf8")
+        .split("\n")
+        .map((l) => /^([A-Z0-9_]+)=(.*)$/.exec(l.trim()))
+        .filter((m): m is RegExpExecArray => !!m)
+        .map((m) => [m[1], m[2].replace(/^"|"$/g, "")]),
+    );
+    const mismatches = ["DB_HOST", "DB_NAME"].filter((k) => (remote[k] || "") !== (process.env[k]?.trim() || ""));
+    if (mismatches.length) {
+      const shown = mismatches
+        .map((k) => `   ${k}: Vercel Production = "${remote[k] || "(unreadable: stored as sensitive?)"}", .env = "${process.env[k]?.trim() || ""}"`)
+        .join("\n");
+      throw new Error(
+        `Vercel Production uses a different database than .env:\n${shown}\nFix the Vercel env (npx vercel env add DB_HOST production --no-sensitive --force), then deploy again.`,
+      );
+    }
+    if ((remote.DB_SSL || "").toLowerCase() !== "true") console.log("⚠️  Vercel Production DB_SSL is not \"true\": the database connection would be unencrypted.");
+    console.log(`✅ Production database matches .env (${process.env.DB_NAME} @ ${process.env.DB_HOST}).\n`);
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Vercel Production uses a different database")) throw e;
+    throw new Error(`Could not verify Vercel Production's database (${e instanceof Error ? e.message : e}). Is this folder linked (npx vercel link)?`);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 }
 
 /**
@@ -596,7 +634,7 @@ async function main() {
   await resolveGit(allowDirty);
   const commit = (await git(["rev-parse", "--short", "HEAD"])).slice(0, 12);
   const started = `🧪 <b>${tgEscape(projectName)} deploy</b>: checks started on <code>${commit}</code>.`;
-  await Promise.all([notify(started), notifyGroup(started, { silent: true })]);
+  await notify(started); // private chat only
 
   if (!parsed.skipChecks) {
     await runPreDeployChecks();
@@ -692,29 +730,83 @@ async function main() {
 
   await tagRelease(release);
   stage = "release notes";
-  const notes = await announcementNotes(previousTag, silentReleaseNotes);
-  const live = `🎉 <b>${tgEscape(projectName)} ${tgEscape(release)} is live.</b>${mobileNote}`;
-  await Promise.all([notify(live), notifyGroup(`${live}${notes}`)]);
+  const live = `🎉 <b>${tgEscape(projectName)} ${tgEscape(release)} is live.</b>`;
+  await notify(`${live}${mobileNote}`);
+  const announcement = await announcementNotes(previousTag, silentReleaseNotes);
+  stage = "team announcement review";
+  await reviewAndPostAnnouncement(release, announcement);
+}
+
+/** Telegram HTML → readable terminal text. */
+const htmlToPlain = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+
+/**
+ * The ONLY message the DockNow team group gets from a deploy: "<release> is live" + what's new.
+ * The suggested summary is shown in the terminal and your private chat first: send it, replace it with
+ * your own text, or don't post. Waits for an answer (the site is already live; nothing auto-posts).
+ */
+async function reviewAndPostAnnouncement(release: string, announcement: { notes: string; markAnnounced: () => void }) {
+  const header = `🎉 <b>${tgEscape(projectName)} ${tgEscape(release)} is live</b>`;
+  const suggested = announcement.notes ? `${header}\n\n<b>What's new</b>\n${announcement.notes}` : header;
+  console.log("\n📣 Suggested message for the DockNow team group:\n");
+  console.log(htmlToPlain(suggested).split("\n").map((l) => `   ${l}`).join("\n"));
+  await notify(`📝 <b>Team announcement preview</b> (not sent yet)\n\n${suggested}`);
+  const a = await ask("Post the release message above to the DockNow team group?", [
+    { key: "send", label: "Send as is" },
+    { key: "edit", label: "Edit: write my own summary (\\n or new lines for line breaks)", text: "What's new:" },
+    { key: "skip", label: "Don't post to the team" },
+  ]);
+  if (a.key === "skip") {
+    announcement.markAnnounced();
+    console.log("🤫 Not posted to the team group (this release counts as announced).");
+    return;
+  }
+  let message = suggested;
+  if (a.key === "edit") {
+    const lines = String(a.text || "")
+      .replace(/\\n/g, "\n")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => tgEscape(/^[•\-*]\s/.test(l) ? `• ${l.replace(/^[•\-*]\s+/, "")}` : l));
+    message = lines.length ? `${header}\n\n<b>What's new</b>\n${lines.join("\n")}` : header;
+  }
+  const sent = await notifyGroup(message);
+  if (sent) {
+    announcement.markAnnounced();
+    console.log("📣 Posted to the DockNow team group.");
+    await notify("📣 Posted to the team group.");
+  } else {
+    // Not marked as announced: the next deploy suggests these changes again.
+    console.log("⚠️  The team message was not sent (see above). These changes will be suggested again next deploy.");
+  }
 }
 
 /**
  * AI "What's new" (scripts/releaseNotes.ts) for the team group: only what changed since the last
  * announcement. Returns "" when silenced or nothing to say. Never throws (the site is already live).
  */
-async function announcementNotes(previousTag: string | null, silent: boolean): Promise<string> {
+async function announcementNotes(previousTag: string | null, silent: boolean): Promise<{ notes: string; markAnnounced: () => void }> {
+  const none = { notes: "", markAnnounced: () => undefined };
   try {
     const changes = collectReleaseChanges(previousTag);
+    const markAnnounced = () => markSnapshotAnnounced(changes.snapshot);
     if (silent || !changes.hasBaseline) {
-      markSnapshotAnnounced(changes.snapshot);
-      console.log(silent ? "🤫 --no-release-notes: no \"what's new\"; this deploy counts as announced." : "ℹ️  Release notes baseline recorded. The next deploy announces only new changes.");
-      return "";
+      // Counted as announced right away: nothing to summarize this time.
+      markAnnounced();
+      console.log(silent ? "🤫 --no-release-notes: no \"what's new\" suggested; this deploy counts as announced." : "ℹ️  Release notes baseline recorded. The next deploy announces only new changes.");
+      return none;
     }
-    const notes = await writeReleaseNotes(changes);
-    markSnapshotAnnounced(changes.snapshot);
-    return notes ? `\n\n<b>What's new</b>\n${notes}` : "";
+    // Marked as announced only once you send or skip the team message.
+    return { notes: await writeReleaseNotes(changes), markAnnounced };
   } catch (e) {
     console.warn(`⚠️  Release notes skipped: ${e instanceof Error ? e.message : String(e)}`);
-    return "";
+    return none;
   }
 }
 

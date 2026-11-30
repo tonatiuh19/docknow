@@ -41,6 +41,7 @@ import staffReducer from "./slices/staffSlice";
 import contractsReducer from "./slices/contractsSlice";
 import hospitalityReducer from "./slices/hospitalitySlice";
 import conversationsReducer from "./slices/conversationsSlice";
+import marinaClaimsReducer from "./slices/marinaClaimsSlice";
 
 export const store = configureStore({
   reducer: {
@@ -84,6 +85,7 @@ export const store = configureStore({
     contracts: contractsReducer,
     hospitality: hospitalityReducer,
     conversations: conversationsReducer,
+    marinaClaims: marinaClaimsReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

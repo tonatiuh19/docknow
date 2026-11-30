@@ -62,6 +62,7 @@ import AdminRestaurant from "./pages/admin/Restaurant";
 import AdminPos from "./pages/admin/Pos";
 import AdminHotel from "./pages/admin/Hotel";
 import AdminConversations from "./pages/admin/Conversations";
+import AdminMarinaClaims from "./pages/admin/MarinaClaims";
 import Messages from "./pages/Messages";
 import PortalBranding from "./pages/admin/PortalBranding";
 import AdminReports from "./pages/admin/Reports";
@@ -282,6 +283,14 @@ const AppRoutes = () => (
         element={
           <HostAuthGuard>
             <AdminPos />
+          </HostAuthGuard>
+        }
+      />
+      <Route
+        path="/admin/marina-claims"
+        element={
+          <HostAuthGuard>
+            <AdminMarinaClaims />
           </HostAuthGuard>
         }
       />

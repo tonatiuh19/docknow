@@ -1,5 +1,5 @@
 -- FMM official fill: immigration card fields + attestation + travel purpose "otro"
--- Run once on HostGator (not idempotent — skip if columns already exist).
+-- Run once (not idempotent — skip if columns already exist).
 
 ALTER TABLE `fmm_crew_members`
   ADD COLUMN `has_mexican_immigration_document` tinyint(1) NOT NULL DEFAULT 0 AFTER `country_of_residence`,

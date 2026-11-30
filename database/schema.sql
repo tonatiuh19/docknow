@@ -18,7 +18,8 @@ SET time_zone = "+00:00";
 /*!40101 SET NAMES utf8mb4 */;
 
 --
--- Database: `alanchat_docknow`
+-- Database: TiDB Cloud Serverless `docknow` (production + development; see AGENTS.md).
+-- The old HostGator MySQL (alanchat_docknow) is retired: Vercel Production moved to TiDB on 2026-11-30.
 --
 
 DELIMITER $$
@@ -883,6 +884,13 @@ CREATE TABLE `marinas` (
   `portal_accent_color` varchar(7) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Hex accent color for host portal nav highlights, e.g. #0284c7',
   `timezone` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'UTC' COMMENT 'IANA tz for task due/reminder interpretation',
   `currency_code` char(3) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD' COMMENT 'ISO 4217 code for berth list/pricing display',
+  `listing_source` enum('docknow','directory_import') NOT NULL DEFAULT 'docknow' COMMENT 'directory_import = imported public listing (e.g. Google Maps CSV)',
+  `external_listing_id` varchar(128) DEFAULT NULL COMMENT 'Stable id from the import source (Google listing id); re-imports update by this',
+  `google_maps_url` text DEFAULT NULL,
+  `google_rating` decimal(2,1) DEFAULT NULL COMMENT 'Public Google rating at import time',
+  `is_priority_prospect` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'Sales priority flag from the import',
+  `claim_status` enum('unclaimed','claimed') NOT NULL DEFAULT 'unclaimed' COMMENT 'claimed = a verified owner/manager was approved; bookable once setup is complete',
+  `claimed_at` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2829,7 +2837,9 @@ ALTER TABLE `marinas`
   ADD KEY `idx_active` (`is_active`),
   ADD KEY `idx_featured` (`is_featured`),
   ADD KEY `host_id` (`host_id`),
-  ADD KEY `idx_directory_only` (`is_directory_only`);
+  ADD KEY `idx_directory_only` (`is_directory_only`),
+  ADD UNIQUE KEY `uq_marinas_external_listing` (`external_listing_id`),
+  ADD KEY `idx_marinas_directory_claim` (`is_directory_only`,`claim_status`);
 ALTER TABLE `marinas` ADD FULLTEXT KEY `idx_search` (`name`,`description`,`city`);
 
 --
@@ -5045,3 +5055,57 @@ CREATE TABLE `schema_migrations` (
   `applied_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`filename`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Marina directory claims (20261130_150000_marina_directory_claims.sql)
+
+CREATE TABLE `marina_claims` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` CHAR(36) NOT NULL,
+  `marina_id` INT UNSIGNED NOT NULL,
+  `kind` ENUM('claim','ownership_dispute') NOT NULL DEFAULT 'claim'
+    COMMENT 'ownership_dispute = "report incorrect owner" on an already claimed marina',
+  `status` ENUM('email_pending','pending_review','approved','rejected','cancelled') NOT NULL DEFAULT 'email_pending',
+  `full_name` VARCHAR(255) NOT NULL,
+  `email` VARCHAR(255) NOT NULL,
+  `phone` VARCHAR(40) DEFAULT NULL,
+  `job_title` VARCHAR(120) DEFAULT NULL,
+  `message` VARCHAR(2000) DEFAULT NULL,
+  `email_code_hash` CHAR(64) DEFAULT NULL COMMENT 'sha256 of the 6-digit email code',
+  `email_code_expires_at` DATETIME DEFAULT NULL,
+  `email_code_attempts` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `email_verified_at` DATETIME DEFAULT NULL,
+  `email_domain_match` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Email domain equals the marina website domain',
+  `phone_verified_at` DATETIME DEFAULT NULL COMMENT 'DockNow called the listed marina phone and confirmed',
+  `phone_verified_by_host_id` INT UNSIGNED DEFAULT NULL,
+  `phone_check_note` VARCHAR(500) DEFAULT NULL,
+  `reviewed_by_host_id` INT UNSIGNED DEFAULT NULL,
+  `reviewed_at` DATETIME DEFAULT NULL,
+  `review_note` VARCHAR(1000) DEFAULT NULL,
+  `host_id` INT UNSIGNED DEFAULT NULL COMMENT 'Host account linked on approval',
+  `ip_address` VARCHAR(45) DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_mcl_public` (`public_id`),
+  KEY `idx_mcl_marina_status` (`marina_id`, `status`),
+  KEY `idx_mcl_status_created` (`status`, `created_at`),
+  KEY `idx_mcl_email` (`email`),
+  CONSTRAINT `fk_mcl_marina` FOREIGN KEY (`marina_id`) REFERENCES `marinas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Ownership claims for directory marinas (and disputes on claimed ones)';
+
+CREATE TABLE `marina_listing_watchers` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `marina_id` INT UNSIGNED NOT NULL,
+  `email` VARCHAR(255) NOT NULL,
+  `user_id` INT UNSIGNED DEFAULT NULL,
+  `locale` VARCHAR(5) DEFAULT NULL,
+  `notified_at` DATETIME DEFAULT NULL COMMENT 'Emailed when the marina became bookable',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_mlw_marina_email` (`marina_id`, `email`),
+  KEY `idx_mlw_pending` (`marina_id`, `notified_at`),
+  CONSTRAINT `fk_mlw_marina` FOREIGN KEY (`marina_id`) REFERENCES `marinas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='"Notify me when bookable" sign-ups on directory listings';
