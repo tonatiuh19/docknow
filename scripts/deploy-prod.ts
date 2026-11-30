@@ -154,7 +154,13 @@ function parseVercelInspectStatus(output: string): "ready" | "error" | "building
   return "building";
 }
 
-async function vercelProdDeploy(extraArgs: string[]) {
+/** Network-level failures of the Vercel CLI (not build errors). */
+const VERCEL_NETWORK_ERROR = /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|UND_ERR|socket hang up|other side closed|network|getaddrinfo/i;
+
+/** Full CLI output of every attempt, so a failure is never lost to terminal scrollback. */
+const VERCEL_LOG = path.join(os.tmpdir(), "docknow-vercel-deploy.log");
+
+async function runVercelOnce(extraArgs: string[], attempt: number): Promise<{ code: number | null; output: string }> {
   let output = "";
   const code = await new Promise<number | null>((resolve, reject) => {
     const child = spawn("npx", ["vercel", "--prod", ...extraArgs], { stdio: ["inherit", "pipe", "pipe"], shell: false, env: VERCEL_ENV });
@@ -169,10 +175,37 @@ async function vercelProdDeploy(extraArgs: string[]) {
     child.on("error", reject);
     child.on("exit", resolve);
   });
-  if (code === 0) return;
+  fs.appendFileSync(VERCEL_LOG, `\n===== ${new Date().toISOString()} attempt ${attempt} exit ${code} =====\n${output}`);
+  return { code, output };
+}
+
+/**
+ * `vercel --prod` with two recoveries:
+ *  1. It fails BEFORE a deployment exists (typically "fetch failed" on the create request right after the upload:
+ *     Node's HTTP client reuses a connection the server already closed). Nothing was created, and files are
+ *     content-addressed, so re-running is safe and near-instant: retry up to 3 attempts. This is why a manual
+ *     second `deploy:prod` always worked.
+ *  2. It fails AFTER the deployment was created: follow it with `vercel inspect` until Ready.
+ */
+async function vercelProdDeploy(extraArgs: string[]) {
+  fs.writeFileSync(VERCEL_LOG, "");
+  let code: number | null = null;
+  let output = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    ({ code, output } = await runVercelOnce(extraArgs, attempt));
+    if (code === 0) return;
+    if (parseVercelDeploymentUrl(output)) break; // created: follow it below
+    const network = VERCEL_NETWORK_ERROR.test(output);
+    if (!network || attempt === 3) {
+      const tail = output.trim().split("\n").slice(-6).join("\n");
+      throw new Error(`npx vercel --prod failed with exit code ${code ?? "unknown"}${tail ? `:\n${tail}` : ""}\nFull output: ${VERCEL_LOG}`);
+    }
+    console.log(`\n🔁 Vercel CLI network error before the deployment was created (attempt ${attempt}/3). Nothing went live; retrying in ${attempt * 5}s...`);
+    await new Promise((r) => setTimeout(r, attempt * 5000));
+  }
   const url = parseVercelDeploymentUrl(output);
-  if (!url || !/fetch failed|ECONNRESET|ETIMEDOUT|socket hang up|network/i.test(output)) {
-    throw new Error(`npx vercel --prod failed with exit code ${code ?? "unknown"}`);
+  if (!url || !VERCEL_NETWORK_ERROR.test(output)) {
+    throw new Error(`npx vercel --prod failed with exit code ${code ?? "unknown"}. Full output: ${VERCEL_LOG}`);
   }
   console.log(`\n⏳ The Vercel CLI lost its connection, but the deployment was created. Following it: ${url}`);
   const deadline = Date.now() + 25 * 60_000;
