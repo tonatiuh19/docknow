@@ -1,10 +1,12 @@
 /**
  * BookingFlow — inline (non-modal) multi-step booking.
  * Rendered directly inside MarinaDetail when "Reserve" is pressed.
- * Steps: boat → pre-checkout (if any) → payment → result
+ * Steps: boat → pre-checkout (if any, excluding FMM) → payment → result
+ * Mexico FMM Concierge is post-checkout on /reservations/:id/arrival
  */
 
 import React, { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft,
@@ -22,12 +24,11 @@ import {
   CreditCard,
   CheckCircle,
   XCircle,
-  File,
-  Image,
   Trash2,
   Camera,
   Lock,
   Shield,
+  FileText,
   Star,
   Sparkles,
   ChevronDown,
@@ -43,6 +44,7 @@ import Confetti from "react-confetti";
 import { stripePromise } from "@/lib/stripe";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -64,30 +66,47 @@ import {
   createBoat,
   fetchPreCheckoutSteps,
   createPaymentIntent,
+  createBookingRequest,
   fetchSavedPaymentMethods,
   createSetupIntent,
   confirmBooking,
-  uploadPreCheckoutFile,
+  savePreCheckoutSubmissions,
+  buildPreCheckoutSubmissionsFromState,
   setSelectedBoat,
-  setPreCheckoutResponse,
-  initFileUpload,
-  removeUploadedFile,
   setPaymentStatus,
   setPaymentError,
   clearBookingState,
   clearSetupIntentClientSecret,
+  resetPaymentAttempt,
   clearError,
+  fetchBookingQuote,
+  updateBoatDimensions,
 } from "@/store/slices/bookingSlice";
+import type { MarinaPricingSettings } from "@shared/api";
+import { feetInputToMeters, formatFeetFromMeters } from "@shared/units";
 import { RootState } from "@/store";
-import {
-  validateFile,
-  formatFileSize,
-  isImageFile,
-  createImagePreviewUrl,
-} from "@/lib/fileUpload";
+import { createImagePreviewUrl } from "@/lib/fileUpload";
 import { uploadBoatPhoto } from "@/lib/cdnUpload";
 import { logger } from "@/lib/logger";
 import { BookingServiceType, BOOKING_SERVICE_TYPES } from "@shared/api";
+import { isMexicoMarina } from "@shared/fmm";
+import {
+  canFillPreCheckoutLater,
+  isFmmPreCheckoutStep,
+  isPreCheckoutStepComplete,
+} from "@shared/preCheckout";
+import PreCheckoutStepsForm from "@/components/PreCheckoutStepsForm";
+import { resetFmmConcierge } from "@/store/slices/fmmConciergeSlice";
+import {
+  formatLocalDate,
+  parseLocalDate,
+  scrollToSelector,
+} from "@/lib/utils";
+import {
+  bookingFlowContentPadClass,
+  bookingFlowShowsStickyActions,
+  bookingFlowShowsStickyChrome,
+} from "@/lib/bookingFlowLayout";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface BookingFlowProps {
@@ -97,6 +116,7 @@ interface BookingFlowProps {
   totalCost: number;
   serviceFee: number;
   serviceType: BookingServiceType;
+  pricingSettings?: MarinaPricingSettings;
   user: any;
   onBack: () => void;
 }
@@ -105,7 +125,7 @@ type FlowStep = "boat" | "pre-checkout" | "payment" | "result";
 
 const StripeForm: React.FC<{
   totalCost: number;
-  onSuccess: (id: string) => void;
+  onSuccess: (id: string) => void | Promise<void>;
   onError: (msg: string) => void;
   onProcessing: (p: boolean) => void;
 }> = ({ totalCost, onSuccess, onError, onProcessing }) => {
@@ -136,13 +156,13 @@ const StripeForm: React.FC<{
         elements,
         redirect: "if_required",
       });
-      setProcessing(false);
-      onProcessing(false);
       if (error) {
         logger.error("[BookingFlow][StripeForm] confirmPayment:error", {
           message: error.message,
           code: (error as any)?.code,
         });
+        setProcessing(false);
+        onProcessing(false);
         onError(error.message ?? "Payment failed.");
         return;
       }
@@ -151,13 +171,15 @@ const StripeForm: React.FC<{
           paymentIntentId: paymentIntent.id,
           status: paymentIntent.status,
         });
-        onSuccess(paymentIntent.id);
+        await onSuccess(paymentIntent.id);
         return;
       }
       logger.warn("[BookingFlow][StripeForm] confirmPayment:non-success", {
         paymentIntentId: paymentIntent?.id,
         status: paymentIntent?.status,
       });
+      setProcessing(false);
+      onProcessing(false);
       onError("Payment not completed yet. Please try again.");
     } catch (err: any) {
       logger.error("[BookingFlow][StripeForm] confirmPayment:throw", {
@@ -290,27 +312,18 @@ const STEP_LABELS: Record<FlowStep, string> = {
   result: "Confirmed",
 };
 
-const fmtDate = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
-    : "—";
+const fmtDate = (iso: string | null) => formatLocalDate(iso);
 
 const fmtShort = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-      })
-    : "—";
+  formatLocalDate(iso, { month: "short", day: "numeric" });
 
 const getNights = (checkIn: string | null, checkOut: string | null) => {
   if (!checkIn || !checkOut) return 0;
-  return Math.ceil(
-    (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86_400_000,
+  const start = parseLocalDate(checkIn);
+  const end = parseLocalDate(checkOut);
+  return Math.max(
+    0,
+    Math.round((end.getTime() - start.getTime()) / 86_400_000),
   );
 };
 
@@ -334,9 +347,11 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
   totalCost,
   serviceFee,
   serviceType,
+  pricingSettings,
   user,
   onBack,
 }) => {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const {
     boats,
@@ -354,18 +369,48 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
     paymentError,
     isLoading,
     error,
+    quote,
+    quoteLoading,
+    quoteError,
   } = useAppSelector((s: RootState) => s.booking);
   const { user: currentUser } = useAppSelector((s: RootState) => s.auth);
 
   const nights = getNights(dateRange.checkIn, dateRange.checkOut);
-  const unitPrice = toNumber(slip?.pricePerDay ?? marina?.price_per_day ?? 0);
+  const useFeet = (pricingSettings?.dimension_unit ?? "feet") === "feet";
+  const isDynamicPricing = pricingSettings?.pricing_model === "per_foot_tiered";
+  const displayTotal = quote?.totalAmount ?? totalCost;
+  const displayServiceFee = quote?.serviceFee ?? serviceFee;
+  const displaySubtotal = quote?.marinaSubtotal ?? totalCost - serviceFee;
+  const displayTax = quote?.taxAmount ?? 0;
+  const displayTaxLabel = quote?.taxLabel ?? pricingSettings?.tax_label ?? "Tax";
+  const unitPrice = quote?.pricePerDay ?? toNumber(slip?.pricePerDay ?? marina?.price_per_day ?? 0);
+  const electricityNote =
+    pricingSettings?.electricity_billing_mode &&
+    pricingSettings.electricity_billing_mode !== "none" &&
+    pricingSettings.electricity_rate_per_kwh
+      ? t("pricing.electricityDisclaimer", {
+          rate: pricingSettings.electricity_rate_per_kwh.toFixed(2),
+        })
+      : null;
+
+  const boatNeedsDimensions = (b: { width_meters?: number; draft_meters?: number }) =>
+    isDynamicPricing &&
+    (!b.width_meters ||
+      b.width_meters <= 0 ||
+      !b.draft_meters ||
+      b.draft_meters <= 0);
+
+  const allowedBoatTypeIds = pricingSettings?.allowed_boat_type_ids ?? [];
+  const filteredBoatTypes =
+    allowedBoatTypeIds.length > 0
+      ? boatTypes.filter((t) => allowedBoatTypeIds.includes(t.id))
+      : boatTypes;
 
   // ── Step state ─────────────────────────────────────────────────────────────
   const [step, setStep] = useState<FlowStep>("boat");
   const [showAddBoat, setShowAddBoat] = useState(false);
   const [showOptional, setShowOptional] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [filePreviews, setFilePreviews] = useState<Record<string, string>>({});
   const [boatPhotoFile, setBoatPhotoFile] = useState<File | null>(null);
   const [boatPhotoPreview, setBoatPhotoPreview] = useState<string | null>(null);
   const [boatPhotoUploading, setBoatPhotoUploading] = useState(false);
@@ -374,6 +419,15 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [summaryImageIndex, setSummaryImageIndex] = useState(0);
   const [isSummaryCarouselPaused, setIsSummaryCarouselPaused] = useState(false);
+  /** Local latch so result UI never flashes failed → success from Redux races. */
+  const [resultOutcome, setResultOutcome] = useState<
+    "success" | "failure" | null
+  >(null);
+  const [chargingSavedMethod, setChargingSavedMethod] = useState(false);
+  const [dimensionEditBoat, setDimensionEditBoat] = useState<any | null>(null);
+  const [dimWidth, setDimWidth] = useState("");
+  const [dimDraft, setDimDraft] = useState("");
+  const [savingDimensions, setSavingDimensions] = useState(false);
 
   const emptyBoat = {
     boat_name: "",
@@ -394,16 +448,54 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
   // ── Init ───────────────────────────────────────────────────────────────────
   useEffect(() => {
     dispatch(clearBookingState());
+    dispatch(resetFmmConcierge());
     dispatch(fetchUserBoats());
     dispatch(fetchBoatTypes());
     dispatch(fetchPreCheckoutSteps(marina.id));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [marina.id, dispatch]);
 
-  // ── Wizard step list ───────────────────────────────────────────────────────
+  useEffect(() => {
+    if (
+      !selectedBoat?.id ||
+      !dateRange.checkIn ||
+      !dateRange.checkOut ||
+      nights < 1
+    ) {
+      return;
+    }
+    dispatch(
+      fetchBookingQuote({
+        marinaId: marina.id,
+        boatId: selectedBoat.id,
+        checkIn: dateRange.checkIn.split("T")[0],
+        checkOut: dateRange.checkOut.split("T")[0],
+        slipId: slip?.id ? slip.id : undefined,
+        serviceType,
+      }),
+    );
+  }, [
+    dispatch,
+    marina.id,
+    selectedBoat?.id,
+    dateRange.checkIn,
+    dateRange.checkOut,
+    nights,
+    slip?.id,
+    serviceType,
+  ]);
+
+  // ── Wizard step list (FMM Concierge is post-checkout, excluded here) ───────
+  const checkoutPreCheckoutSteps = preCheckoutSteps.filter(
+    (s: any) => !isFmmPreCheckoutStep(s),
+  );
+  const needsMexicoFmmNotice = isMexicoMarina(marina.country);
+
   const steps: FlowStep[] = [
     "boat",
-    ...(preCheckoutSteps.length > 0 ? (["pre-checkout"] as FlowStep[]) : []),
+    ...(checkoutPreCheckoutSteps.length > 0
+      ? (["pre-checkout"] as FlowStep[])
+      : []),
     "payment",
   ];
   const currentStepIdx = steps.indexOf(step === "result" ? "payment" : step);
@@ -411,30 +503,54 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
   // ── Boat fit check (only matters for slip) ─────────────────────────────────
   const boatFits = (b: any) =>
     serviceType !== "slip" ||
+    !slip?.id ||
+    pricingSettings?.slip_selection === "host_assigns" ||
     (b.length_meters <= slip.length &&
       b.width_meters <= slip.width &&
       b.draft_meters <= slip.depth);
 
   // ── Pre-checkout required-fields check ────────────────────────────────────
-  const preCheckoutComplete = () => {
-    for (const s of preCheckoutSteps) {
-      if (s.fields?.length > 0) {
-        for (const f of s.fields) {
-          if (!f.is_required) continue;
-          if (f.field_type === "file" || f.field_type === "multiple_files") {
-            if ((fileUploads[f.id]?.files ?? []).length === 0) return false;
-          } else {
-            const r = preCheckoutResponses[f.id];
-            if (!r || (typeof r === "string" && !r.trim())) return false;
-          }
-        }
-      } else if (s.is_required) {
-        const r = preCheckoutResponses[s.id];
-        if (!r || (typeof r === "string" && !r.trim())) return false;
-      }
+  const preCheckoutComplete = () =>
+    checkoutPreCheckoutSteps.every((step: any) =>
+      isPreCheckoutStepComplete(step, preCheckoutResponses, fileUploads),
+    );
+
+  const canDeferCheckoutSteps = canFillPreCheckoutLater(
+    checkoutPreCheckoutSteps,
+    preCheckoutResponses,
+    fileUploads,
+  );
+
+  const continueFromBoat = () => {
+    if (!selectedBoat) return;
+    if (boatNeedsDimensions(selectedBoat)) {
+      setValidationError(t("pricing.completeDimensionsBody"));
+      setDimensionEditBoat(selectedBoat);
+      return;
     }
-    return true;
+    dispatch(clearError());
+    setStep(checkoutPreCheckoutSteps.length > 0 ? "pre-checkout" : "payment");
   };
+
+  const continueFromPreCheckout = () => {
+    if (!preCheckoutComplete()) {
+      setValidationError("Please fill in all required fields.");
+      return;
+    }
+    setValidationError(null);
+    dispatch(clearError());
+    setStep("payment");
+  };
+
+  const continueFromPreCheckoutLater = () => {
+    setValidationError(null);
+    dispatch(clearError());
+    setStep("payment");
+  };
+
+  const showStickyActions = bookingFlowShowsStickyActions(step);
+  const showStickyChrome = bookingFlowShowsStickyChrome(step);
+  const checkoutChromePad = bookingFlowContentPadClass(step);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -450,15 +566,24 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
         setBoatPhotoUploading(false);
       }
     }
+    const lengthMeters = useFeet
+      ? feetInputToMeters(String(newBoat.length_meters)) ?? 0
+      : +newBoat.length_meters;
+    const widthMeters = useFeet
+      ? feetInputToMeters(String(newBoat.width_meters)) ?? 0
+      : +(newBoat.width_meters || "0");
+    const draftMeters = useFeet
+      ? feetInputToMeters(String(newBoat.draft_meters)) ?? 0
+      : +(newBoat.draft_meters || "0");
     const payload = {
       boat_name: newBoat.boat_name,
       boat_type_id: newBoat.boat_type_id ? +newBoat.boat_type_id : undefined,
       manufacturer: newBoat.manufacturer || undefined,
       model: newBoat.model || undefined,
       year: newBoat.year ? +newBoat.year : undefined,
-      length_meters: +newBoat.length_meters,
-      width_meters: +(newBoat.width_meters || "0"),
-      draft_meters: +(newBoat.draft_meters || "0"),
+      length_meters: lengthMeters,
+      width_meters: widthMeters,
+      draft_meters: draftMeters,
       home_marina: newBoat.home_marina || undefined,
       registration_number: newBoat.registration_number || undefined,
       insurance_provider: newBoat.insurance_provider || undefined,
@@ -471,33 +596,36 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
       setBoatPhotoFile(null);
       setBoatPhotoPreview(null);
       setNewBoat(emptyBoat);
+      setValidationError(null);
+    } else {
+      setValidationError("Could not save this boat. Please try again.");
     }
   };
 
-  const handleFileUpload = async (
-    fieldId: number,
-    field: any,
-    files: FileList | null,
-  ) => {
-    if (!files?.length) return;
-    dispatch(initFileUpload({ fieldId }));
-    const maxFiles = field.max_files || 1;
-    const maxFileSize = field.max_file_size_mb || 10;
-    const allowedTypes = field.file_types_allowed?.split(",") || [];
-    for (const file of Array.from(files).slice(0, maxFiles)) {
-      const v = validateFile(file, { maxFileSize, allowedTypes, maxFiles });
-      if (!v.isValid) continue;
-      if (isImageFile(file.name)) {
-        try {
-          const url = await createImagePreviewUrl(file);
-          setFilePreviews((p) => ({ ...p, [`${fieldId}_${file.name}`]: url }));
-        } catch {}
-      }
-      try {
-        await dispatch(
-          uploadPreCheckoutFile({ fieldId, file, field }),
-        ).unwrap();
-      } catch {}
+  const handleBookingRequestSuccess = async (resolvedBookingId: number) => {
+    logger.info("[BookingFlow] bookingRequest:success", {
+      bookingId: resolvedBookingId,
+    });
+    setResultOutcome("success");
+    setChargingSavedMethod(false);
+    dispatch(setPaymentStatus("succeeded"));
+    setStep("result");
+    const submissions = buildPreCheckoutSubmissionsFromState(
+      checkoutPreCheckoutSteps,
+      fileUploads,
+      preCheckoutResponses,
+    );
+    const saveResult = await dispatch(
+      savePreCheckoutSubmissions({
+        bookingId: resolvedBookingId,
+        submissions,
+      }),
+    );
+    if (!savePreCheckoutSubmissions.fulfilled.match(saveResult)) {
+      logger.error("[BookingFlow] savePreCheckoutSubmissions:failed", {
+        bookingId: resolvedBookingId,
+        error: (saveResult as { payload?: unknown }).payload,
+      });
     }
   };
 
@@ -512,14 +640,21 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
         explicitBookingId,
         storeBookingId: bookingId,
       });
+      setChargingSavedMethod(false);
+      setResultOutcome("failure");
+      dispatch(
+        setPaymentError(
+          "Payment succeeded but the reservation is missing. Contact support.",
+        ),
+      );
+      setStep("result");
       return;
     }
     logger.info("[BookingFlow] confirmBooking:start", {
       bookingId: resolvedBookingId,
       paymentIntentId,
     });
-    dispatch(setPaymentStatus("succeeded"));
-    setStep("result");
+    dispatch(setPaymentStatus("processing"));
     const result = await dispatch(
       confirmBooking({ bookingId: resolvedBookingId, paymentIntentId }),
     );
@@ -528,12 +663,43 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
         bookingId: resolvedBookingId,
         paymentIntentId,
       });
+      setResultOutcome("success");
+      setChargingSavedMethod(false);
+      dispatch(setPaymentStatus("succeeded"));
+      setStep("result");
+      const submissions = buildPreCheckoutSubmissionsFromState(
+        checkoutPreCheckoutSteps,
+        fileUploads,
+        preCheckoutResponses,
+      );
+      const saveResult = await dispatch(
+        savePreCheckoutSubmissions({
+          bookingId: resolvedBookingId,
+          submissions,
+        }),
+      );
+      if (!savePreCheckoutSubmissions.fulfilled.match(saveResult)) {
+        logger.error("[BookingFlow] savePreCheckoutSubmissions:failed", {
+          bookingId: resolvedBookingId,
+          error: (saveResult as { payload?: unknown }).payload,
+        });
+      }
     } else {
       logger.error("[BookingFlow] confirmBooking:failed", {
         bookingId: resolvedBookingId,
         paymentIntentId,
         error: (result as any)?.payload,
       });
+      setChargingSavedMethod(false);
+      setResultOutcome("failure");
+      dispatch(
+        setPaymentError(
+          "Payment succeeded but the reservation could not be confirmed. Do not pay again — contact support with booking #" +
+            resolvedBookingId +
+            ".",
+        ),
+      );
+      setStep("result");
     }
   };
 
@@ -610,9 +776,16 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
     return () => window.clearInterval(id);
   }, [summaryImages.length, isSummaryCarouselPaused]);
 
+  useEffect(() => {
+    if (!validationError || step !== "pre-checkout") return;
+    scrollToSelector("#booking-flow-validation-error");
+  }, [validationError, step]);
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div
+      className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 ${checkoutChromePad}`}
+    >
       {/* ── Step indicator only (back is handled by the parent sticky nav) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-8">
         {/* Step progress */}
@@ -809,20 +982,53 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
 
               {/* Price breakdown */}
               <div className="space-y-2 pt-2 border-t border-gray-100">
-                <div className="flex justify-between text-sm text-gray-600">
-                  <span>
-                    ${unitPrice.toFixed(2)} × {nights} nights
-                  </span>
-                  <span>${(totalCost - serviceFee).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm text-gray-600">
-                  <span>Service fee (10%)</span>
-                  <span>${serviceFee.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between font-bold text-gray-900 text-base pt-2 border-t border-gray-100">
-                  <span>Total</span>
-                  <span>${totalCost.toFixed(2)}</span>
-                </div>
+                {quoteLoading && isDynamicPricing ? (
+                  <p className="text-xs text-gray-500">Calculating rate…</p>
+                ) : quoteError && isDynamicPricing ? (
+                  <p className="text-xs text-destructive">{quoteError}</p>
+                ) : (
+                  <>
+                    {isDynamicPricing && quote ? (
+                      <>
+                        <div className="flex justify-between text-sm text-gray-600">
+                          <span>
+                            {quote.lengthFeet} ft × ${quote.ratePerFootUsd?.toFixed(2)}/ft ×{" "}
+                            {nights} nights
+                          </span>
+                          <span>${displaySubtotal.toFixed(2)}</span>
+                        </div>
+                        {displayTax > 0 && (
+                          <div className="flex justify-between text-sm text-gray-600">
+                            <span>
+                              {displayTaxLabel} ({((quote.taxRate ?? 0) * 100).toFixed(0)}%)
+                            </span>
+                            <span>${displayTax.toFixed(2)}</span>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex justify-between text-sm text-gray-600">
+                        <span>
+                          ${unitPrice.toFixed(2)} × {nights} nights
+                        </span>
+                        <span>${displaySubtotal.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {displayServiceFee > 0 && (
+                      <div className="flex justify-between text-sm text-gray-600">
+                        <span>Service fee (10%)</span>
+                        <span>${displayServiceFee.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {electricityNote && (
+                      <p className="text-xs text-gray-500">{electricityNote}</p>
+                    )}
+                    <div className="flex justify-between font-bold text-gray-900 text-base pt-2 border-t border-gray-100">
+                      <span>Total</span>
+                      <span>${displayTotal.toFixed(2)}</span>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Trust */}
@@ -881,6 +1087,13 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           onClick={() => {
                             if (!fits) return;
                             dispatch(clearError());
+                            if (boatNeedsDimensions(boat)) {
+                              setDimensionEditBoat(boat);
+                              setDimWidth("");
+                              setDimDraft("");
+                              return;
+                            }
+                            setDimensionEditBoat(null);
                             dispatch(setSelectedBoat(boat));
                           }}
                           disabled={!fits}
@@ -917,7 +1130,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                                 {boat.year ? ` (${boat.year})` : ""}
                               </p>
                               <p className="text-xs text-gray-400 mt-0.5">
-                                {boat.length_meters}m × {boat.width_meters}m ·{" "}
+                                {useFeet
+                                  ? formatFeetFromMeters(boat.length_meters)
+                                  : `${boat.length_meters}m`}{" "}
+                                ×{" "}
+                                {useFeet
+                                  ? formatFeetFromMeters(boat.width_meters)
+                                  : `${boat.width_meters}m`}{" "}
+                                ·{" "}
                                 {boat.draft_meters}m draft
                               </p>
                             </div>
@@ -934,6 +1154,70 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         </motion.button>
                       );
                     })}
+                  </div>
+                )}
+
+                {dimensionEditBoat && (
+                  <div className="rounded-2xl border border-ocean-200 bg-ocean-50/50 p-4 space-y-3">
+                    <p className="font-semibold text-gray-900">
+                      {t("pricing.completeDimensionsTitle")}
+                    </p>
+                    <p className="text-sm text-gray-600">
+                      {t("pricing.completeDimensionsBody")} —{" "}
+                      <span className="font-medium">{dimensionEditBoat.boat_name}</span>
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label>{t("pricing.beamLabel")} (m)</Label>
+                        <Input
+                          type="number"
+                          step="0.1"
+                          className="mt-1"
+                          value={dimWidth}
+                          onChange={(e) => setDimWidth(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <Label>{t("pricing.draftLabel")} (m)</Label>
+                        <Input
+                          type="number"
+                          step="0.1"
+                          className="mt-1"
+                          value={dimDraft}
+                          onChange={(e) => setDimDraft(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      disabled={savingDimensions}
+                      onClick={async () => {
+                        const w = Number(dimWidth);
+                        const d = Number(dimDraft);
+                        if (!Number.isFinite(w) || w <= 0 || !Number.isFinite(d) || d <= 0) {
+                          setValidationError(t("pricing.completeDimensionsBody"));
+                          return;
+                        }
+                        setSavingDimensions(true);
+                        const result = await dispatch(
+                          updateBoatDimensions({
+                            boatId: dimensionEditBoat.id,
+                            widthMeters: w,
+                            draftMeters: d,
+                          }),
+                        );
+                        setSavingDimensions(false);
+                        if (updateBoatDimensions.fulfilled.match(result)) {
+                          dispatch(setSelectedBoat(result.payload));
+                          setDimensionEditBoat(null);
+                          setValidationError(null);
+                        }
+                      }}
+                    >
+                      {savingDimensions
+                        ? "Saving…"
+                        : t("pricing.saveDimensions")}
+                    </Button>
                   </div>
                 )}
 
@@ -982,7 +1266,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                             <SelectValue placeholder="Select type" />
                           </SelectTrigger>
                           <SelectContent>
-                            {boatTypes.map((t) => (
+                            {filteredBoatTypes.map((t) => (
                               <SelectItem key={t.id} value={t.id.toString()}>
                                 {t.name}
                               </SelectItem>
@@ -1045,12 +1329,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       </Label>
                       <div className="grid grid-cols-3 gap-3">
                         {[
-                          ["Length", "length_meters", "15.0"],
-                          ["Width", "width_meters", "4.5"],
-                          ["Draft", "draft_meters", "2.0"],
+                          ["Length", "length_meters", useFeet ? "40" : "15.0"],
+                          ["Beam", "width_meters", useFeet ? "14" : "4.5"],
+                          ["Draft", "draft_meters", useFeet ? "6" : "2.0"],
                         ].map(([lbl, key, ph]) => (
                           <div key={key}>
-                            <p className="text-xs text-gray-500 mb-1">{lbl}</p>
+                            <p className="text-xs text-gray-500 mb-1">
+                              {lbl} {useFeet ? "(ft)" : "(m)"}
+                            </p>
                             <Input
                               type="number"
                               step="0.1"
@@ -1204,31 +1490,19 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   </div>
                 )}
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={onBack}
-                    className="flex h-12 items-center gap-1.5 px-5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
-                  >
-                    <ChevronLeft className="h-4 w-4" /> Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!selectedBoat) return;
-                      dispatch(clearError());
-                      setStep(
-                        preCheckoutSteps.length > 0
-                          ? "pre-checkout"
-                          : "payment",
-                      );
-                    }}
-                    disabled={!selectedBoat}
-                    className="flex-1 h-12 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 text-white font-semibold text-sm transition hover:from-ocean-700 hover:to-ocean-800 disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-ocean-600/20 flex items-center justify-center gap-2"
-                  >
-                    Continue <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
+                {needsMexicoFmmNotice && (
+                  <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+                    <FileText className="h-5 w-5 shrink-0 text-sky-600 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">Mexico arrival forms</p>
+                      <p className="mt-0.5 text-sky-800/90">
+                        After checkout you can fill official FMM immigration
+                        forms for your crew from My Reservations — they are not
+                        required to pay now.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </motion.div>
             )}
 
@@ -1247,273 +1521,27 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                     Before you arrive
                   </h2>
                   <p className="text-gray-500 text-sm mt-1">
-                    The marina requires the following information.
+                    {canDeferCheckoutSteps
+                      ? "Upload now, or continue to payment and finish these in My Reservations before you arrive."
+                      : "The marina requires the following information."}
                   </p>
                 </div>
 
-                <div className="space-y-4">
-                  {preCheckoutSteps.map((s: any) => (
-                    <div
-                      key={s.id}
-                      className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-                    >
-                      <div className="flex items-start justify-between gap-3 mb-4">
-                        <div>
-                          <h4 className="font-semibold text-gray-900">
-                            {s.title}
-                          </h4>
-                          {s.description && (
-                            <p className="text-sm text-gray-500 mt-1 leading-relaxed">
-                              {s.description}
-                            </p>
-                          )}
-                        </div>
-                        {s.is_required && (
-                          <Badge className="bg-ocean-50 text-ocean-700 border-ocean-200 shrink-0">
-                            Required
-                          </Badge>
-                        )}
-                      </div>
-
-                      {s.fields?.length > 0 ? (
-                        <div className="space-y-4">
-                          {s.fields.map((field: any) => (
-                            <div key={field.id}>
-                              <Label className="text-sm font-medium text-gray-700 mb-1.5 flex items-center gap-1">
-                                {field.field_label}
-                                {field.is_required && (
-                                  <span className="text-red-500 text-xs">
-                                    *
-                                  </span>
-                                )}
-                              </Label>
-                              {field.field_type === "text" && (
-                                <Input
-                                  value={
-                                    typeof preCheckoutResponses[field.id] ===
-                                    "string"
-                                      ? (preCheckoutResponses[
-                                          field.id
-                                        ] as string)
-                                      : ""
-                                  }
-                                  onChange={(e) =>
-                                    dispatch(
-                                      setPreCheckoutResponse({
-                                        stepId: field.id,
-                                        response: e.target.value,
-                                      }),
-                                    )
-                                  }
-                                  className="rounded-xl border-gray-200"
-                                />
-                              )}
-                              {field.field_type === "textarea" && (
-                                <Textarea
-                                  rows={4}
-                                  value={
-                                    typeof preCheckoutResponses[field.id] ===
-                                    "string"
-                                      ? (preCheckoutResponses[
-                                          field.id
-                                        ] as string)
-                                      : ""
-                                  }
-                                  onChange={(e) =>
-                                    dispatch(
-                                      setPreCheckoutResponse({
-                                        stepId: field.id,
-                                        response: e.target.value,
-                                      }),
-                                    )
-                                  }
-                                  className="resize-none rounded-xl border-gray-200"
-                                />
-                              )}
-                              {(field.field_type === "file" ||
-                                field.field_type === "multiple_files") && (
-                                <div className="space-y-3">
-                                  <Input
-                                    type="file"
-                                    multiple={
-                                      field.field_type === "multiple_files"
-                                    }
-                                    accept={field.file_types_allowed
-                                      ?.split(",")
-                                      .map((x: string) => `.${x}`)
-                                      .join(",")}
-                                    onChange={(e) =>
-                                      handleFileUpload(
-                                        field.id,
-                                        field,
-                                        e.target.files,
-                                      )
-                                    }
-                                    className="rounded-xl border-gray-200"
-                                  />
-                                  {fileUploads[field.id]?.uploading && (
-                                    <div className="flex items-center gap-2 text-sm text-ocean-600">
-                                      <Loader2 className="h-4 w-4 animate-spin" />
-                                      Uploading…
-                                    </div>
-                                  )}
-                                  {(fileUploads[field.id]?.files ?? []).length >
-                                    0 && (
-                                    <div className="space-y-2">
-                                      {fileUploads[field.id].files.map(
-                                        (uf: any) => (
-                                          <div
-                                            key={uf.upload_id}
-                                            className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3"
-                                          >
-                                            <div className="shrink-0">
-                                              {isImageFile(uf.original_name) &&
-                                              filePreviews[
-                                                `${field.id}_${uf.original_name}`
-                                              ] ? (
-                                                <img
-                                                  src={
-                                                    filePreviews[
-                                                      `${field.id}_${uf.original_name}`
-                                                    ]
-                                                  }
-                                                  alt=""
-                                                  className="h-10 w-10 rounded object-cover"
-                                                />
-                                              ) : isImageFile(
-                                                  uf.original_name,
-                                                ) ? (
-                                                <Image className="h-6 w-6 text-emerald-600" />
-                                              ) : (
-                                                <File className="h-6 w-6 text-emerald-600" />
-                                              )}
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                              <p className="text-sm font-medium truncate">
-                                                {uf.original_name}
-                                              </p>
-                                              {uf.size && (
-                                                <p className="text-xs text-gray-400">
-                                                  {formatFileSize(uf.size)}
-                                                </p>
-                                              )}
-                                            </div>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                dispatch(
-                                                  removeUploadedFile({
-                                                    fieldId: field.id,
-                                                    uploadId: uf.upload_id,
-                                                  }),
-                                                )
-                                              }
-                                              className="text-red-400 hover:text-red-600 transition p-1 rounded"
-                                            >
-                                              <Trash2 className="h-4 w-4" />
-                                            </button>
-                                          </div>
-                                        ),
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                              {field.field_type === "select" &&
-                                field.options && (
-                                  <Select
-                                    value={
-                                      typeof preCheckoutResponses[field.id] ===
-                                      "string"
-                                        ? (preCheckoutResponses[
-                                            field.id
-                                          ] as string)
-                                        : ""
-                                    }
-                                    onValueChange={(v) =>
-                                      dispatch(
-                                        setPreCheckoutResponse({
-                                          stepId: field.id,
-                                          response: v,
-                                        }),
-                                      )
-                                    }
-                                  >
-                                    <SelectTrigger className="rounded-xl border-gray-200">
-                                      <SelectValue placeholder="Select an option" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {field.options.map((o: string) => (
-                                        <SelectItem key={o} value={o}>
-                                          {o}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                )}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <Textarea
-                          rows={4}
-                          value={
-                            typeof preCheckoutResponses[s.id] === "string"
-                              ? (preCheckoutResponses[s.id] as string)
-                              : ""
-                          }
-                          onChange={(e) =>
-                            dispatch(
-                              setPreCheckoutResponse({
-                                stepId: s.id,
-                                response: e.target.value,
-                              }),
-                            )
-                          }
-                          placeholder="Type your response here…"
-                          className="resize-none rounded-xl border-gray-200"
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-
                 {(error || validationError) && (
-                  <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+                  <div
+                    id="booking-flow-validation-error"
+                    className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600"
+                  >
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     {validationError || error}
                   </div>
                 )}
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep("boat");
-                      setValidationError(null);
-                    }}
-                    className="flex h-12 items-center gap-1.5 px-5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
-                  >
-                    <ChevronLeft className="h-4 w-4" /> Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!preCheckoutComplete()) {
-                        setValidationError(
-                          "Please fill in all required fields.",
-                        );
-                        return;
-                      }
-                      setValidationError(null);
-                      dispatch(clearError());
-                      setStep("payment");
-                    }}
-                    className="flex-1 h-12 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 text-white font-semibold text-sm transition hover:from-ocean-700 hover:to-ocean-800 shadow-md shadow-ocean-600/20 flex items-center justify-center gap-2"
-                  >
-                    Continue <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
+                <PreCheckoutStepsForm
+                  steps={checkoutPreCheckoutSteps}
+                  onError={setValidationError}
+                />
+
               </motion.div>
             )}
 
@@ -1529,10 +1557,11 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
               >
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">
-                    Complete your payment
+                    Save card & submit request
                   </h2>
                   <p className="text-gray-500 text-sm mt-1">
-                    Your card will be charged once you confirm.
+                    Your card is saved securely. You will not be charged until
+                    the marina approves your reservation.
                   </p>
                 </div>
 
@@ -1554,11 +1583,21 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   </div>
                   <div className="flex justify-between border-t border-gray-200 pt-3 font-bold text-gray-900">
                     <span>Total</span>
-                    <span>${totalCost.toFixed(2)}</span>
+                    <span>${displayTotal.toFixed(2)}</span>
                   </div>
                 </div>
 
-                {!paymentClientSecret ? (
+                {chargingSavedMethod || paymentStatus === "processing" ? (
+                  <div className="rounded-2xl border border-ocean-200 bg-ocean-50/40 p-10 text-center">
+                    <Loader2 className="mx-auto mb-4 h-10 w-10 animate-spin text-ocean-600" />
+                    <p className="text-base font-semibold text-gray-900">
+                      Submitting your request…
+                    </p>
+                    <p className="mt-1 text-sm text-gray-500">
+                      Please keep this page open.
+                    </p>
+                  </div>
+                ) : (
                   <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center">
                     <div className="mx-auto mb-4 h-16 w-16 rounded-2xl bg-ocean-50 flex items-center justify-center">
                       <CreditCard className="h-8 w-8 text-ocean-600" />
@@ -1569,8 +1608,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         : "Add a payment method to continue"}
                     </p>
                     <p className="text-gray-400 text-xs mb-6">
-                      You'll be charged ${totalCost.toFixed(2)} for {nights}{" "}
-                      night{nights !== 1 ? "s" : ""}
+                      Estimated total ${displayTotal.toFixed(2)} for {nights}{" "}
+                      night{nights !== 1 ? "s" : ""} — charged only after
+                      marina approval
                     </p>
 
                     {paymentMethods.length > 0 ? (
@@ -1625,26 +1665,12 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                                 !selectedSavedPaymentMethodId
                               )
                                 return;
+                              setChargingSavedMethod(true);
+                              setResultOutcome(null);
+                              dispatch(setPaymentStatus("processing"));
                               try {
-                                logger.info(
-                                  "[BookingFlow] createPaymentIntent:start",
-                                  {
-                                    marinaId: marina.id,
-                                    boatId: selectedBoat.id,
-                                    serviceType,
-                                    slipId:
-                                      serviceType === "slip" && slip?.id
-                                        ? slip.id
-                                        : null,
-                                    paymentMethodId:
-                                      selectedSavedPaymentMethodId,
-                                    checkIn: dateRange.checkIn,
-                                    checkOut: dateRange.checkOut,
-                                  },
-                                );
                                 const result = await dispatch(
-                                  createPaymentIntent({
-                                    userId: currentUser.id,
+                                  createBookingRequest({
                                     marinaId: marina.id,
                                     boatId: selectedBoat.id,
                                     slipId:
@@ -1653,8 +1679,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                                         : undefined,
                                     paymentMethodId:
                                       selectedSavedPaymentMethodId,
-                                    checkIn: dateRange.checkIn!,
-                                    checkOut: dateRange.checkOut!,
+                                    checkIn: dateRange.checkIn!.split("T")[0],
+                                    checkOut: dateRange.checkOut!.split("T")[0],
                                     specialRequests:
                                       Object.entries(preCheckoutResponses)
                                         .length > 0
@@ -1667,107 +1693,25 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                                 );
 
                                 if (
-                                  !createPaymentIntent.fulfilled.match(result)
+                                  !createBookingRequest.fulfilled.match(result)
                                 ) {
-                                  logger.error(
-                                    "[BookingFlow] createPaymentIntent:failed",
-                                    {
-                                      error: (result as any)?.payload,
-                                    },
-                                  );
+                                  setChargingSavedMethod(false);
+                                  setResultOutcome("failure");
+                                  dispatch(setPaymentStatus("failed"));
                                   return;
                                 }
 
-                                const clientSecret =
-                                  result.payload.clientSecret;
-                                logger.info(
-                                  "[BookingFlow] createPaymentIntent:success",
-                                  {
-                                    bookingId: result.payload.bookingId,
-                                    hasClientSecret: Boolean(clientSecret),
-                                  },
+                                await handleBookingRequestSuccess(
+                                  result.payload.bookingId,
                                 );
-                                const stripeClient = await stripePromise;
-                                if (!stripeClient) {
-                                  dispatch(
-                                    setPaymentError(
-                                      "Stripe is not available. Please refresh and try again.",
-                                    ),
-                                  );
-                                  return;
-                                }
-
-                                dispatch(setPaymentStatus("processing"));
-                                logger.info(
-                                  "[BookingFlow] confirmCardPayment:start",
-                                  {
-                                    bookingId: result.payload.bookingId,
-                                    paymentMethodId:
-                                      selectedSavedPaymentMethodId,
-                                  },
-                                );
-                                const { error, paymentIntent } =
-                                  await stripeClient.confirmCardPayment(
-                                    clientSecret,
-                                    {
-                                      payment_method:
-                                        selectedSavedPaymentMethodId,
-                                    },
-                                  );
-
-                                if (error) {
-                                  logger.error(
-                                    "[BookingFlow] confirmCardPayment:error",
-                                    {
-                                      message: error.message,
-                                      code: (error as any)?.code,
-                                    },
-                                  );
-                                  dispatch(
-                                    setPaymentError(
-                                      error.message || "Payment failed",
-                                    ),
-                                  );
-                                  return;
-                                }
-
-                                if (paymentIntent?.status === "succeeded") {
-                                  logger.info(
-                                    "[BookingFlow] confirmCardPayment:succeeded",
-                                    {
-                                      paymentIntentId: paymentIntent.id,
-                                      status: paymentIntent.status,
-                                    },
-                                  );
-                                  await handlePaymentSuccess(
-                                    paymentIntent.id,
-                                    result.payload.bookingId,
-                                  );
-                                } else {
-                                  logger.warn(
-                                    "[BookingFlow] confirmCardPayment:non-success",
-                                    {
-                                      paymentIntentId: paymentIntent?.id,
-                                      status: paymentIntent?.status,
-                                    },
-                                  );
-                                  dispatch(
-                                    setPaymentError(
-                                      "Payment requires additional action. Please try again.",
-                                    ),
-                                  );
-                                }
                               } catch (err: any) {
-                                logger.error(
-                                  "[BookingFlow] confirmCardPayment:throw",
-                                  {
-                                    message: err?.message,
-                                  },
-                                );
+                                setChargingSavedMethod(false);
+                                setResultOutcome("failure");
+                                dispatch(setPaymentStatus("failed"));
                                 dispatch(
                                   setPaymentError(
                                     err?.message ||
-                                      "Unexpected payment error. Please try again.",
+                                      "Could not submit your request. Please try again.",
                                   ),
                                 );
                               }
@@ -1781,7 +1725,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                               </>
                             ) : (
                               <>
-                                Pay with selected method
+                                Submit request
                                 <ChevronRight className="h-4 w-4" />
                               </>
                             )}
@@ -1847,42 +1791,11 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       </button>
                     )}
                   </div>
-                ) : (
-                  <div className="rounded-2xl border border-gray-200 bg-white p-6 space-y-4">
-                    {paymentStatus === "processing" && (
-                      <div className="rounded-xl border border-ocean-200 bg-ocean-50 py-4 text-center">
-                        <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-ocean-600" />
-                        <p className="text-sm font-medium text-gray-900">
-                          Processing payment…
-                        </p>
-                      </div>
-                    )}
-                    <Elements
-                      stripe={stripePromise}
-                      options={{
-                        clientSecret: paymentClientSecret,
-                        appearance: {
-                          theme: "stripe",
-                          variables: {
-                            colorPrimary: "#0369a1",
-                            borderRadius: "8px",
-                          },
-                        },
-                      }}
-                    >
-                      <StripeForm
-                        totalCost={totalCost}
-                        onSuccess={handlePaymentSuccess}
-                        onError={(e) => dispatch(setPaymentError(e))}
-                        onProcessing={(p) =>
-                          dispatch(setPaymentStatus(p ? "processing" : "idle"))
-                        }
-                      />
-                    </Elements>
-                  </div>
                 )}
 
-                {(error || paymentError) && (
+                {(error || paymentError) &&
+                  paymentStatus !== "succeeded" &&
+                  resultOutcome !== "success" && (
                   <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     {paymentError || error}
@@ -1891,10 +1804,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
 
                 <button
                   type="button"
-                  disabled={paymentStatus === "processing"}
+                  disabled={
+                    paymentStatus === "processing" || chargingSavedMethod
+                  }
                   onClick={() =>
                     setStep(
-                      preCheckoutSteps.length > 0 ? "pre-checkout" : "boat",
+                      checkoutPreCheckoutSteps.length > 0
+                        ? "pre-checkout"
+                        : "boat",
                     )
                   }
                   className="flex items-center gap-1.5 text-sm font-medium text-gray-400 hover:text-gray-700 transition disabled:opacity-30"
@@ -1912,7 +1829,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
               >
-                {paymentStatus === "succeeded" && (
+                {(resultOutcome === "success" ||
+                  paymentStatus === "succeeded") && (
                   <>
                     <Confetti
                       width={window.innerWidth}
@@ -1943,7 +1861,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         transition={{ delay: 0.4 }}
                         className="text-3xl font-bold text-gray-900 mb-2"
                       >
-                        Booking confirmed!
+                        Booking request submitted!
                       </motion.h2>
                       <motion.p
                         initial={{ opacity: 0, y: 10 }}
@@ -1951,8 +1869,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         transition={{ delay: 0.6 }}
                         className="text-gray-500 mb-8 max-w-sm mx-auto"
                       >
-                        Your reservation is confirmed. A confirmation email is
-                        on its way.
+                        The marina is reviewing your request. You will not be
+                        charged until they confirm your reservation.
                       </motion.p>
 
                       <motion.div
@@ -1986,8 +1904,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                             </div>
                           ))}
                           <div className="flex justify-between font-bold text-gray-900 pt-3 border-t border-gray-200 text-base">
-                            <span>Total paid</span>
-                            <span className="text-emerald-600">
+                            <span>Estimated total</span>
+                            <span className="text-ocean-600">
                               ${totalCost.toFixed(2)}
                             </span>
                           </div>
@@ -1998,8 +1916,22 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         transition={{ delay: 1.0 }}
-                        className="flex justify-center gap-3"
+                        className="flex flex-col sm:flex-row justify-center gap-3"
                       >
+                        {needsMexicoFmmNotice && bookingId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              window.location.assign(
+                                `/reservations/${bookingId}/arrival`,
+                              )
+                            }
+                            className="h-12 px-8 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 text-white font-semibold text-sm transition hover:from-ocean-700 hover:to-ocean-800 shadow-md inline-flex items-center justify-center gap-2"
+                          >
+                            <FileText className="h-4 w-4" />
+                            Complete FMM for arrival
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={onBack}
@@ -2012,7 +1944,11 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           onClick={() =>
                             window.location.assign("/reservations")
                           }
-                          className="h-12 px-8 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 text-white font-semibold text-sm transition hover:from-ocean-700 hover:to-ocean-800 shadow-md"
+                          className={`h-12 px-8 rounded-xl text-sm font-semibold transition ${
+                            needsMexicoFmmNotice
+                              ? "border-2 border-gray-200 text-gray-700 hover:bg-gray-50"
+                              : "bg-gradient-to-r from-ocean-600 to-ocean-700 text-white hover:from-ocean-700 hover:to-ocean-800 shadow-md"
+                          }`}
                         >
                           View reservations
                         </button>
@@ -2021,7 +1957,10 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   </>
                 )}
 
-                {paymentStatus === "failed" && (
+                {resultOutcome !== "success" &&
+                  paymentStatus !== "succeeded" &&
+                  (resultOutcome === "failure" ||
+                    paymentStatus === "failed") && (
                   <div className="py-12 text-center">
                     <motion.div
                       initial={{ scale: 0 }}
@@ -2039,10 +1978,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       />
                     </motion.div>
                     <h2 className="text-3xl font-bold text-gray-900 mb-2">
-                      Payment failed
+                      {paymentError?.includes("Do not pay again")
+                        ? "Reservation not confirmed"
+                        : "Payment failed"}
                     </h2>
                     <p className="text-gray-500 mb-6">
-                      We couldn't process your payment.
+                      {paymentError?.includes("Do not pay again")
+                        ? "Your card was charged. We could not finish confirming the stay."
+                        : "We couldn't process your payment."}
                     </p>
                     {paymentError && (
                       <div className="mx-auto max-w-sm rounded-xl border border-red-200 bg-red-50 p-4 mb-6">
@@ -2050,13 +1993,30 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       </div>
                     )}
                     <div className="flex justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setStep("payment")}
-                        className="h-12 px-6 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-                      >
-                        Try again
-                      </button>
+                      {paymentError?.includes("Do not pay again") ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            window.location.assign("/reservations")
+                          }
+                          className="h-12 px-6 rounded-xl bg-ocean-600 text-white text-sm font-semibold transition hover:bg-ocean-700"
+                        >
+                          View reservations
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResultOutcome(null);
+                            setChargingSavedMethod(false);
+                            dispatch(resetPaymentAttempt());
+                            setStep("payment");
+                          }}
+                          className="h-12 px-6 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                        >
+                          Try again
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -2066,24 +2026,66 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
         </div>
       </div>
 
-      {/* ── Slim footer ─────────────────────────────────────────────────────── */}
-      <footer className="fixed bottom-0 left-0 right-0 z-40 bg-white/80 backdrop-blur-sm border-t border-gray-100 pt-2.5 pb-8">
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-gray-400">
-          <span>© {new Date().getFullYear()} DockNow</span>
-          <a href="/privacy" className="hover:text-gray-600 transition-colors">
-            Privacy
-          </a>
-          <a href="/terms" className="hover:text-gray-600 transition-colors">
-            Terms
-          </a>
-          <a href="/support" className="hover:text-gray-600 transition-colors">
-            Support
-          </a>
-          <span className="flex items-center gap-1">
-            <Lock className="h-3 w-3" /> Secure checkout
-          </span>
-        </div>
-      </footer>
+      {showStickyChrome && (
+        <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-100 bg-white/95 backdrop-blur-sm">
+          {showStickyActions && (
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3">
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (step === "pre-checkout") {
+                      setStep("boat");
+                      setValidationError(null);
+                      return;
+                    }
+                    onBack();
+                  }}
+                  className="flex h-12 items-center gap-1.5 px-5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+                >
+                  <ChevronLeft className="h-4 w-4" /> Back
+                </button>
+                <button
+                  type="button"
+                  onClick={
+                    step === "pre-checkout"
+                      ? continueFromPreCheckout
+                      : continueFromBoat
+                  }
+                  disabled={step === "boat" && !selectedBoat}
+                  className="flex-1 h-12 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 text-white font-semibold text-sm transition hover:from-ocean-700 hover:to-ocean-800 disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-ocean-600/20 flex items-center justify-center gap-2"
+                >
+                  Continue <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+              {step === "pre-checkout" && canDeferCheckoutSteps && (
+                <button
+                  type="button"
+                  onClick={continueFromPreCheckoutLater}
+                  className="mt-2 w-full text-center text-sm font-medium text-gray-500 hover:text-gray-800 transition"
+                >
+                  I&apos;ll fill this later
+                </button>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-xs text-gray-400">
+            <span>© {new Date().getFullYear()} DockNow</span>
+            <a href="/privacy" className="hover:text-gray-600 transition-colors">
+              Privacy
+            </a>
+            <a href="/terms" className="hover:text-gray-600 transition-colors">
+              Terms
+            </a>
+            <a href="/support" className="hover:text-gray-600 transition-colors">
+              Support
+            </a>
+            <span className="flex items-center gap-1">
+              <Lock className="h-3 w-3" /> Secure checkout
+            </span>
+          </div>
+        </footer>
+      )}
     </div>
   );
 };

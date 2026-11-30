@@ -1,0 +1,20 @@
+export default {
+  loadingAria: "Cargando condiciones de la marina",
+  title: "Condiciones de la marina",
+  metrics: {
+    wind: "Viento",
+    gusts: "Ráfagas",
+    waves: "Olas",
+    swell: "Oleaje",
+    seaTemp: "Temp. del mar",
+    humidity: "Humedad",
+    visibility: "Visibilidad",
+    pressure: "Presión",
+    wavePeriod: "{{seconds}}s de período",
+  },
+  operationsBrief: "Resumen operativo",
+  updatedAt: "Actualizado {{time}}",
+  unavailable: "—",
+  pressureUnit: "{{value}} hPa",
+  humidityUnit: "{{value}}%",
+} as const;

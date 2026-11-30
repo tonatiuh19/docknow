@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { AuthVerifySkeleton } from "@/components/ui/page-skeletons";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { checkHostAuth } from "@/store/slices/hostAuthSlice";
 
@@ -21,15 +21,11 @@ const HostAuthGuard: React.FC<HostAuthGuardProps> = ({ children }) => {
     }
   }, [dispatch, sessionToken, isAuthenticated]);
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center">
-          <Loader2 className="w-12 h-12 text-ocean-600 animate-spin mx-auto mb-4" />
-          <p className="text-navy-600">Verifying authentication...</p>
-        </div>
-      </div>
-    );
+  const waitingForSessionValidation =
+    Boolean(sessionToken) && !isAuthenticated && !isLoading;
+
+  if (isLoading || waitingForSessionValidation) {
+    return <AuthVerifySkeleton />;
   }
 
   if (!isAuthenticated) {

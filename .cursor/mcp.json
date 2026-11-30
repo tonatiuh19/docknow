@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "docknow-host-ask": {
+      "url": "https://www.docknow.com/api/mcp"
+    }
+  }
+}

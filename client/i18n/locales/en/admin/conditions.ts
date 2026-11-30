@@ -1,0 +1,20 @@
+export default {
+  loadingAria: "Loading marina conditions",
+  title: "Marina conditions",
+  metrics: {
+    wind: "Wind",
+    gusts: "Gusts",
+    waves: "Waves",
+    swell: "Swell",
+    seaTemp: "Sea temp",
+    humidity: "Humidity",
+    visibility: "Visibility",
+    pressure: "Pressure",
+    wavePeriod: "{{seconds}}s period",
+  },
+  operationsBrief: "Operations brief",
+  updatedAt: "Updated {{time}}",
+  unavailable: "—",
+  pressureUnit: "{{value}} hPa",
+  humidityUnit: "{{value}}%",
+} as const;

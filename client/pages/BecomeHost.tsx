@@ -3,8 +3,20 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
-import axios from "axios";
+import { useTranslation } from "react-i18next";
 import Layout from "@/components/Layout";
+import { uploadCdnImages } from "@/lib/cdnUpload";
+import {
+  buildMarinaRegistrationPayload,
+  marinaRegistrationPayloadIssues,
+} from "@/lib/marinaRegistration";
+import {
+  clearHostOnboardingDraft,
+  isMeaningfulOnboardingDraft,
+  loadHostOnboardingDraft,
+  saveHostOnboardingDraft,
+  type HostOnboardingDraft,
+} from "@/lib/hostOnboardingDraft";
 import MetaHelmet from "@/components/MetaHelmet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,9 +29,9 @@ import {
   toggleAmenity,
   submitMarinaRegistration,
   resetOnboarding,
+  hydrateOnboardingDraft,
   goToStep,
 } from "@/store/slices/hostOnboardingSlice";
-import { MarinaRegistrationRequest } from "@shared/api";
 import {
   Anchor,
   MapPin,
@@ -123,9 +135,6 @@ const AMENITIES = [
   { id: 9, label: "Laundry", icon: WashingMachine },
   { id: 10, label: "Parking", icon: ParkingCircle },
 ];
-
-const UPLOAD_BASE_URL = "https://disruptinglabs.com";
-const UPLOAD_API = `${UPLOAD_BASE_URL}/data/api/uploadImages.php`;
 
 const SEABED_TYPES = [
   {
@@ -336,11 +345,17 @@ const slideVariants = {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const BecomeHost = () => {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { currentStep, formData, submitting, submitted, error } =
     useAppSelector((state) => state.hostOnboarding);
   const [uploading, setUploading] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<HostOnboardingDraft | null>(
+    null,
+  );
+  const [draftHydrated, setDraftHydrated] = useState(false);
   const directionRef = useRef(1);
   const prevStepRef = useRef(currentStep);
 
@@ -352,6 +367,40 @@ const BecomeHost = () => {
   useEffect(() => {
     if (submitted) window.scrollTo({ top: 0, behavior: "instant" });
   }, [submitted]);
+
+  // Offer resume if a prior draft exists (don't auto-overwrite empty Redux).
+  useEffect(() => {
+    const draft = loadHostOnboardingDraft();
+    if (isMeaningfulOnboardingDraft(draft)) {
+      setPendingDraft(draft);
+    }
+    setDraftHydrated(true);
+  }, []);
+
+  // Autosave after hydrate decision (skip while resume banner is pending).
+  useEffect(() => {
+    if (!draftHydrated || pendingDraft || submitted) return;
+    const id = window.setTimeout(() => {
+      saveHostOnboardingDraft({ currentStep, formData });
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [currentStep, formData, draftHydrated, pendingDraft, submitted]);
+
+  const resumeDraft = () => {
+    if (!pendingDraft) return;
+    dispatch(
+      hydrateOnboardingDraft({
+        currentStep: pendingDraft.currentStep,
+        formData: pendingDraft.formData,
+      }),
+    );
+    setPendingDraft(null);
+  };
+
+  const discardDraft = () => {
+    clearHostOnboardingDraft();
+    setPendingDraft(null);
+  };
 
   // Location auto-detect
   const handleDetectLocation = () => {
@@ -376,6 +425,7 @@ const BecomeHost = () => {
 
   const handleSubmit = async () => {
     setUploading(true);
+    setImageUploadError(null);
     const fd = formData;
 
     // ── Upload any pending local files before submitting ──────────────────────
@@ -392,91 +442,55 @@ const BecomeHost = () => {
       const tempId = fd.temp_upload_id || `marina-temp-${Date.now()}`;
       dispatch(updateFormData({ temp_upload_id: tempId }));
 
-      const form = new FormData();
-      form.append("main_folder", "docknow");
-      form.append("id", tempId);
-
-      if (hasPendingCover) {
-        form.append("main_image", pendingFileMap.get(fd.cover_image_url!)!);
-      }
-      pendingGalleryIndexes.forEach((i) => {
-        form.append("images[]", pendingFileMap.get(finalGalleryUrls[i])!);
-      });
-
       try {
-        const res = await axios.post(UPLOAD_API, form);
-        if (hasPendingCover && res.data?.main_image?.path) {
-          finalCoverUrl = UPLOAD_BASE_URL + res.data.main_image.path;
+        const uploaded = await uploadCdnImages({
+          entityId: tempId,
+          mainImage: hasPendingCover
+            ? pendingFileMap.get(fd.cover_image_url!)
+            : undefined,
+          extraImages: pendingGalleryIndexes.map(
+            (i) => pendingFileMap.get(finalGalleryUrls[i])!,
+          ),
+        });
+        if (hasPendingCover && uploaded.mainImage?.url) {
+          finalCoverUrl = uploaded.mainImage.url;
         }
-        if (
-          pendingGalleryIndexes.length > 0 &&
-          res.data?.extra_images?.length
-        ) {
-          pendingGalleryIndexes.forEach((idx, j) => {
-            if (res.data.extra_images[j]?.path) {
-              finalGalleryUrls[idx] =
-                UPLOAD_BASE_URL + res.data.extra_images[j].path;
-            }
-          });
-        }
-        // Revoke all blob URLs and clear the map
+        pendingGalleryIndexes.forEach((idx, j) => {
+          if (uploaded.extraImages[j]?.url) {
+            finalGalleryUrls[idx] = uploaded.extraImages[j].url;
+          }
+        });
         pendingFileMap.forEach((_, url) => URL.revokeObjectURL(url));
         pendingFileMap.clear();
-      } catch {
-        // Upload failed — still proceed with blob URLs as fallback;
-        // the API will just store nulls for image fields
+      } catch (error) {
+        setUploading(false);
+        setImageUploadError(
+          error instanceof Error
+            ? error.message
+            : "Marina image upload failed",
+        );
+        return;
       }
     }
 
     setUploading(false);
-    const payload: MarinaRegistrationRequest = {
-      host_name: fd.host_name,
-      host_email: fd.host_email,
-      host_phone: fd.host_phone || undefined,
-      company_name: fd.company_name || undefined,
-      business_type_id: fd.business_type_id,
-      name: fd.name,
-      description: fd.description,
-      price_per_day: parseFloat(fd.price_per_day),
-      address: fd.address,
-      city: fd.city,
-      state: fd.state || undefined,
-      country: fd.country,
-      postal_code: fd.postal_code || undefined,
-      latitude: parseFloat(fd.latitude),
-      longitude: parseFloat(fd.longitude),
-      seabed_type_id: fd.seabed_type_id || undefined,
-      seabed_depth_meters: fd.seabed_depth_meters
-        ? parseFloat(fd.seabed_depth_meters)
-        : undefined,
-      seabed_description: fd.seabed_description || undefined,
-      seabed_notes: fd.seabed_notes || undefined,
+    const payload = buildMarinaRegistrationPayload(fd, {
       cover_image_url: finalCoverUrl || undefined,
       gallery_image_urls:
         finalGalleryUrls.length > 0 ? finalGalleryUrls : undefined,
       temp_upload_id: fd.temp_upload_id || undefined,
-      contact_name: fd.contact_name,
-      contact_email: fd.contact_email,
-      contact_phone: fd.contact_phone || undefined,
-      website_url: fd.website_url || undefined,
-      total_slips: parseInt(fd.total_slips) || 0,
-      max_boat_length_meters: fd.max_boat_length_meters
-        ? parseFloat(fd.max_boat_length_meters)
-        : undefined,
-      max_boat_draft_meters: fd.max_boat_draft_meters
-        ? parseFloat(fd.max_boat_draft_meters)
-        : undefined,
-      has_fuel_dock: fd.has_fuel_dock,
-      has_pump_out: fd.has_pump_out,
-      has_haul_out: fd.has_haul_out,
-      has_boat_ramp: fd.has_boat_ramp,
-      has_dry_storage: fd.has_dry_storage,
-      has_live_aboard: fd.has_live_aboard,
-      accepts_transients: fd.accepts_transients,
-      accepts_megayachts: fd.accepts_megayachts,
-      amenity_ids: fd.amenity_ids,
-    };
-    dispatch(submitMarinaRegistration(payload));
+    });
+    const issues = marinaRegistrationPayloadIssues(payload);
+    if (issues.length > 0) {
+      setImageUploadError(
+        issues.includes("cover_image_unresolved") ||
+          issues.includes("gallery_unresolved")
+          ? "Please wait for image uploads to finish, then try again."
+          : "Please complete all required fields (including a valid map location) before submitting.",
+      );
+      return;
+    }
+    void dispatch(submitMarinaRegistration(payload));
   };
 
   const progressPercent = Math.round(
@@ -628,6 +642,42 @@ const BecomeHost = () => {
         description="Join DockNow as a marina or private port host. List your facility and start accepting bookings from boaters worldwide."
         url={typeof window !== "undefined" ? window.location.href : ""}
       />
+
+      {pendingDraft ? (
+        <div className="border-b border-ocean-500/30 bg-ocean-950/80 px-4 py-3 text-sm text-white backdrop-blur">
+          <div className="mx-auto flex max-w-4xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold">
+                {t("common.onboarding.draftBannerTitle")}
+              </p>
+              <p className="text-xs text-navy-200 mt-0.5">
+                {t("common.onboarding.draftBannerBody", {
+                  step: pendingDraft.currentStep,
+                })}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-white/20 bg-transparent text-white hover:bg-white/10"
+                onClick={discardDraft}
+              >
+                {t("common.onboarding.draftDiscard")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="bg-ocean-500 text-white hover:bg-ocean-600"
+                onClick={resumeDraft}
+              >
+                {t("common.onboarding.draftResume")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Hero banner */}
       <section className="relative bg-gradient-to-br from-navy-950 via-navy-900 to-ocean-950 pt-24 pb-0 overflow-hidden">
@@ -824,7 +874,7 @@ const BecomeHost = () => {
                     onBack={goBack}
                     onSubmit={handleSubmit}
                     submitting={uploading || submitting}
-                    error={error}
+                    error={imageUploadError || error}
                   />
                 )}
               </motion.div>

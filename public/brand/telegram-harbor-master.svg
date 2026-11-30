@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#062a4d"/>
+      <stop offset="0.55" stop-color="#0b4a7a"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0369a1"/>
+      <stop offset="1" stop-color="#03304f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="512" cy="372" r="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fde68a" stop-opacity="0.95"/>
+      <stop offset="0.25" stop-color="#fcd34d" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#fcd34d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beamL" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#fef3c7" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#fef3c7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fef3c7" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#fef3c7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e2e8f0"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cbd5e1"/>
+    </linearGradient>
+    <clipPath id="circle"><circle cx="512" cy="512" r="512"/></clipPath>
+  </defs>
+
+  <g>
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+
+    <!-- stars -->
+    <g fill="#ffffff">
+      <circle cx="210" cy="190" r="4" opacity="0.8"/>
+      <circle cx="300" cy="120" r="3" opacity="0.6"/>
+      <circle cx="790" cy="170" r="4" opacity="0.8"/>
+      <circle cx="860" cy="270" r="3" opacity="0.5"/>
+      <circle cx="160" cy="320" r="2.5" opacity="0.5"/>
+      <circle cx="700" cy="95" r="2.5" opacity="0.6"/>
+    </g>
+
+    <!-- light beams -->
+    <polygon points="512,372 -40,250 -40,470" fill="url(#beamL)"/>
+    <polygon points="512,372 1064,250 1064,470" fill="url(#beamR)"/>
+    <circle cx="512" cy="372" r="300" fill="url(#glow)"/>
+
+    <!-- rocks -->
+    <path d="M300 760 Q360 690 430 705 L600 700 Q670 690 730 760 Z" fill="#0f2a3f"/>
+
+    <!-- lighthouse tower -->
+    <path d="M452 760 L470 470 L554 470 L572 760 Z" fill="url(#tower)"/>
+    <path d="M464 560 L560 560 L564 620 L460 620 Z" fill="#0284c7"/>
+    <path d="M456 680 L568 680 L571 735 L453 735 Z" fill="#0284c7"/>
+    <rect x="497" y="640" width="30" height="40" rx="15" fill="#0f2a3f"/>
+
+    <!-- gallery + lantern -->
+    <rect x="440" y="446" width="144" height="26" rx="6" fill="#0f2a3f"/>
+    <rect x="466" y="356" width="92" height="92" rx="10" fill="#fef3c7" stroke="#0f2a3f" stroke-width="10"/>
+    <line x1="512" y1="356" x2="512" y2="448" stroke="#0f2a3f" stroke-width="6"/>
+    <circle cx="512" cy="402" r="22" fill="#fbbf24"/>
+    <path d="M456 358 L512 300 L568 358 Z" fill="#0f2a3f"/>
+    <circle cx="512" cy="292" r="10" fill="#0f2a3f"/>
+
+    <!-- sea -->
+    <path d="M0 740 Q128 710 256 740 T512 740 T768 740 T1024 740 V1024 H0 Z" fill="url(#sea)"/>
+    <path d="M0 800 Q128 770 256 800 T512 800 T768 800 T1024 800" fill="none" stroke="#7dd3fc" stroke-width="10" stroke-linecap="round" opacity="0.55"/>
+    <path d="M0 865 Q128 835 256 865 T512 865 T768 865 T1024 865" fill="none" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round" opacity="0.35"/>
+
+    <!-- light reflection -->
+    <path d="M470 760 Q512 900 554 760" fill="#fde68a" opacity="0.18"/>
+
+    <!-- anchor badge -->
+    <g transform="translate(700 610)">
+      <circle r="92" fill="#ffffff"/>
+      <circle r="80" fill="#0284c7"/>
+      <g fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round">
+        <circle cx="0" cy="-36" r="14"/>
+        <line x1="0" y1="-22" x2="0" y2="46"/>
+        <line x1="-26" y1="-6" x2="26" y2="-6"/>
+        <path d="M-44 14 Q-40 54 0 56 Q40 54 44 14"/>
+      </g>
+    </g>
+  </g>
+</svg>

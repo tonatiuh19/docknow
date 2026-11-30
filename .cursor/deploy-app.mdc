@@ -1,12 +1,9 @@
 ---
-description: Deploy the app to production using Netlify.
-globs: 
+description: Production deploy is npm run deploy:prod (Vercel), not Netlify
 alwaysApply: true
 ---
-Deploying the app to production is powered by Netlify, however, it's only possible as long as there are several tools from netlify available:
 
-- if the tools are not available, tell the user to connect the netlify MCP in: https://builder.io/app/mcp-servers
+Production deploys use **`npm run deploy:prod`** (`scripts/deploy-prod.ts`): typecheck + tests, then `npx vercel --prod`.
 
-If the user asks to deploy the app, use the appropiete netlify MCP tools to deploy the app.
+Do not use Netlify MCP. Do not bump mobile `min_version` / `force_update` as part of a web/API version — that is the live app’s non-dismissible App Store modal. `--app-version` records `latest_version` only (the app ignores that field).
 
-Notice that, netlify builds the source code in their own servers, so while it's a good idea to check if `npm run build` works locally, it's not a requirement.

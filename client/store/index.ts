@@ -19,6 +19,28 @@ import contentReducer from "./slices/contentSlice";
 import faqReducer from "./slices/faqSlice";
 import supportReducer from "./slices/supportSlice";
 import adminSupportReducer from "./slices/adminSupportSlice";
+import adminPreCheckoutReducer from "./slices/adminPreCheckoutSlice";
+import fmmConciergeReducer from "./slices/fmmConciergeSlice";
+import adminClientsReducer from "./slices/adminClientsSlice";
+import hostClientImportReducer from "./slices/hostClientImportSlice";
+import notificationsReducer from "./slices/notificationsSlice";
+import hostNotificationsReducer from "./slices/hostNotificationsSlice";
+import hostPortalReducer from "./slices/hostPortalSlice";
+import marinaConditionsReducer from "./slices/marinaConditionsSlice";
+import adminMarketingReducer from "./slices/adminMarketingSlice";
+import adminReportsReducer from "./slices/adminReportsSlice";
+import hostMcpReducer from "./slices/hostMcpSlice";
+import hostAiReducer from "./slices/hostAiSlice";
+import hostTasksReducer from "./slices/hostTasksSlice";
+import adminSlipsReducer from "./slices/adminSlipsSlice";
+import vesselsReducer from "./slices/vesselsSlice";
+import berthRequestsReducer from "./slices/berthRequestsSlice";
+import invoicingReducer from "./slices/invoicingSlice";
+import berthPlannerReducer from "./slices/berthPlannerSlice";
+import staffReducer from "./slices/staffSlice";
+import contractsReducer from "./slices/contractsSlice";
+import hospitalityReducer from "./slices/hospitalitySlice";
+import conversationsReducer from "./slices/conversationsSlice";
 
 export const store = configureStore({
   reducer: {
@@ -40,6 +62,28 @@ export const store = configureStore({
     faq: faqReducer,
     support: supportReducer,
     adminSupport: adminSupportReducer,
+    adminPreCheckout: adminPreCheckoutReducer,
+    fmmConcierge: fmmConciergeReducer,
+    adminClients: adminClientsReducer,
+    hostClientImport: hostClientImportReducer,
+    notifications: notificationsReducer,
+    hostNotifications: hostNotificationsReducer,
+    hostPortal: hostPortalReducer,
+    marinaConditions: marinaConditionsReducer,
+    adminReports: adminReportsReducer,
+    adminMarketing: adminMarketingReducer,
+    hostMcp: hostMcpReducer,
+    hostAi: hostAiReducer,
+    hostTasks: hostTasksReducer,
+    adminSlips: adminSlipsReducer,
+    vessels: vesselsReducer,
+    berthRequests: berthRequestsReducer,
+    invoicing: invoicingReducer,
+    berthPlanner: berthPlannerReducer,
+    staff: staffReducer,
+    contracts: contractsReducer,
+    hospitality: hospitalityReducer,
+    conversations: conversationsReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

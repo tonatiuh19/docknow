@@ -1,4 +1,5 @@
 import { createSelector } from "@reduxjs/toolkit";
+import { parseLocalDate } from "@/lib/utils";
 import type { RootState } from "../index";
 
 // Base selector
@@ -101,7 +102,7 @@ export const selectIsDateRangeValid = createSelector(
   selectSelectedDateRange,
   (dateRange) => {
     if (!dateRange.checkIn || !dateRange.checkOut) return false;
-    return new Date(dateRange.checkIn) < new Date(dateRange.checkOut);
+    return parseLocalDate(dateRange.checkIn) < parseLocalDate(dateRange.checkOut);
   },
 );
 
@@ -109,10 +110,10 @@ export const selectBookingDuration = createSelector(
   selectSelectedDateRange,
   (dateRange) => {
     if (!dateRange.checkIn || !dateRange.checkOut) return 0;
-    const checkIn = new Date(dateRange.checkIn);
-    const checkOut = new Date(dateRange.checkOut);
-    const diffTime = Math.abs(checkOut.getTime() - checkIn.getTime());
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const checkIn = parseLocalDate(dateRange.checkIn);
+    const checkOut = parseLocalDate(dateRange.checkOut);
+    const diffTime = checkOut.getTime() - checkIn.getTime();
+    return Math.max(0, Math.round(diffTime / (1000 * 60 * 60 * 24)));
   },
 );
 

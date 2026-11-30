@@ -3,13 +3,27 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build:client",
   "outputDirectory": "dist",
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "{api/assets/**,node_modules/pdf-parse/**,node_modules/pdfjs-dist/**,node_modules/@napi-rs/**}",
+      "maxDuration": 60
+    }
+  },
   "routes": [
+    {
+      "src": "/(?:api/)?\\.(?:env|git|aws|htaccess|htpasswd)(?:\\..*)?",
+      "status": 404
+    },
+    {
+      "src": "/\\.well-known/(.*)",
+      "dest": "/api/index.ts"
+    },
     {
       "src": "/api/(.*)",
       "dest": "/api/index.ts"
     },
     {
-      "src": "/(.*\\.(js|css|json|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot))",
+      "src": "/(.*\\.(js|css|json|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|webmanifest))",
       "dest": "/$1"
     },
     {

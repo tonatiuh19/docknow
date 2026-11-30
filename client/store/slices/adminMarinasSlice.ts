@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
+import { deleteCdnImage, uploadCdnImages } from "@/lib/cdnUpload";
 import type { RootState } from "../index";
 import type { MarinaServiceTypePricing, BookingServiceType } from "@shared/api";
 
@@ -35,7 +36,16 @@ interface SlipItem {
   has_water: boolean;
   power_capacity_amps: number | null;
   notes: string | null;
+  dock_id?: number | null;
+  berth_type?: "fixed" | "floating" | "mooring";
   updated_at: string;
+}
+
+export interface MarinaDockItem {
+  id: number;
+  name: string;
+  sort_order: number;
+  updated_at?: string;
 }
 
 interface AmenityItem {
@@ -118,17 +128,36 @@ interface MarinaImageItem {
   created_at: string;
 }
 
+export type MarinaSeasonRateItem = {
+  id?: number;
+  name: string;
+  start_month: number;
+  start_day: number;
+  end_month: number;
+  end_day: number;
+  percent_adjustment: number;
+  sort_order?: number;
+};
+
 export interface MarinaManagementItem {
   id: number;
   name: string;
+  slug?: string | null;
   city: string;
   state: string | null;
   country: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  currency_code?: string;
   is_active: number;
   updated_at: string;
+  created_at?: string | null;
+  host_role?: string | null;
   marina_price_per_day: number;
   marina_features: MarinaFeature | null;
   slips: SlipItem[];
+  docks?: MarinaDockItem[];
+  season_rates?: MarinaSeasonRateItem[];
   amenities: AmenityItem[];
   anchorages: AnchorageItem[];
   seabeds: SeabedItem[];
@@ -237,14 +266,46 @@ export const manageMarinaSlips = createAsyncThunk(
       const { hostAuth } = getState() as RootState;
       const token = hostAuth.sessionToken;
 
-      await axios.post("/api/host/marina-management/slips", payload, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const { data } = await axios.post(
+        "/api/host/marina-management/slips",
+        payload,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
 
-      return payload;
+      return { ...payload, slipId: data?.slipId ?? payload.slipId };
     } catch (error: any) {
       return rejectWithValue(
         error.response?.data?.error || "Failed to manage slips",
+      );
+    }
+  },
+);
+
+export const manageMarinaDocks = createAsyncThunk(
+  "adminMarinas/manageMarinaDocks",
+  async (
+    payload: {
+      action: "create" | "update" | "delete";
+      marinaId?: number;
+      dockId?: number;
+      dock?: { name?: string; sort_order?: number };
+    },
+    { getState, rejectWithValue },
+  ) => {
+    try {
+      const { hostAuth } = getState() as RootState;
+      const token = hostAuth.sessionToken;
+      const { data } = await axios.post(
+        "/api/host/marina-management/docks",
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return { ...payload, dockId: data?.dockId ?? payload.dockId };
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to manage docks",
       );
     }
   },
@@ -408,40 +469,20 @@ export const uploadMarinaImage = createAsyncThunk(
     { dispatch, rejectWithValue },
   ) => {
     try {
-      const formData = new FormData();
-      formData.append("main_folder", "docknow");
-      formData.append("id", String(payload.marinaId));
+      const uploaded = await uploadCdnImages({
+        entityId: payload.marinaId,
+        mainImage: payload.imageType === "main" ? payload.file : undefined,
+        extraImages: payload.imageType === "extra" ? [payload.file] : undefined,
+      });
 
-      if (payload.imageType === "main") {
-        formData.append("main_image", payload.file);
-      } else {
-        formData.append("images[]", payload.file);
-      }
-
-      const response = await axios.post(
-        "https://disruptinglabs.com/data/api/uploadImages.php",
-        formData,
-        {
-          headers: { "Content-Type": "multipart/form-data" },
-        },
-      );
-
-      if (!response.data?.success) {
-        throw new Error(response.data?.error || "Image upload failed");
-      }
-
-      const uploaded =
+      const imageUrl =
         payload.imageType === "main"
-          ? response.data?.main_image
-          : response.data?.extra_images?.[0];
+          ? uploaded.mainImage?.url
+          : uploaded.extraImages[0]?.url;
 
-      if (!uploaded?.path) {
+      if (!imageUrl) {
         throw new Error("No uploaded image path returned");
       }
-
-      const imageUrl = uploaded.path.startsWith("http")
-        ? uploaded.path
-        : `https://disruptinglabs.com${uploaded.path}`;
 
       await dispatch(
         manageMarinaImages({
@@ -480,28 +521,10 @@ export const deleteMarinaImage = createAsyncThunk(
     { dispatch, rejectWithValue },
   ) => {
     try {
-      const fileName = payload.imageUrl.split("/").pop();
-      const imageType = payload.imageUrl.includes("/main_image/")
-        ? "main"
-        : "extra";
-
-      if (fileName && payload.imageUrl.includes("disruptinglabs.com/data/")) {
-        try {
-          await axios.delete(
-            "https://disruptinglabs.com/data/api/uploadImages.php",
-            {
-              data: {
-                main_folder: "docknow",
-                id: String(payload.marinaId),
-                filename: fileName,
-                image_type: imageType,
-              },
-            },
-          );
-        } catch {
-          // Continue and remove database reference even if remote file is not found.
-        }
-      }
+      await deleteCdnImage({
+        entityId: payload.marinaId,
+        imageUrl: payload.imageUrl,
+      });
 
       await dispatch(
         manageMarinaImages({
@@ -562,6 +585,77 @@ export const updateMarinaServicePricing = createAsyncThunk(
   },
 );
 
+export const fetchMarinaPricingConfig = createAsyncThunk(
+  "adminMarinas/fetchMarinaPricingConfig",
+  async (marinaId: number, { getState, rejectWithValue }) => {
+    try {
+      const { hostAuth } = getState() as RootState;
+      const { data } = await axios.get(
+        `/api/host/marina-management/pricing-config/${marinaId}`,
+        { headers: { Authorization: `Bearer ${hostAuth.sessionToken}` } },
+      );
+      return data.data;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to fetch pricing config",
+      );
+    }
+  },
+);
+
+export const updateMarinaPricingConfig = createAsyncThunk(
+  "adminMarinas/updateMarinaPricingConfig",
+  async (
+    payload: { marinaId: number; config: Record<string, unknown> },
+    { getState, rejectWithValue },
+  ) => {
+    try {
+      const { hostAuth } = getState() as RootState;
+      await axios.put(
+        `/api/host/marina-management/pricing-config/${payload.marinaId}`,
+        payload.config,
+        { headers: { Authorization: `Bearer ${hostAuth.sessionToken}` } },
+      );
+      return payload.config;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to update pricing config",
+      );
+    }
+  },
+);
+
+/** Activate (go live) or deactivate a marina after BecomeHost registration review. */
+export const setMarinaActivation = createAsyncThunk(
+  "adminMarinas/setMarinaActivation",
+  async (
+    payload: { marinaId: number; is_active: boolean },
+    { getState, rejectWithValue },
+  ) => {
+    try {
+      const { hostAuth } = getState() as RootState;
+      const { data } = await axios.patch<{
+        success: boolean;
+        marina_id: number;
+        is_active: boolean;
+        hosts_activated?: number;
+      }>(
+        `/api/host/marina-management/${payload.marinaId}/activation`,
+        { is_active: payload.is_active },
+        { headers: { Authorization: `Bearer ${hostAuth.sessionToken}` } },
+      );
+      return {
+        marinaId: payload.marinaId,
+        is_active: data.is_active ? 1 : 0,
+      };
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to update marina activation",
+      );
+    }
+  },
+);
+
 const adminMarinasSlice = createSlice({
   name: "adminMarinas",
   initialState,
@@ -616,6 +710,17 @@ const adminMarinasSlice = createSlice({
         state.saving = false;
       })
       .addCase(manageMarinaSlips.rejected, (state, action) => {
+        state.saving = false;
+        state.error = action.payload as string;
+      })
+      .addCase(manageMarinaDocks.pending, (state) => {
+        state.saving = true;
+        state.error = null;
+      })
+      .addCase(manageMarinaDocks.fulfilled, (state) => {
+        state.saving = false;
+      })
+      .addCase(manageMarinaDocks.rejected, (state, action) => {
         state.saving = false;
         state.error = action.payload as string;
       })
@@ -715,6 +820,23 @@ const adminMarinasSlice = createSlice({
         state.saving = false;
       })
       .addCase(updateMarinaServicePricing.rejected, (state, action) => {
+        state.saving = false;
+        state.error = action.payload as string;
+      })
+      .addCase(setMarinaActivation.pending, (state) => {
+        state.saving = true;
+        state.error = null;
+      })
+      .addCase(setMarinaActivation.fulfilled, (state, action) => {
+        state.saving = false;
+        const marina = state.marinas.find(
+          (m) => m.id === action.payload.marinaId,
+        );
+        if (marina) {
+          marina.is_active = action.payload.is_active;
+        }
+      })
+      .addCase(setMarinaActivation.rejected, (state, action) => {
         state.saving = false;
         state.error = action.payload as string;
       });

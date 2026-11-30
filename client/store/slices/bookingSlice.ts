@@ -1,10 +1,15 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import axios from "axios";
+import { uploadCdnImages, uploadCdnPdf } from "@/lib/cdnUpload";
 import {
   PaymentIntentRequest,
   PaymentIntentResponse,
   ConfirmBookingRequest,
+  BookingRequestPayload,
+  BookingRequestResponse,
   BookingServiceType,
+  BookingQuoteBreakdownResponse,
+  DocReviewItemResponse,
   SavedPaymentMethod,
 } from "@shared/api";
 
@@ -37,11 +42,12 @@ interface BoatType {
   description?: string;
 }
 
-interface PreCheckoutField {
+export interface PreCheckoutField {
   id: number;
   field_label: string;
   field_type: "text" | "textarea" | "file" | "multiple_files" | "select";
   is_required: boolean;
+  help_text?: string | null;
   options?: string[];
   validation_rules?: string | null;
   file_types_allowed?: string; // CSV of allowed extensions like "pdf,jpg,png"
@@ -64,14 +70,93 @@ interface FileUploadState {
   files: UploadedFile[];
 }
 
-interface PreCheckoutStep {
+export interface PreCheckoutStep {
   id: number;
   step_name: string;
   title: string;
   description?: string;
   is_required: boolean;
+  allow_later?: boolean;
   display_order: number;
+  external_validation?: { mode?: string } | null;
   fields?: PreCheckoutField[];
+}
+
+export interface PreCheckoutSubmissionPayload {
+  stepId: number;
+  formData?: Record<string, unknown>;
+  uploads?: Array<{
+    fieldId: number;
+    file_name: string;
+    file_path: string;
+    file_size: number;
+    file_type: string;
+  }>;
+}
+
+export interface SavedPreCheckoutSubmission {
+  id: number;
+  stepId: number;
+  formData: Record<string, unknown>;
+  isCompleted: boolean;
+  uploads: Array<{
+    fieldId: number;
+    file_name: string;
+    file_path: string;
+    file_size: number;
+    file_type: string;
+  }>;
+}
+
+export function buildPreCheckoutSubmissionsFromState(
+  steps: PreCheckoutStep[],
+  fileUploads: Record<number, FileUploadState>,
+  preCheckoutResponses: Record<number, string | UploadedFile[]>,
+  fmmSessionId?: number,
+): PreCheckoutSubmissionPayload[] {
+  return steps.map((step) => {
+    const formData: Record<string, unknown> = {};
+    const isFmmStep =
+      step.external_validation?.mode === "fmm_concierge" ||
+      String(step.title || "")
+        .toLowerCase()
+        .includes("fmm");
+
+    if (isFmmStep && fmmSessionId) {
+      formData.fmm_session_id = fmmSessionId;
+    }
+
+    const uploads: PreCheckoutSubmissionPayload["uploads"] = [];
+
+    for (const field of step.fields || []) {
+      if (field.field_type === "file" || field.field_type === "multiple_files") {
+        const files = fileUploads[field.id]?.files || [];
+        for (const file of files) {
+          uploads.push({
+            fieldId: field.id,
+            file_name: file.original_name,
+            file_path: file.path,
+            file_size: file.size || 0,
+            file_type: file.original_name.split(".").pop() || "file",
+          });
+        }
+      } else {
+        const response = preCheckoutResponses[field.id];
+        if (typeof response === "string" && response.trim()) {
+          formData[`field_${field.id}`] = response;
+        }
+      }
+    }
+
+    if (!step.fields?.length) {
+      const stepResponse = preCheckoutResponses[step.id];
+      if (typeof stepResponse === "string" && stepResponse.trim()) {
+        formData.notes = stepResponse;
+      }
+    }
+
+    return { stepId: step.id, formData, uploads };
+  });
 }
 
 interface BookingState {
@@ -90,6 +175,11 @@ interface BookingState {
   bookingId: number | null;
   paymentStatus: "idle" | "processing" | "succeeded" | "failed";
   paymentError: string | null;
+  reviewItems: DocReviewItemResponse[];
+  reviewItemsLoading: boolean;
+  quote: BookingQuoteBreakdownResponse | null;
+  quoteLoading: boolean;
+  quoteError: string | null;
   isLoading: boolean;
   error: string | null;
 }
@@ -108,6 +198,11 @@ const initialState: BookingState = {
   bookingId: null,
   paymentStatus: "idle",
   paymentError: null,
+  reviewItems: [],
+  reviewItemsLoading: false,
+  quote: null,
+  quoteLoading: false,
+  quoteError: null,
   isLoading: false,
   error: null,
 };
@@ -180,6 +275,39 @@ export const createBoat = createAsyncThunk(
   },
 );
 
+export const updateBoatDimensions = createAsyncThunk(
+  "booking/updateBoatDimensions",
+  async (
+    {
+      boatId,
+      lengthMeters,
+      widthMeters,
+      draftMeters,
+    }: {
+      boatId: number;
+      lengthMeters?: number;
+      widthMeters?: number;
+      draftMeters?: number;
+    },
+    { rejectWithValue },
+  ) => {
+    try {
+      const token = localStorage.getItem("authToken");
+      const { data } = await axios.patch(
+        `${apiBaseURL}/api/boats/${boatId}/dimensions`,
+        { lengthMeters, widthMeters, draftMeters },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return data.boat;
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { error?: string } } };
+      return rejectWithValue(
+        err.response?.data?.error || "Failed to update boat dimensions",
+      );
+    }
+  },
+);
+
 // Fetch pre-checkout steps for marina
 export const fetchPreCheckoutSteps = createAsyncThunk(
   "booking/fetchPreCheckoutSteps",
@@ -213,9 +341,6 @@ export const uploadPreCheckoutFile = createAsyncThunk(
     { rejectWithValue },
   ) => {
     try {
-      const formData = new FormData();
-
-      // Determine if it's a PDF or image based on file type
       const fileExtension = file.name.split(".").pop()?.toLowerCase();
       const allowedTypes =
         field.file_types_allowed?.toLowerCase().split(",") || [];
@@ -235,80 +360,38 @@ export const uploadPreCheckoutFile = createAsyncThunk(
         );
       }
 
-      let uploadUrl: string;
-
-      if (["pdf", "doc", "docx", "txt"].includes(fileExtension || "")) {
-        // Upload PDF/documents
-        uploadUrl = "https://disruptinglabs.com/data/api/uploadPDFs.php";
-        formData.append("main_folder", "docknow");
-        formData.append("id", `field_${fieldId}_${Date.now()}`);
-        formData.append("pdfs", file);
-      } else if (["jpg", "jpeg", "png", "gif"].includes(fileExtension || "")) {
-        // Upload images
-        uploadUrl = "https://disruptinglabs.com/data/api/uploadImages.php";
-        formData.append("main_folder", "docknow");
-        formData.append("id", `field_${fieldId}_${Date.now()}`);
-
-        if (field.field_type === "file") {
-          formData.append("main_image", file);
-        } else {
-          formData.append("images[]", file);
-        }
-      } else {
-        throw new Error(`Unsupported file type: ${fileExtension}`);
-      }
-
-      const response = await axios.post(uploadUrl, formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-        onUploadProgress: (progressEvent) => {
-          // Handle upload progress if needed
-          const percentCompleted = Math.round(
-            (progressEvent.loaded * 100) / (progressEvent.total || 1),
-          );
-          // You can dispatch a progress action here if needed
-        },
-      });
-
-      if (!response.data.success) {
-        throw new Error(response.data.error || "Upload failed");
-      }
-
+      const entityId = `field_${fieldId}_${Date.now()}`;
       let uploadedFile: UploadedFile;
 
-      if (response.data.uploaded && response.data.uploaded.length > 0) {
-        // PDF upload response
-        const uploaded = response.data.uploaded[0];
+      if (["pdf", "doc", "docx", "txt"].includes(fileExtension || "")) {
+        const uploaded = await uploadCdnPdf(file, entityId);
         uploadedFile = {
           filename: uploaded.filename,
-          path: uploaded.path,
-          original_name: uploaded.original_name,
-          size: uploaded.size,
-          upload_id: `${fieldId}_${Date.now()}`,
-        };
-      } else if (response.data.main_image) {
-        // Image upload response (main image)
-        uploadedFile = {
-          filename: response.data.main_image.filename,
-          path: response.data.main_image.path,
-          original_name: response.data.main_image.original_name,
+          path: uploaded.url,
+          original_name: uploaded.original_name || file.name,
+          size: uploaded.size || file.size,
           upload_id: `${fieldId}_${Date.now()}`,
         };
       } else if (
-        response.data.extra_images &&
-        response.data.extra_images.length > 0
+        ["jpg", "jpeg", "png", "gif", "webp"].includes(fileExtension || "")
       ) {
-        // Image upload response (extra images)
-        const uploaded = response.data.extra_images[0];
+        const uploaded = await uploadCdnImages({
+          entityId,
+          mainImage: field.field_type === "file" ? file : undefined,
+          extraImages: field.field_type === "file" ? undefined : [file],
+        });
+        const image =
+          uploaded.mainImage || uploaded.extraImages[0];
+        if (!image) throw new Error("No file data returned from upload");
         uploadedFile = {
-          filename: uploaded.filename,
-          path: uploaded.path,
-          original_name: uploaded.original_name,
+          filename: image.filename,
+          path: image.url,
+          original_name: image.original_name || file.name,
+          size: image.size || file.size,
           upload_id: `${fieldId}_${Date.now()}`,
         };
       } else {
-        throw new Error("No file data returned from upload");
+        throw new Error(`Unsupported file type: ${fileExtension}`);
       }
 
       return {
@@ -319,6 +402,60 @@ export const uploadPreCheckoutFile = createAsyncThunk(
       console.error("File upload error:", error);
       return rejectWithValue(
         error.message || error.response?.data?.error || "Failed to upload file",
+      );
+    }
+  },
+);
+
+// Server-authoritative booking quote (dynamic pricing marinas)
+export const fetchBookingQuote = createAsyncThunk(
+  "booking/fetchBookingQuote",
+  async (
+    payload: {
+      marinaId: number;
+      boatId: number;
+      checkIn: string;
+      checkOut: string;
+      slipId?: number;
+      serviceType?: BookingServiceType;
+      couponCode?: string;
+    },
+    { rejectWithValue },
+  ) => {
+    try {
+      const token = localStorage.getItem("authToken");
+      const { data } = await axios.post(
+        `${apiBaseURL}/api/bookings/quote`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!data.success || !data.breakdown) {
+        throw new Error(data.error || "Failed to quote booking");
+      }
+      return data.breakdown as BookingQuoteBreakdownResponse;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || error.message || "Failed to quote booking",
+      );
+    }
+  },
+);
+
+// Create booking request (save card, pending marina approval — web checkout)
+export const createBookingRequest = createAsyncThunk(
+  "booking/createBookingRequest",
+  async (payload: BookingRequestPayload, { rejectWithValue }) => {
+    try {
+      const token = localStorage.getItem("authToken");
+      const { data } = await axios.post<BookingRequestResponse>(
+        `${apiBaseURL}/api/bookings/create-booking-request`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return data;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to submit booking request",
       );
     }
   },
@@ -405,6 +542,74 @@ export const createSetupIntent = createAsyncThunk(
   },
 );
 
+export const savePreCheckoutSubmissions = createAsyncThunk(
+  "booking/savePreCheckoutSubmissions",
+  async (
+    {
+      bookingId,
+      submissions,
+      fmmSessionId,
+    }: {
+      bookingId: number;
+      submissions: PreCheckoutSubmissionPayload[];
+      fmmSessionId?: number;
+    },
+    { rejectWithValue },
+  ) => {
+    try {
+      const token = localStorage.getItem("authToken");
+      const { data } = await axios.post(
+        `${apiBaseURL}/api/bookings/${bookingId}/pre-checkout-submissions`,
+        { submissions, fmm_session_id: fmmSessionId },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return data;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error ||
+          "Failed to save pre-checkout submissions",
+      );
+    }
+  },
+);
+
+export const fetchBookingPreCheckoutSubmissions = createAsyncThunk(
+  "booking/fetchBookingPreCheckoutSubmissions",
+  async (bookingId: number, { rejectWithValue }) => {
+    try {
+      const token = localStorage.getItem("authToken");
+      const { data } = await axios.get(
+        `${apiBaseURL}/api/bookings/${bookingId}/pre-checkout-submissions`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return (data.submissions || []) as SavedPreCheckoutSubmission[];
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error ||
+          "Failed to load pre-checkout submissions",
+      );
+    }
+  },
+);
+
+export const fetchBookingReviewItems = createAsyncThunk(
+  "booking/fetchBookingReviewItems",
+  async (bookingId: number, { rejectWithValue }) => {
+    try {
+      const token = localStorage.getItem("authToken");
+      const { data } = await axios.get(
+        `${apiBaseURL}/api/bookings/${bookingId}/review-items`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return (data.items || []) as DocReviewItemResponse[];
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.error || "Failed to load document review status",
+      );
+    }
+  },
+);
+
 // Confirm booking after successful payment
 export const confirmBooking = createAsyncThunk(
   "booking/confirmBooking",
@@ -478,6 +683,7 @@ const bookingSlice = createSlice({
     },
     // Initialize file upload state for a field
     initFileUpload: (state, action: PayloadAction<{ fieldId: number }>) => {
+      if (state.fileUploads[action.payload.fieldId]) return;
       state.fileUploads[action.payload.fieldId] = {
         uploading: false,
         progress: 0,
@@ -531,6 +737,8 @@ const bookingSlice = createSlice({
       }
     },
     setPaymentError: (state, action: PayloadAction<string>) => {
+      // Never overwrite a completed success with a late/stale error.
+      if (state.paymentStatus === "succeeded") return;
       state.paymentError = action.payload;
       state.paymentStatus = "failed";
     },
@@ -550,9 +758,58 @@ const bookingSlice = createSlice({
     clearSetupIntentClientSecret: (state) => {
       state.setupIntentClientSecret = null;
     },
+    resetPaymentAttempt: (state) => {
+      state.paymentClientSecret = null;
+      state.bookingId = null;
+      state.paymentStatus = "idle";
+      state.paymentError = null;
+    },
     clearError: (state) => {
       state.error = null;
       state.paymentError = null;
+    },
+    clearPreCheckoutForm: (state) => {
+      state.preCheckoutResponses = {};
+      state.fileUploads = {};
+    },
+    hydratePreCheckoutFromSubmissions: (
+      state,
+      action: PayloadAction<SavedPreCheckoutSubmission[]>,
+    ) => {
+      const nextResponses: Record<number, string | UploadedFile[]> = {};
+      const nextUploads: Record<number, FileUploadState> = {};
+      for (const submission of action.payload) {
+        const formData = submission.formData || {};
+        for (const [key, value] of Object.entries(formData)) {
+          const match = /^field_(\d+)$/.exec(key);
+          if (match && typeof value === "string") {
+            nextResponses[Number(match[1])] = value;
+          } else if (key === "notes" && typeof value === "string") {
+            nextResponses[submission.stepId] = value;
+          }
+        }
+        for (const upload of submission.uploads || []) {
+          const fieldId = Number(upload.fieldId);
+          if (!Number.isInteger(fieldId) || fieldId <= 0) continue;
+          if (!nextUploads[fieldId]) {
+            nextUploads[fieldId] = {
+              uploading: false,
+              progress: 100,
+              error: null,
+              files: [],
+            };
+          }
+          nextUploads[fieldId].files.push({
+            filename: upload.file_name,
+            path: upload.file_path,
+            original_name: upload.file_name,
+            size: upload.file_size,
+            upload_id: `saved_${fieldId}_${upload.file_name}`,
+          });
+        }
+      }
+      state.preCheckoutResponses = nextResponses;
+      state.fileUploads = nextUploads;
     },
   },
   extraReducers: (builder) => {
@@ -598,6 +855,12 @@ const bookingSlice = createSlice({
       state.isLoading = false;
       state.error = action.payload as string;
     });
+    builder.addCase(updateBoatDimensions.fulfilled, (state, action) => {
+      const updated = action.payload;
+      const idx = state.boats.findIndex((b) => b.id === updated.id);
+      if (idx >= 0) state.boats[idx] = updated;
+      if (state.selectedBoat?.id === updated.id) state.selectedBoat = updated;
+    });
 
     // Fetch pre-checkout steps
     builder.addCase(fetchPreCheckoutSteps.pending, (state) => {
@@ -626,10 +889,35 @@ const bookingSlice = createSlice({
       state.error = action.payload as string;
     });
 
+    // Create booking request (pre-confirm web flow)
+    builder.addCase(createBookingRequest.pending, (state) => {
+      state.isLoading = true;
+      if (state.paymentStatus !== "succeeded") {
+        state.paymentStatus = "processing";
+      }
+      state.error = null;
+      state.paymentError = null;
+      state.bookingId = null;
+    });
+    builder.addCase(createBookingRequest.fulfilled, (state, action) => {
+      state.isLoading = false;
+      state.bookingId = action.payload.bookingId;
+      state.paymentStatus = "succeeded";
+    });
+    builder.addCase(createBookingRequest.rejected, (state, action) => {
+      state.isLoading = false;
+      if (state.paymentStatus === "succeeded") return;
+      state.paymentStatus = "failed";
+      state.paymentError = action.payload as string;
+    });
+
     // Create payment intent
     builder.addCase(createPaymentIntent.pending, (state) => {
       state.isLoading = true;
-      state.paymentStatus = "processing";
+      // Never clobber a confirmed success (stale duplicate requests).
+      if (state.paymentStatus !== "succeeded") {
+        state.paymentStatus = "processing";
+      }
       state.error = null;
       state.paymentError = null;
       // Avoid rendering stale PaymentElement from a previous attempt.
@@ -640,10 +928,15 @@ const bookingSlice = createSlice({
       state.isLoading = false;
       state.paymentClientSecret = action.payload.clientSecret;
       state.bookingId = action.payload.bookingId;
-      state.paymentStatus = "idle";
+      // Keep processing while the charge finishes; do not snap back to idle
+      // (that caused brief failed/empty result flashes).
+      if (state.paymentStatus !== "succeeded") {
+        state.paymentStatus = "processing";
+      }
     });
     builder.addCase(createPaymentIntent.rejected, (state, action) => {
       state.isLoading = false;
+      if (state.paymentStatus === "succeeded") return;
       state.paymentStatus = "failed";
       state.paymentError = action.payload as string;
     });
@@ -724,6 +1017,32 @@ const bookingSlice = createSlice({
         state.fileUploads[fieldId].error = action.payload as string;
       }
     });
+
+    builder.addCase(fetchBookingReviewItems.pending, (state) => {
+      state.reviewItemsLoading = true;
+    });
+    builder.addCase(fetchBookingReviewItems.fulfilled, (state, action) => {
+      state.reviewItemsLoading = false;
+      state.reviewItems = action.payload;
+    });
+    builder.addCase(fetchBookingReviewItems.rejected, (state) => {
+      state.reviewItemsLoading = false;
+      state.reviewItems = [];
+    });
+
+    builder.addCase(fetchBookingQuote.pending, (state) => {
+      state.quoteLoading = true;
+      state.quoteError = null;
+    });
+    builder.addCase(fetchBookingQuote.fulfilled, (state, action) => {
+      state.quoteLoading = false;
+      state.quote = action.payload;
+    });
+    builder.addCase(fetchBookingQuote.rejected, (state, action) => {
+      state.quoteLoading = false;
+      state.quote = null;
+      state.quoteError = action.payload as string;
+    });
   },
 });
 
@@ -738,6 +1057,9 @@ export const {
   setPaymentError,
   clearBookingState,
   clearSetupIntentClientSecret,
+  resetPaymentAttempt,
   clearError,
+  clearPreCheckoutForm,
+  hydratePreCheckoutFromSubmissions,
 } = bookingSlice.actions;
 export default bookingSlice.reducer;

@@ -108,6 +108,7 @@ export interface MarinaDetail {
   };
   coupons: any[];
   serviceTypePricing: MarinaServiceTypePricing[];
+  pricingSettings?: import("@shared/api").MarinaPricingSettings;
 }
 
 // Availability data structure

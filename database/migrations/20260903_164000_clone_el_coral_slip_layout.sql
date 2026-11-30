@@ -1,0 +1,29 @@
+-- Clone El Cid dock-map layout onto El Coral, remapping slip IDs by slip_number.
+-- Safe to run multiple times.
+
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+SET @coral_id := (
+  SELECT `id` FROM `marinas` WHERE `slug` = 'marina-el-coral-ensenada' LIMIT 1
+);
+
+SET @layout := '{"lanes":[{"color":"#1d4ed8","figureType":"rect","height":720,"id":"muelle-basin-1-1787091886466","name":"Muelle 1","width":318,"x":24,"y":24},{"color":"#0f766e","figureType":"rect","height":774,"id":"muelle-basin-2-1787091886466","name":"Muelle 2","width":318,"x":414,"y":28},{"color":"#0369a1","figureType":"rect","height":504,"id":"muelle-basin-3-1787091886466","name":"Muelle 3","width":318,"x":796,"y":28}],"nodes":[{"height":44,"rotation":0,"slipId":8028,"width":118,"x":54,"y":68},{"height":44,"rotation":0,"slipId":8029,"width":118,"x":210,"y":68},{"height":44,"rotation":0,"slipId":8030,"width":118,"x":54,"y":122},{"height":44,"rotation":0,"slipId":8031,"width":118,"x":210,"y":122},{"height":44,"rotation":0,"slipId":8032,"width":118,"x":54,"y":176},{"height":44,"rotation":0,"slipId":8033,"width":118,"x":210,"y":176},{"height":44,"rotation":0,"slipId":8034,"width":118,"x":54,"y":230},{"height":44,"rotation":0,"slipId":8035,"width":118,"x":210,"y":230},{"height":44,"rotation":0,"slipId":8036,"width":118,"x":54,"y":284},{"height":44,"rotation":0,"slipId":8037,"width":118,"x":210,"y":284},{"height":44,"rotation":0,"slipId":8038,"width":118,"x":54,"y":338},{"height":44,"rotation":0,"slipId":8039,"width":118,"x":210,"y":338},{"height":44,"rotation":0,"slipId":8041,"width":118,"x":54,"y":392},{"height":44,"rotation":0,"slipId":8042,"width":118,"x":210,"y":392},{"height":44,"rotation":0,"slipId":8043,"width":118,"x":54,"y":446},{"height":44,"rotation":0,"slipId":8044,"width":118,"x":210,"y":446},{"height":44,"rotation":0,"slipId":8045,"width":118,"x":48,"y":504},{"height":44,"rotation":0,"slipId":8046,"width":118,"x":210,"y":500},{"height":44,"rotation":0,"slipId":8047,"width":118,"x":54,"y":554},{"height":44,"rotation":0,"slipId":8048,"width":118,"x":210,"y":554},{"height":44,"rotation":0,"slipId":8049,"width":118,"x":54,"y":608},{"height":44,"rotation":0,"slipId":8050,"width":118,"x":210,"y":608},{"height":44,"rotation":0,"slipId":8051,"width":118,"x":54,"y":662},{"height":44,"rotation":0,"slipId":8040,"width":118,"x":210,"y":662},{"height":44,"rotation":0,"slipId":8052,"width":118,"x":436,"y":68},{"height":44,"rotation":0,"slipId":8053,"width":118,"x":592,"y":68},{"height":44,"rotation":0,"slipId":8054,"width":118,"x":436,"y":122},{"height":44,"rotation":0,"slipId":8055,"width":118,"x":592,"y":122},{"height":44,"rotation":0,"slipId":8056,"width":118,"x":436,"y":176},{"height":44,"rotation":0,"slipId":8057,"width":118,"x":592,"y":176},{"height":44,"rotation":0,"slipId":8058,"width":118,"x":436,"y":230},{"height":44,"rotation":0,"slipId":8059,"width":118,"x":592,"y":230},{"height":44,"rotation":0,"slipId":8060,"width":118,"x":436,"y":284},{"height":44,"rotation":0,"slipId":8061,"width":118,"x":592,"y":284},{"height":44,"rotation":0,"slipId":8062,"width":118,"x":436,"y":338},{"height":44,"rotation":0,"slipId":8063,"width":118,"x":592,"y":338},{"height":44,"rotation":0,"slipId":8064,"width":118,"x":436,"y":392},{"height":44,"rotation":0,"slipId":8065,"width":118,"x":592,"y":392},{"height":44,"rotation":0,"slipId":8066,"width":118,"x":436,"y":446},{"height":44,"rotation":0,"slipId":8067,"width":118,"x":592,"y":446},{"height":44,"rotation":0,"slipId":8068,"width":118,"x":436,"y":500},{"height":44,"rotation":0,"slipId":8069,"width":118,"x":592,"y":500},{"height":44,"rotation":0,"slipId":8070,"width":118,"x":436,"y":554},{"height":44,"rotation":0,"slipId":8071,"width":118,"x":592,"y":554},{"height":44,"rotation":0,"slipId":8072,"width":118,"x":436,"y":608},{"height":44,"rotation":0,"slipId":8073,"width":118,"x":592,"y":608},{"height":44,"rotation":0,"slipId":8074,"width":118,"x":436,"y":662},{"height":44,"rotation":0,"slipId":8075,"width":118,"x":592,"y":662},{"height":44,"rotation":0,"slipId":8076,"width":118,"x":436,"y":716},{"height":44,"rotation":0,"slipId":8077,"width":118,"x":818,"y":68},{"height":44,"rotation":0,"slipId":8078,"width":118,"x":974,"y":68},{"height":44,"rotation":0,"slipId":8079,"width":118,"x":818,"y":122},{"height":44,"rotation":0,"slipId":8080,"width":118,"x":974,"y":122},{"height":44,"rotation":0,"slipId":8081,"width":118,"x":818,"y":176},{"height":44,"rotation":0,"slipId":8082,"width":118,"x":974,"y":176},{"height":44,"rotation":0,"slipId":8083,"width":118,"x":818,"y":230},{"height":44,"rotation":0,"slipId":8084,"width":118,"x":974,"y":230},{"height":44,"rotation":0,"slipId":8085,"width":118,"x":818,"y":284},{"height":44,"rotation":0,"slipId":8086,"width":118,"x":974,"y":284},{"height":44,"rotation":0,"slipId":8087,"width":118,"x":818,"y":338},{"height":44,"rotation":0,"slipId":8088,"width":118,"x":974,"y":338},{"height":44,"rotation":0,"slipId":8089,"width":118,"x":818,"y":392},{"height":44,"rotation":0,"slipId":8090,"width":118,"x":974,"y":392},{"height":44,"rotation":0,"slipId":8091,"width":118,"x":818,"y":446}],"schemaVersion":3,"viewport":{"scale":1.3035940980031644,"x":18.592862262314583,"y":-347.3927703096101}}';
+
+INSERT INTO `marina_slip_layouts`
+  (`marina_id`, `layout_json`, `version`, `updated_by_host_id`, `created_at`, `updated_at`)
+SELECT @coral_id, CAST(@layout AS JSON), 1, NULL, NOW(), NOW()
+WHERE @coral_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM `marina_slip_layouts` x WHERE x.`marina_id` = @coral_id
+  );
+
+UPDATE `marina_slip_layouts`
+SET
+  `layout_json` = CAST(@layout AS JSON),
+  `version` = `version` + 1,
+  `updated_at` = NOW()
+WHERE `marina_id` = @coral_id;
+
+SELECT marina_id, version, JSON_LENGTH(layout_json, '$.nodes') AS node_count
+FROM marina_slip_layouts
+WHERE marina_id = @coral_id;

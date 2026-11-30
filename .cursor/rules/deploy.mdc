@@ -1,0 +1,15 @@
+---
+description: Production deploy via npm run deploy:prod — checks first; never block the live app with a version bump
+alwaysApply: true
+---
+
+# Production deploy
+
+- Deploy with **`npm run deploy:prod`** (typecheck + tests, then `npx vercel --prod`)
+- Do **not** deploy via Netlify MCP or by skipping checks
+- Live DockNow app consumes these APIs — never silently change request/response shapes
+- **Do not prompt to version the mobile app on a web/API deploy.** Default is leave `app_versions` untouched
+- The app shows the App Store modal only when `force_update=1` AND installed `expo.version` < `min_version`. `latest_version` is ignored by the app
+- `--app-version 1.0.3` records `latest_version` only (cannot block)
+- App Store lockout is explicit: `--app-version 1.0.3 --min-version 1.0.3 --force-update` (+ `--yes-force-lockout` if non-interactive)
+- Never pass `--min-version` alone — iOS already has `force_update=1`, so raising min would silently lock older installs

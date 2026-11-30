@@ -1,5 +1,7 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import axios from "axios";
+import { toApiErrorMessage } from "@/lib/utils";
+import { clearHostOnboardingDraft } from "@/lib/hostOnboardingDraft";
 import {
   MarinaRegistrationRequest,
   MarinaRegistrationResponse,
@@ -130,13 +132,25 @@ const initialState: HostOnboardingState = {
 
 export const submitMarinaRegistration = createAsyncThunk<
   MarinaRegistrationResponse,
-  MarinaRegistrationRequest
->("hostOnboarding/submitMarinaRegistration", async (payload) => {
-  const { data } = await axios.post<MarinaRegistrationResponse>(
-    "/api/marina-registration",
-    payload,
-  );
-  return data;
+  MarinaRegistrationRequest,
+  { rejectValue: string }
+>("hostOnboarding/submitMarinaRegistration", async (payload, { rejectWithValue }) => {
+  try {
+    const { data } = await axios.post<MarinaRegistrationResponse>(
+      "/api/marina-registration",
+      payload,
+    );
+    if (data && data.success === false) {
+      return rejectWithValue(
+        String((data as { error?: string }).error || data.message || "Submission failed"),
+      );
+    }
+    return data;
+  } catch (e) {
+    return rejectWithValue(
+      toApiErrorMessage(e, "Failed to submit registration. Please try again."),
+    );
+  }
 });
 
 // ─── Slice ────────────────────────────────────────────────────────────────────
@@ -171,6 +185,23 @@ const hostOnboardingSlice = createSlice({
       state.submitted = false;
       state.error = null;
       state.registeredMarinaId = null;
+      clearHostOnboardingDraft();
+    },
+    hydrateOnboardingDraft(
+      state,
+      action: PayloadAction<{
+        currentStep: number;
+        formData: HostOnboardingFormData;
+      }>,
+    ) {
+      const step = Math.min(
+        state.totalSteps,
+        Math.max(1, Math.floor(action.payload.currentStep) || 1),
+      );
+      state.currentStep = step;
+      state.formData = { ...initialFormData, ...action.payload.formData };
+      state.submitted = false;
+      state.error = null;
     },
     toggleAmenity(state, action: PayloadAction<number>) {
       const id = action.payload;
@@ -190,10 +221,14 @@ const hostOnboardingSlice = createSlice({
         state.submitting = false;
         state.submitted = true;
         state.registeredMarinaId = action.payload.marina_id ?? null;
+        clearHostOnboardingDraft();
       })
       .addCase(submitMarinaRegistration.rejected, (state, action) => {
         state.submitting = false;
-        state.error = action.error.message ?? "Submission failed";
+        state.error =
+          (typeof action.payload === "string" && action.payload) ||
+          action.error.message ||
+          "Submission failed";
       });
   },
 });
@@ -204,6 +239,7 @@ export const {
   goToStep,
   updateFormData,
   resetOnboarding,
+  hydrateOnboardingDraft,
   toggleAmenity,
 } = hostOnboardingSlice.actions;
 

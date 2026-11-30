@@ -40,11 +40,13 @@ export interface AssignHostData {
 
 export interface UpdateHostRoleData {
   hostId: number;
+  marinaId?: number;
   role: "primary" | "manager" | "staff";
 }
 
 export interface RemoveHostData {
   hostId: number;
+  marinaId?: number;
 }
 
 interface AdminHostsState {
@@ -145,7 +147,7 @@ export const updateHostRole = createAsyncThunk(
       const { hostAuth } = getState() as any;
       const { data } = await axios.put(
         `/api/admin/hosts/${updateData.hostId}/role`,
-        { role: updateData.role },
+        { role: updateData.role, marinaId: updateData.marinaId },
         {
           headers: { Authorization: `Bearer ${hostAuth.sessionToken}` },
         },
@@ -170,6 +172,9 @@ export const removeHost = createAsyncThunk(
       const { data } = await axios.delete(
         `/api/admin/hosts/${removeData.hostId}`,
         {
+          params: removeData.marinaId
+            ? { marinaId: removeData.marinaId }
+            : undefined,
           headers: { Authorization: `Bearer ${hostAuth.sessionToken}` },
         },
       );
@@ -244,11 +249,21 @@ const adminHostsSlice = createSlice({
       })
       .addCase(assignHost.fulfilled, (state, action) => {
         state.assigning = false;
-        // Remove from available hosts
         const hostId = action.payload.hostId;
-        state.availableHosts = state.availableHosts.filter(
-          (h) => h.id !== hostId,
-        );
+        const assignedHost = state.availableHosts.find((h) => h.id === hostId);
+        state.availableHosts = state.availableHosts.filter((h) => h.id !== hostId);
+        if (assignedHost) {
+          state.assignedHosts.unshift({
+            id: assignedHost.id,
+            full_name: assignedHost.full_name,
+            email: assignedHost.email,
+            phone: assignedHost.phone,
+            marina_id: action.payload.marinaId,
+            role: action.payload.role || "manager",
+            is_active: true,
+            assigned_at: action.payload.assignedAt || new Date().toISOString(),
+          });
+        }
         state.error = null;
       })
       .addCase(assignHost.rejected, (state, action) => {

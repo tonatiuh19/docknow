@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -13,6 +13,7 @@ import {
   Tag,
   Building2,
   PlusCircle,
+  MessagesSquare,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -26,18 +27,95 @@ import {
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import SignInModal from "@/components/SignInModal";
+import DockNowLogo from "@/components/DockNowLogo";
+import NotificationBell from "@/components/NotificationBell";
+import GuestMessagesButton from "@/components/conversations/GuestMessagesButton";
+import { fetchUserNotifications } from "@/store/slices/notificationsSlice";
+import { isClerkEnabled } from "@/lib/clerk";
+import GuestSignOutItem from "@/components/GuestSignOutItem";
+import GuestSignOutButton from "@/components/GuestSignOutButton";
+import { markGuestIntentionalLogout } from "@/utils/guestSessionLogout";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
+import type { AppLocale } from "@/i18n/localeStorage";
+import { cn } from "@/lib/utils";
+
+function GuestLanguageSwitcher({
+  className,
+  compact,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
+  const { t, appLocale, setGuestLocale } = useGuestLocale();
+  const locales: AppLocale[] = ["en", "es"];
+
+  if (compact) {
+    return (
+      <div className={cn("flex gap-0.5 rounded-lg border border-white/10 p-0.5", className)}>
+        {locales.map((locale) => (
+          <button
+            key={locale}
+            type="button"
+            onClick={() => void setGuestLocale(locale)}
+            title={locale === "en" ? t("common.english") : t("common.spanish")}
+            className={cn(
+              "rounded-md px-2 py-1 text-[10px] font-bold uppercase transition-colors",
+              appLocale === locale
+                ? "bg-white/10 text-white"
+                : "text-white/40 hover:bg-white/[0.06] hover:text-white/70",
+            )}
+          >
+            {locale}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className={cn("px-2 py-1", className)}>
+      <p className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wider text-white/40">
+        {t("common.language")}
+      </p>
+      <div className="flex gap-1 rounded-xl border border-white/[0.08] bg-white/[0.02] p-1">
+        {locales.map((locale) => (
+          <button
+            key={locale}
+            type="button"
+            onClick={() => void setGuestLocale(locale)}
+            className={cn(
+              "flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+              appLocale === locale
+                ? "bg-white/10 text-white"
+                : "text-white/50 hover:text-white/80",
+            )}
+          >
+            {locale === "en" ? t("common.english") : t("common.spanish")}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const Navigation = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [showSignInModal, setShowSignInModal] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { user, isAuthenticated } = useAppSelector((state) => state.auth);
+  const showGuestLanguageSwitcher =
+    !location.pathname.startsWith("/admin") &&
+    !location.pathname.startsWith("/host");
 
   const handleSignOut = () => {
+    markGuestIntentionalLogout();
     dispatch(logout());
-    localStorage.removeItem("authToken");
+    setShowSignInModal(false);
+    setIsOpen(false);
+    navigate("/discover", { replace: true });
   };
 
   const getUserInitials = (name: string) => {
@@ -48,6 +126,12 @@ const Navigation = () => {
       .toUpperCase()
       .slice(0, 2);
   };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      dispatch(fetchUserNotifications());
+    }
+  }, [dispatch, isAuthenticated]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -63,7 +147,10 @@ const Navigation = () => {
     { href: "/for-marinas", label: "For Marinas", icon: Building2 },
     { href: "/become-a-member", label: "List Your Venue", icon: PlusCircle },
     ...(isAuthenticated && user
-      ? [{ href: "/reservations", label: "My Reservations", icon: Calendar }]
+      ? [
+          { href: "/reservations", label: "My Reservations", icon: Calendar },
+          { href: "/messages", label: "Messages", icon: MessagesSquare },
+        ]
       : []),
   ];
 
@@ -91,16 +178,13 @@ const Navigation = () => {
               whileHover={{ scale: 1.05 }}
               className="w-20 h-10 rounded-xl flex items-center justify-center overflow-hidden"
             >
-              <img
-                src="https://garbrix.com/navios/assets/images/logo.png"
-                alt="Dock Now"
-              />
+              <DockNowLogo className="h-10 w-20" />
             </motion.div>
           </Link>
 
           {/* Desktop Navigation - center */}
           <div className="hidden md:flex items-center justify-center space-x-1">
-            {navItems.map((item) => (
+            {navItems.filter((item) => item.href !== "/messages").map((item) => (
               <Link
                 key={item.href}
                 to={item.href}
@@ -125,8 +209,14 @@ const Navigation = () => {
 
           {/* Right Side Actions */}
           <div className="hidden md:flex items-center space-x-3">
+            {showGuestLanguageSwitcher ? (
+              <GuestLanguageSwitcher compact />
+            ) : null}
             {isAuthenticated && user ? (
-              <DropdownMenu>
+              <>
+                <GuestMessagesButton />
+                <NotificationBell isDark />
+                <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
@@ -176,15 +266,20 @@ const Navigation = () => {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="bg-white/10" />
-                  <DropdownMenuItem
-                    onClick={handleSignOut}
-                    className="cursor-pointer text-red-400 hover:text-red-300 hover:bg-white/5"
-                  >
-                    <LogOut className="w-4 h-4 mr-2" />
-                    Sign Out
-                  </DropdownMenuItem>
+                  {isClerkEnabled ? (
+                    <GuestSignOutItem />
+                  ) : (
+                    <DropdownMenuItem
+                      onClick={handleSignOut}
+                      className="cursor-pointer text-red-400 hover:text-red-300 hover:bg-white/5"
+                    >
+                      <LogOut className="w-4 h-4 mr-2" />
+                      Sign Out
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
+              </>
             ) : (
               <Button
                 onClick={() => setShowSignInModal(true)}
@@ -238,6 +333,12 @@ const Navigation = () => {
                   </Link>
                 ))}
 
+                {showGuestLanguageSwitcher ? (
+                  <div className="px-2 pt-2">
+                    <GuestLanguageSwitcher />
+                  </div>
+                ) : null}
+
                 <div className="flex flex-col space-y-2 pt-4 mt-2 border-t border-white/5">
                   {isAuthenticated && user ? (
                     <>
@@ -247,14 +348,24 @@ const Navigation = () => {
                         </p>
                         <p className="text-xs text-navy-200">{user.email}</p>
                       </div>
-                      <Button
-                        variant="ghost"
-                        onClick={handleSignOut}
-                        className="justify-start text-red-400 hover:text-red-300 hover:bg-white/5 rounded-xl"
-                      >
-                        <LogOut className="w-4 h-4 mr-3" />
-                        Sign Out
-                      </Button>
+                      {isClerkEnabled ? (
+                        <GuestSignOutButton
+                          className="justify-start text-red-400 hover:text-red-300 hover:bg-white/5 rounded-xl w-full"
+                          onDone={() => setIsOpen(false)}
+                        />
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          onClick={() => {
+                            handleSignOut();
+                            setIsOpen(false);
+                          }}
+                          className="justify-start text-red-400 hover:text-red-300 hover:bg-white/5 rounded-xl"
+                        >
+                          <LogOut className="w-4 h-4 mr-3" />
+                          Sign Out
+                        </Button>
+                      )}
                     </>
                   ) : (
                     <>
@@ -289,6 +400,7 @@ const Navigation = () => {
         isOpen={showSignInModal}
         onClose={() => setShowSignInModal(false)}
         onSuccess={() => setShowSignInModal(false)}
+        returnTo={`${location.pathname}${location.search}`}
       />
     </nav>
   );

@@ -41,3 +41,5 @@ dist-ssr
 !TENANT_ISOLATION_AUDIT.md
 !scripts/README.md
 .vercel
+api/server.mjs
+.env*

@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import axios from "axios";
+import { toApiErrorMessage } from "@/lib/utils";
 
 const apiBaseURL =
   typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL
@@ -19,8 +20,10 @@ interface AuthState {
   token: string | null;
   userId: number | null;
   userExists: boolean;
+  hasSocialLogin: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
+  syncingClerk: boolean;
   error: string | null;
 }
 
@@ -29,8 +32,10 @@ const initialState: AuthState = {
   token: null,
   userId: null,
   userExists: false,
+  hasSocialLogin: false,
   isAuthenticated: false,
   isLoading: false,
+  syncingClerk: false,
   error: null,
 };
 
@@ -43,9 +48,9 @@ export const checkGuest = createAsyncThunk(
         email,
       });
       return data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       return rejectWithValue(
-        error.response?.data?.error || "Failed to check user",
+        toApiErrorMessage(error, "Failed to check user"),
       );
     }
   },
@@ -67,9 +72,9 @@ export const sendGuestCode = createAsyncThunk(
         },
       );
       return data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       return rejectWithValue(
-        error.response?.data?.error || "Failed to send code",
+        toApiErrorMessage(error, "Failed to send code"),
       );
     }
   },
@@ -109,9 +114,9 @@ export const registerGuest = createAsyncThunk(
         },
       );
       return data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       return rejectWithValue(
-        error.response?.data?.error || "Failed to register",
+        toApiErrorMessage(error, "Failed to register"),
       );
     }
   },
@@ -139,8 +144,33 @@ export const verifyGuestCode = createAsyncThunk(
       }
 
       return data;
-    } catch (error: any) {
-      return rejectWithValue(error.response?.data?.error || "Invalid code");
+    } catch (error: unknown) {
+      return rejectWithValue(toApiErrorMessage(error, "Invalid code"));
+    }
+  },
+);
+
+// Exchange Clerk session for DockNow JWT (Google sign-in)
+export const syncGuestClerk = createAsyncThunk(
+  "auth/syncGuestClerk",
+  async ({ sessionToken }: { sessionToken: string }, { rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(`${apiBaseURL}/api/auth/clerk/guest`, {
+        sessionToken,
+      });
+      if (data.token) {
+        localStorage.setItem("authToken", data.token);
+      }
+      return {
+        token: data.token as string,
+        user: data.user,
+        isNew: Boolean(data.isNew),
+        needsProfileCompletion: Boolean(data.needsProfileCompletion),
+      };
+    } catch (error: unknown) {
+      return rejectWithValue(
+        toApiErrorMessage(error, "Google sign-in failed"),
+      );
     }
   },
 );
@@ -175,7 +205,12 @@ const authSlice = createSlice({
     logout: (state) => {
       state.user = null;
       state.token = null;
+      state.userId = null;
+      state.userExists = false;
+      state.hasSocialLogin = false;
       state.isAuthenticated = false;
+      state.error = null;
+      state.syncingClerk = false;
       localStorage.removeItem("authToken");
     },
     clearError: (state) => {
@@ -194,6 +229,7 @@ const authSlice = createSlice({
     builder.addCase(checkGuest.fulfilled, (state, action) => {
       state.isLoading = false;
       state.userExists = action.payload.exists;
+      state.hasSocialLogin = Boolean(action.payload.hasSocialLogin);
       if (action.payload.userId) {
         state.userId = action.payload.userId;
       }
@@ -247,17 +283,42 @@ const authSlice = createSlice({
     });
 
     // Check auth status
+    builder.addCase(checkAuthStatus.pending, (state) => {
+      state.isLoading = true;
+      state.error = null;
+    });
     builder.addCase(checkAuthStatus.fulfilled, (state, action) => {
+      state.isLoading = false;
       if (action.payload.user) {
         state.user = action.payload.user;
         state.isAuthenticated = true;
         state.token = localStorage.getItem("authToken");
+      } else {
+        state.user = null;
+        state.isAuthenticated = false;
+        state.token = null;
       }
     });
     builder.addCase(checkAuthStatus.rejected, (state) => {
+      state.isLoading = false;
       state.user = null;
       state.isAuthenticated = false;
       state.token = null;
+    });
+
+    builder.addCase(syncGuestClerk.pending, (state) => {
+      state.syncingClerk = true;
+      state.error = null;
+    });
+    builder.addCase(syncGuestClerk.fulfilled, (state, action) => {
+      state.syncingClerk = false;
+      state.user = action.payload.user;
+      state.token = action.payload.token;
+      state.isAuthenticated = true;
+    });
+    builder.addCase(syncGuestClerk.rejected, (state, action) => {
+      state.syncingClerk = false;
+      state.error = action.payload as string;
     });
   },
 });

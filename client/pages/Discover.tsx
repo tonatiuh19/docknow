@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import MetaHelmet from "@/components/MetaHelmet";
+import {
+  MarinaCardsGridSkeleton,
+  DiscoverMapSkeleton,
+} from "@/components/ui/page-skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -922,11 +926,8 @@ const Discover = () => {
               <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-4 rounded-2xl shadow-sm border border-navy-50">
                 <div className="flex items-center gap-4">
                   <h2 className="text-xl font-bold text-navy-900">
-                    {loading ? (
-                      <div className="flex items-center gap-2">
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                        Searching...
-                      </div>
+                    {loading && marinas.length === 0 ? (
+                      <span className="inline-block h-6 w-28 rounded-md skeleton-shimmer align-middle" />
                     ) : (
                       `${pagination.total} results`
                     )}
@@ -983,6 +984,9 @@ const Discover = () => {
                     exit={{ opacity: 0, scale: 0.98 }}
                     className="w-full"
                   >
+                    {loading && marinas.length === 0 ? (
+                      <DiscoverMapSkeleton />
+                    ) : (
                     <Card className="h-[500px] sm:h-[750px] shadow-2xl border-none overflow-hidden group ring-1 ring-navy-200/50">
                       <CardHeader className="bg-white border-b border-navy-50 px-8 py-6">
                         <CardTitle className="flex items-center justify-between text-2xl">
@@ -1004,6 +1008,7 @@ const Discover = () => {
                         </div>
                       </CardContent>
                     </Card>
+                    )}
                   </motion.div>
                 ) : (
                   <motion.div
@@ -1013,6 +1018,13 @@ const Discover = () => {
                     animate="visible"
                     className="grid md:grid-cols-2 xl:grid-cols-3 gap-6"
                   >
+                    {loading && marinas.length === 0 ? (
+                      <MarinaCardsGridSkeleton
+                        count={6}
+                        columns="md:grid-cols-2 xl:grid-cols-3 col-span-full"
+                      />
+                    ) : (
+                    <>
                     {marinas.map((marina) => {
                       const availability = getAvailabilityStatus(marina);
                       const amenityIcons = getAmenityIcons(marina.amenities);
@@ -1140,6 +1152,8 @@ const Discover = () => {
                         </motion.div>
                       );
                     })}
+                    </>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>

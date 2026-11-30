@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Mail, Phone, MapPin, Instagram, Twitter, Globe } from "lucide-react";
 import { FaTiktok } from "react-icons/fa6";
+import DockNowLogo from "@/components/DockNowLogo";
 
 const Footer = () => {
   const platformLinks = [
@@ -9,6 +10,7 @@ const Footer = () => {
     { href: "/pricing", label: "Pricing" },
     { href: "/for-marinas", label: "For Marinas & Ports" },
     { href: "/become-a-member", label: "List Your Venue" },
+    { href: "/developers", label: "Partner API" },
   ];
 
   const accountLinks = [
@@ -52,10 +54,7 @@ const Footer = () => {
           <div className="lg:col-span-2">
             <Link to="/" className="flex items-center space-x-2 mb-6">
               <div className="w-20 h-10 rounded-lg flex items-center justify-center overflow-hidden">
-                <img
-                  src="https://garbrix.com/navios/assets/images/logo.png"
-                  alt="Dock Now"
-                />
+                <DockNowLogo className="h-10 w-20" />
               </div>
             </Link>
             <p className="text-navy-300 mb-6 max-w-sm">
@@ -175,6 +174,12 @@ const Footer = () => {
               © {new Date().getFullYear()} DockNow, LLC. All rights reserved.
             </div>
             <div className="flex items-center space-x-6 text-sm">
+              <Link
+                to="/developers"
+                className="text-navy-400 hover:text-white transition-colors duration-200"
+              >
+                API
+              </Link>
               <Link
                 to="/privacy"
                 className="text-navy-400 hover:text-white transition-colors duration-200"

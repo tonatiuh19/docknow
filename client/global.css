@@ -291,4 +291,232 @@
   .scrollbar-hide::-webkit-scrollbar {
     display: none; /* Chrome, Safari, Opera */
   }
+
+  /* Tables: scroll inside container, never bleed past viewport */
+  .table-scroll {
+    @apply w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .skeleton-shimmer {
+    background-image: linear-gradient(
+      105deg,
+      hsl(var(--muted)) 0%,
+      hsl(var(--muted)) 35%,
+      hsl(var(--background)) 50%,
+      hsl(var(--muted)) 65%,
+      hsl(var(--muted)) 100%
+    );
+    background-size: 220% 100%;
+    animation: skeleton-shimmer 1.35s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+/* Slip Studio geo map berth chips / tooltips */
+.leaflet-tooltip.docknow-slip-tip-wrap,
+.leaflet-tooltip.docknow-slip-label {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  color: inherit;
+  pointer-events: none !important;
+}
+.leaflet-tooltip.docknow-slip-tip-wrap::before,
+.leaflet-tooltip.docknow-slip-label::before {
+  display: none !important;
+}
+.docknow-vertex-handle {
+  width: 14px !important;
+  height: 14px !important;
+  margin-left: -7px !important;
+  margin-top: -7px !important;
+  border-radius: 9999px;
+  border: 2px solid #0284c7;
+  background: #ffffff;
+  box-shadow: 0 1px 4px hsl(var(--foreground) / 0.25);
+  cursor: nwse-resize;
+  pointer-events: auto !important;
+}
+.docknow-slip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--border) / 0.9);
+  background: hsl(var(--card) / 0.96);
+  padding: 0.2rem 0.55rem;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: hsl(var(--foreground));
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.08);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  pointer-events: none !important;
+}
+.docknow-slip-chip-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.docknow-slip-tip {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 10.5rem;
+  max-width: min(18rem, calc(100vw - 2rem));
+  border-radius: 0.75rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card) / 0.97);
+  padding: 0.65rem 0.85rem;
+  box-shadow: 0 8px 24px hsl(var(--foreground) / 0.12);
+  backdrop-filter: blur(8px);
+  pointer-events: none !important;
+  overflow: visible;
+}
+.docknow-slip-tip-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+.docknow-slip-tip-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: hsl(var(--muted-foreground));
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.docknow-slip-tip-row {
+  display: block;
+}
+.docknow-slip-tip-strong {
+  font-weight: 650;
+  color: hsl(var(--foreground));
+}
+.docknow-slip-tip-status {
+  display: inline-block;
+  margin-top: 0.15rem;
+  font-weight: 600;
+  color: hsl(var(--primary));
+}
+.docknow-slip-tip-alert {
+  display: inline-block;
+  font-weight: 600;
+}
+.docknow-slip-tip-alert-danger {
+  color: hsl(var(--destructive));
+}
+.docknow-slip-tip-alert-warning {
+  color: hsl(var(--primary));
+}
+
+/* Slip Studio geo map — moored boat hulls */
+.docknow-boat {
+  filter: drop-shadow(0 1.5px 1.5px hsl(var(--foreground) / 0.35));
+  transition: fill-opacity 160ms ease, stroke-opacity 160ms ease;
+}
+.docknow-boat-draggable {
+  cursor: grab;
+}
+.docknow-boat-dragging,
+.docknow-boat-dragging .leaflet-interactive {
+  cursor: grabbing !important;
+}
+.docknow-boat-arriving {
+  animation: docknow-boat-arrive 2.2s ease-in-out infinite;
+}
+.docknow-boat-departing {
+  stroke-dasharray: 3 2;
+}
+.docknow-boat-ghost {
+  filter: drop-shadow(0 6px 8px hsl(var(--foreground) / 0.3));
+  pointer-events: none;
+}
+.docknow-berth-arriving {
+  animation: docknow-berth-glow 2.2s ease-in-out infinite;
+}
+@keyframes docknow-boat-arrive {
+  0%,
+  100% {
+    stroke-width: 1.5px;
+    stroke-opacity: 1;
+  }
+  50% {
+    stroke-width: 4px;
+    stroke-opacity: 0.45;
+  }
+}
+@keyframes docknow-berth-glow {
+  0%,
+  100% {
+    fill-opacity: 0.18;
+  }
+  50% {
+    fill-opacity: 0.38;
+  }
+}
+
+/* Slip Studio geo map — marina infrastructure */
+.leaflet-marker-icon.docknow-infra-marker-wrap {
+  background: transparent;
+  border: none;
+}
+.docknow-infra-marker {
+  display: flex;
+  height: 24px;
+  width: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 2px solid hsl(var(--card));
+  background: hsl(var(--primary));
+  font-size: 12px;
+  line-height: 1;
+  box-shadow: 0 2px 6px hsl(var(--foreground) / 0.3);
+  transition: transform 150ms ease;
+}
+.docknow-infra-marker:hover {
+  transform: scale(1.15);
+}
+.docknow-infra-fuel,
+.docknow-infra-pumpout {
+  background: hsl(var(--foreground));
+}
+.docknow-infra-office {
+  background: hsl(var(--card));
+  border-color: hsl(var(--primary));
+}
+.leaflet-tooltip.docknow-infra-tip {
+  border-radius: 0.5rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-size: 0.75rem;
+  font-weight: 600;
+  box-shadow: 0 4px 12px hsl(var(--foreground) / 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .docknow-boat-arriving,
+  .docknow-berth-arriving {
+    animation: none;
+  }
 }

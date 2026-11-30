@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          # Keep live smoke off in the default unit job
+          RUN_LIVE_MCP_SMOKE: "0"
+
+  mcp-live-smoke:
+    name: Live MCP smoke (optional)
+    runs-on: ubuntu-latest
+    # Opt-in via repo variable RUN_LIVE_MCP_SMOKE=1 (Settings → Variables)
+    if: ${{ vars.RUN_LIVE_MCP_SMOKE == '1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - name: Production MCP discovery smoke
+        run: npm run test:mcp-smoke
+        env:
+          RUN_LIVE_MCP_SMOKE: "1"
+          # Optional authenticated listTools check
+          ADMIN_AI_MCP_TOKEN: ${{ secrets.ADMIN_AI_MCP_TOKEN }}
+          ADMIN_AI_MCP_HOST_ID: ${{ secrets.ADMIN_AI_MCP_HOST_ID }}

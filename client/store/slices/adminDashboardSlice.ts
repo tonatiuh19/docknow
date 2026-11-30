@@ -1,45 +1,49 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
+import type { HostDashboardStats } from "@shared/hostDashboard";
 import type { RootState } from "../index";
-
-interface DashboardStats {
-  totalBookings: number;
-  totalRevenue: number;
-  activeBookings: number;
-  totalMarinas: number;
-  recentBookings: any[];
-  revenueByMonth: any[];
-  bookingsByStatus: any[];
-}
+import { toApiErrorMessage } from "@/lib/utils";
 
 interface AdminDashboardState {
-  stats: DashboardStats | null;
+  stats: HostDashboardStats | null;
   isLoading: boolean;
   error: string | null;
+  marinaId: number | null;
+  /** Latest in-flight request id — used to drop stale responses when switching marinas. */
+  activeRequestId: string | null;
 }
 
 const initialState: AdminDashboardState = {
   stats: null,
   isLoading: false,
   error: null,
+  marinaId: null,
+  activeRequestId: null,
 };
 
-// Fetch dashboard statistics
 export const fetchDashboardStats = createAsyncThunk(
   "adminDashboard/fetchStats",
-  async (_, { getState, rejectWithValue }) => {
+  async (marinaId: number | null | undefined, { getState, rejectWithValue }) => {
     try {
       const { hostAuth } = getState() as RootState;
       const token = hostAuth.sessionToken;
+      const resolvedMarinaId =
+        marinaId != null && Number.isFinite(Number(marinaId)) && Number(marinaId) > 0
+          ? Number(marinaId)
+          : null;
 
-      const { data } = await axios.get("/api/host/dashboard/stats", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const { data } = await axios.get<HostDashboardStats>(
+        "/api/host/dashboard/stats",
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          params: resolvedMarinaId ? { marinaId: resolvedMarinaId } : undefined,
+        },
+      );
 
-      return data;
-    } catch (error: any) {
+      return { stats: data, marinaId: resolvedMarinaId };
+    } catch (error: unknown) {
       return rejectWithValue(
-        error.response?.data?.error || "Failed to fetch dashboard statistics",
+        toApiErrorMessage(error, "Failed to fetch dashboard statistics"),
       );
     }
   },
@@ -55,16 +59,20 @@ const adminDashboardSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchDashboardStats.pending, (state) => {
+      .addCase(fetchDashboardStats.pending, (state, action) => {
         state.isLoading = true;
         state.error = null;
+        state.activeRequestId = action.meta.requestId;
       })
       .addCase(fetchDashboardStats.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.activeRequestId) return;
         state.isLoading = false;
-        state.stats = action.payload;
+        state.stats = action.payload.stats;
+        state.marinaId = action.payload.marinaId;
         state.error = null;
       })
       .addCase(fetchDashboardStats.rejected, (state, action) => {
+        if (action.meta.requestId !== state.activeRequestId) return;
         state.isLoading = false;
         state.error = action.payload as string;
       });

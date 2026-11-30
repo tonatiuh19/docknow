@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
-  Building2,
   Mail,
   Lock,
   Loader2,
   ArrowRight,
-  Anchor,
   ChevronRight,
   Shield,
   TrendingUp,
@@ -17,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import DockNowLogo from "@/components/DockNowLogo";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   sendHostCode,
@@ -25,11 +24,15 @@ import {
   checkHostAuth,
 } from "@/store/slices/hostAuthSlice";
 import MetaHelmet from "@/components/MetaHelmet";
+import { useAppLocale } from "@/i18n/useAppLocale";
+import { safeHostReturnPath } from "@/lib/hostLoginReturnTo";
 
 type Step = "email" | "verify";
 
 const HostLogin = () => {
+  const { t, translateError } = useAppLocale();
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useAppDispatch();
   const { isAuthenticated, isLoading, error } = useAppSelector(
     (state) => state.hostAuth,
@@ -41,12 +44,14 @@ const HostLogin = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate("/admin/dashboard");
+      const returnTo =
+        safeHostReturnPath((location.state as { from?: unknown } | null)?.from) ||
+        "/admin/dashboard";
+      navigate(returnTo, { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, location.state]);
 
   useEffect(() => {
-    // Check if host is already authenticated on component mount
     dispatch(checkHostAuth());
   }, [dispatch]);
 
@@ -68,7 +73,6 @@ const HostLogin = () => {
     newCode[index] = value;
     setCode(newCode);
 
-    // Auto-focus next input
     if (value && index < 5) {
       const nextInput = document.getElementById(`host-code-${index + 1}`);
       nextInput?.focus();
@@ -109,32 +113,31 @@ const HostLogin = () => {
   const features = [
     {
       icon: TrendingUp,
-      title: "Revenue Analytics",
-      description: "Real-time insights into your marina performance",
+      title: t("admin.auth.features.revenue.title"),
+      description: t("admin.auth.features.revenue.description"),
     },
     {
       icon: Users,
-      title: "Guest Management",
-      description: "Track and manage all your bookings in one place",
+      title: t("admin.auth.features.guests.title"),
+      description: t("admin.auth.features.guests.description"),
     },
     {
       icon: Shield,
-      title: "Secure Platform",
-      description: "Enterprise-grade security for your business",
+      title: t("admin.auth.features.security.title"),
+      description: t("admin.auth.features.security.description"),
     },
   ];
 
   return (
     <>
       <MetaHelmet
-        title="Host Login - DockNow"
-        description="Access your marina management dashboard"
+        title={t("admin.auth.metaTitle")}
+        description={t("admin.auth.metaDescription")}
         noindex={true}
       />
       <div className="min-h-screen flex">
         {/* Left Column - Branding & Features */}
         <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-navy-900 via-navy-950 to-slate-900 relative overflow-hidden">
-          {/* Animated background elements */}
           <motion.div
             animate={{
               x: [-20, 20],
@@ -164,22 +167,16 @@ const HostLogin = () => {
           />
 
           <div className="relative z-10 flex flex-col justify-center px-16 py-12">
-            {/* Logo */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               className="mb-12"
             >
               <div className="flex items-center gap-3 mb-2">
-                <img
-                  src="https://garbrix.com/navios/assets/images/logo.png"
-                  alt="DockNow"
-                  className="w-24 h-14 object-contain"
-                />
+                <DockNowLogo className="w-24 h-14" />
               </div>
             </motion.div>
 
-            {/* Value Proposition */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -187,17 +184,17 @@ const HostLogin = () => {
               className="mb-12"
             >
               <h2 className="text-4xl font-bold text-white mb-4">
-                Manage Your Marina
+                {t("admin.auth.brandHeadline")}
                 <br />
-                <span className="text-ocean-300">With Confidence</span>
+                <span className="text-ocean-300">
+                  {t("admin.auth.brandHeadlineAccent")}
+                </span>
               </h2>
               <p className="text-white/70 text-lg leading-relaxed">
-                Access powerful tools to manage bookings, track revenue, and
-                grow your marina business.
+                {t("admin.auth.brandDescription")}
               </p>
             </motion.div>
 
-            {/* Features Grid */}
             <div className="space-y-6">
               {features.map((feature, index) => (
                 <motion.div
@@ -231,40 +228,40 @@ const HostLogin = () => {
             animate={{ opacity: 1, scale: 1 }}
             className="w-full max-w-md"
           >
-            {/* Mobile Logo */}
             <div className="lg:hidden flex items-center gap-3 mb-8">
-              <img
-                src="https://garbrix.com/navios/assets/images/logo.png"
-                alt="DockNow"
-                className="w-12 h-12 object-contain"
-              />
+              <DockNowLogo invert className="w-12 h-12" />
               <div>
                 <h1 className="text-2xl font-bold text-navy-900">DockNow</h1>
-                <p className="text-navy-500 text-sm">Host Dashboard</p>
+                <p className="text-navy-500 text-sm">
+                  {t("admin.auth.mobileSubtitle")}
+                </p>
               </div>
             </div>
 
             <div className="mb-8">
               <h2 className="text-3xl font-bold text-navy-900 mb-2">
-                {step === "email" ? "Welcome back" : "Verify your email"}
+                {step === "email"
+                  ? t("admin.auth.welcomeBack")
+                  : t("admin.auth.verifyEmail")}
               </h2>
               <p className="text-navy-600">
                 {step === "email"
-                  ? "Sign in to your host dashboard"
-                  : "Enter the code we sent to your email"}
+                  ? t("admin.auth.signInSubtitle")
+                  : t("admin.auth.verifySubtitle")}
               </p>
             </div>
 
-            {/* Error Alert */}
             {error && (
               <motion.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="mb-6"
               >
-                <Alert className="border-red-300 bg-red-50">
-                  <AlertDescription className="text-red-800">
-                    {error}
+                <Alert className="border-destructive/40 bg-destructive/10">
+                  <AlertDescription className="text-destructive">
+                    {typeof error === "string"
+                      ? translateError(error)
+                      : t("admin.auth.verificationCodeError")}
                   </AlertDescription>
                 </Alert>
               </motion.div>
@@ -272,7 +269,6 @@ const HostLogin = () => {
 
             <div style={{ position: "relative" }}>
               <AnimatePresence mode="wait">
-                {/* Step 1: Email */}
                 {step === "email" && (
                   <motion.form
                     key="email"
@@ -289,14 +285,14 @@ const HostLogin = () => {
                         className="text-navy-700 font-semibold text-sm mb-2 flex items-center gap-2"
                       >
                         <Mail className="w-4 h-4" />
-                        Host Email Address
+                        {t("admin.auth.hostEmailLabel")}
                       </Label>
                       <Input
                         id="email"
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="your@marina.com"
+                        placeholder={t("admin.auth.emailPlaceholder")}
                         className="h-14 text-lg border-navy-200 focus:border-ocean-500 focus:ring-ocean-500"
                         autoComplete="off"
                         required
@@ -312,11 +308,11 @@ const HostLogin = () => {
                       {isLoading ? (
                         <>
                           <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-                          Sending code...
+                          {t("admin.auth.sendingCode")}
                         </>
                       ) : (
                         <>
-                          Continue
+                          {t("admin.auth.continue")}
                           <ArrowRight className="h-5 w-5 ml-2" />
                         </>
                       )}
@@ -328,7 +324,7 @@ const HostLogin = () => {
                       </div>
                       <div className="relative flex justify-center text-sm">
                         <span className="px-4 bg-white text-navy-500">
-                          Secure host login
+                          {t("admin.auth.secureHostLogin")}
                         </span>
                       </div>
                     </div>
@@ -338,12 +334,10 @@ const HostLogin = () => {
                         <Shield className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
                         <div>
                           <h4 className="font-semibold text-blue-900 text-sm mb-1">
-                            Host-only access
+                            {t("admin.auth.hostOnlyTitle")}
                           </h4>
                           <p className="text-xs text-blue-700 leading-relaxed">
-                            Only registered marina hosts can access the
-                            dashboard. If your email is not recognized, please
-                            contact support.
+                            {t("admin.auth.hostOnlyDescription")}
                           </p>
                         </div>
                       </div>
@@ -351,7 +345,6 @@ const HostLogin = () => {
                   </motion.form>
                 )}
 
-                {/* Step 2: Verify Code */}
                 {step === "verify" && (
                   <motion.form
                     key="verify"
@@ -364,7 +357,7 @@ const HostLogin = () => {
                   >
                     <div className="p-4 bg-ocean-50 border border-ocean-200 rounded-xl mb-6">
                       <p className="text-navy-700 text-sm">
-                        We sent a 6-digit code to{" "}
+                        {t("admin.auth.codeSentTo")}{" "}
                         <strong className="text-navy-900">{email}</strong>
                       </p>
                     </div>
@@ -372,7 +365,7 @@ const HostLogin = () => {
                     <div>
                       <Label className="text-navy-700 font-semibold text-sm mb-3 flex items-center gap-2">
                         <Lock className="w-4 h-4" />
-                        Verification Code
+                        {t("admin.auth.verificationCodeLabel")}
                       </Label>
                       <div className="flex gap-3 justify-center">
                         {code.map((digit, index) => (
@@ -402,11 +395,11 @@ const HostLogin = () => {
                       {isLoading ? (
                         <>
                           <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-                          Verifying...
+                          {t("admin.auth.verifying")}
                         </>
                       ) : (
                         <>
-                          Access Dashboard
+                          {t("admin.auth.accessDashboard")}
                           <ChevronRight className="h-5 w-5 ml-2" />
                         </>
                       )}
@@ -417,7 +410,7 @@ const HostLogin = () => {
                       onClick={handleReset}
                       className="w-full text-sm text-ocean-600 hover:text-ocean-700 font-medium py-2"
                     >
-                      Use different email
+                      {t("admin.auth.useDifferentEmail")}
                     </button>
                   </motion.form>
                 )}

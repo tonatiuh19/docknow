@@ -1,5 +1,13 @@
-import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
+import { toApiErrorMessage } from "@/lib/utils";
+import i18n from "@/i18n";
+import {
+  type AppLocale,
+  normalizeAppLocale,
+  resolveGuestAppLocale,
+  writeStoredHostLocale,
+} from "@/i18n/localeStorage";
 
 interface Host {
   id: number;
@@ -7,6 +15,9 @@ interface Host {
   full_name: string;
   company_name?: string;
   profile_image_url?: string;
+  preferred_locale?: string | null;
+  /** DockNow staff: can open every marina's conversations (replies show as "DockNow Chat"). */
+  is_platform_admin?: number | boolean;
 }
 
 interface HostAuthState {
@@ -28,6 +39,12 @@ const initialState: HostAuthState = {
   error: null,
 };
 
+function syncHostLocale(preferredLocale?: string | null) {
+  const locale = normalizeAppLocale(preferredLocale);
+  i18n.changeLanguage(locale);
+  writeStoredHostLocale(locale);
+}
+
 // Send verification code to host email
 export const sendHostCode = createAsyncThunk(
   "hostAuth/sendCode",
@@ -35,9 +52,9 @@ export const sendHostCode = createAsyncThunk(
     try {
       const { data } = await axios.post("/api/host/send-code", { email });
       return data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       return rejectWithValue(
-        error.response?.data?.error || "Failed to send verification code",
+        toApiErrorMessage(error, "Failed to send verification code"),
       );
     }
   },
@@ -61,9 +78,9 @@ export const verifyHostCode = createAsyncThunk(
       }
 
       return data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       return rejectWithValue(
-        error.response?.data?.error || "Failed to verify code",
+        toApiErrorMessage(error, "Failed to verify code"),
       );
     }
   },
@@ -90,6 +107,32 @@ export const checkHostAuth = createAsyncThunk(
       localStorage.removeItem("host_session_token");
       return rejectWithValue(
         error.response?.data?.error || "Authentication failed",
+      );
+    }
+  },
+);
+
+export const updateHostLocale = createAsyncThunk(
+  "hostAuth/updateLocale",
+  async (locale: AppLocale, { getState, rejectWithValue }) => {
+    try {
+      const { hostAuth } = getState() as { hostAuth: HostAuthState };
+      const token = hostAuth.sessionToken;
+
+      if (!token) {
+        return rejectWithValue("Not authenticated");
+      }
+
+      const { data } = await axios.patch(
+        "/api/host/me/locale",
+        { locale },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+
+      return data;
+    } catch (error: unknown) {
+      return rejectWithValue(
+        toApiErrorMessage(error, "Failed to update locale"),
       );
     }
   },
@@ -135,6 +178,7 @@ const hostAuthSlice = createSlice({
         state.host = action.payload.host;
         state.sessionToken = action.payload.token;
         state.error = null;
+        syncHostLocale(action.payload.host?.preferred_locale);
       })
       .addCase(verifyHostCode.rejected, (state, action) => {
         state.isLoading = false;
@@ -149,6 +193,7 @@ const hostAuthSlice = createSlice({
         state.isAuthenticated = true;
         state.host = action.payload.host;
         state.error = null;
+        syncHostLocale(action.payload.host?.preferred_locale);
       })
       .addCase(checkHostAuth.rejected, (state, action) => {
         state.isLoading = false;
@@ -157,12 +202,20 @@ const hostAuthSlice = createSlice({
         state.sessionToken = null;
         state.error = action.payload ? (action.payload as string) : null;
       })
+      // Update host locale
+      .addCase(updateHostLocale.fulfilled, (state, action) => {
+        if (state.host && action.payload.host) {
+          state.host.preferred_locale = action.payload.host.preferred_locale;
+        }
+      })
       // Logout host
       .addCase(logoutHost.fulfilled, (state) => {
         state.isAuthenticated = false;
         state.host = null;
         state.sessionToken = null;
         state.error = null;
+        const guestLocale = resolveGuestAppLocale();
+        i18n.changeLanguage(guestLocale);
       });
   },
 });

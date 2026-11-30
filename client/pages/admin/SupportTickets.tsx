@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useMemo, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   LifeBuoy,
   Search,
@@ -8,26 +8,21 @@ import {
   Clock,
   AlertCircle,
   MessageSquare,
-  Filter,
-  ChevronDown,
   Loader2,
   Users,
   XCircle,
+  CheckSquare,
 } from "lucide-react";
+import AdminErrorMessage from "@/components/admin/AdminErrorMessage";
 import AdminLayout from "@/components/admin/AdminLayout";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import AdminSectionCard from "@/components/admin/AdminSectionCard";
+import { AdminStatCardsSkeleton } from "@/components/admin/AdminSkeletons";
 import MetaHelmet from "@/components/MetaHelmet";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { DataGrid, type DataGridColumn } from "@/components/ui/data-grid";
 import {
   Select,
   SelectContent,
@@ -38,116 +33,148 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useAppLocale } from "@/i18n/useAppLocale";
 import {
   fetchAdminTickets,
   updateTicketStatus,
   setAdminSupportFilters,
 } from "@/store/slices/adminSupportSlice";
+import { fetchHostMarinasForBookings } from "@/store/slices/adminBookingsSlice";
+import { convertSupportTicketToTask } from "@/store/slices/hostTasksSlice";
 import type { SupportTicket, SupportTicketStatus } from "@shared/api";
-import { format } from "date-fns";
+import type { TFunction } from "i18next";
+import { toast } from "sonner";
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-const STATUS_CONFIG: Record<
+const STATUS_STYLE: Record<
   string,
-  { label: string; color: string; icon: React.ReactNode }
+  { labelKey: string; className: string; icon: React.ReactNode }
 > = {
   open: {
-    label: "Open",
-    color: "bg-blue-500/20 text-blue-400 border-blue-500/30",
+    labelKey: "status.support.open",
+    className: "bg-primary/10 text-primary border-primary/30",
     icon: <AlertCircle className="w-3 h-3" />,
   },
   in_progress: {
-    label: "In Progress",
-    color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
+    labelKey: "status.support.inProgress",
+    className: "bg-secondary text-secondary-foreground border-border",
     icon: <Clock className="w-3 h-3" />,
   },
   waiting_customer: {
-    label: "Waiting",
-    color: "bg-purple-500/20 text-purple-400 border-purple-500/30",
+    labelKey: "status.support.waiting",
+    className: "bg-muted text-muted-foreground border-border",
     icon: <Users className="w-3 h-3" />,
   },
   resolved: {
-    label: "Resolved",
-    color: "bg-green-500/20 text-green-400 border-green-500/30",
+    labelKey: "status.support.resolved",
+    className: "bg-accent/10 text-accent border-accent/30",
     icon: <CheckCircle className="w-3 h-3" />,
   },
   closed: {
-    label: "Closed",
-    color: "bg-slate-500/20 text-slate-400 border-slate-500/30",
+    labelKey: "status.support.closed",
+    className: "bg-muted text-muted-foreground border-border",
     icon: <XCircle className="w-3 h-3" />,
   },
 };
 
-const PRIORITY_CONFIG: Record<string, { label: string; color: string }> = {
-  low: { label: "Low", color: "bg-slate-500/20 text-slate-400" },
-  medium: { label: "Medium", color: "bg-blue-500/20 text-blue-400" },
-  high: { label: "High", color: "bg-orange-500/20 text-orange-400" },
-  urgent: { label: "Urgent", color: "bg-red-500/20 text-red-400" },
+const PRIORITY_STYLE: Record<string, { labelKey: string; className: string }> = {
+  low: { labelKey: "status.supportPriority.low", className: "bg-muted text-muted-foreground" },
+  medium: { labelKey: "status.supportPriority.medium", className: "bg-primary/10 text-primary" },
+  high: {
+    labelKey: "status.supportPriority.high",
+    className: "bg-secondary text-secondary-foreground",
+  },
+  urgent: {
+    labelKey: "status.supportPriority.urgent",
+    className: "bg-destructive/10 text-destructive",
+  },
 };
 
-const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
-  const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.open;
+const StatusBadge: React.FC<{ status: string; t: TFunction }> = ({ status, t }) => {
+  const cfg = STATUS_STYLE[status] || STATUS_STYLE.open;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.color}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.className}`}
     >
       {cfg.icon}
-      {cfg.label}
+      {t(cfg.labelKey)}
     </span>
   );
 };
 
-const PriorityBadge: React.FC<{ priority: string }> = ({ priority }) => {
-  const cfg = PRIORITY_CONFIG[priority] || PRIORITY_CONFIG.medium;
+const PriorityBadge: React.FC<{ priority: string; t: TFunction }> = ({
+  priority,
+  t,
+}) => {
+  const cfg = PRIORITY_STYLE[priority] || PRIORITY_STYLE.medium;
   return (
-    <span
-      className={`px-2.5 py-1 rounded-full text-xs font-medium ${cfg.color}`}
-    >
-      {cfg.label}
+    <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${cfg.className}`}>
+      {t(cfg.labelKey)}
     </span>
   );
 };
-
-// ─── Stat card ───────────────────────────────────────────────────────────────
 
 const StatCard: React.FC<{
   label: string;
   value: number;
   icon: React.ReactNode;
-  color: string;
-}> = ({ label, value, icon, color }) => (
-  <Card className={`bg-navy-900/40 border-white/10`}>
+  iconWrapClassName: string;
+}> = ({ label, value, icon, iconWrapClassName }) => (
+  <Card>
     <CardContent className="p-5 flex items-center gap-4">
       <div
-        className={`w-10 h-10 rounded-xl flex items-center justify-center ${color}`}
+        className={`w-10 h-10 rounded-xl flex items-center justify-center ${iconWrapClassName}`}
       >
         {icon}
       </div>
       <div>
-        <p className="text-3xl font-bold text-white">{value}</p>
-        <p className="text-xs text-navy-400">{label}</p>
+        <p className="text-3xl font-bold text-foreground">{value}</p>
+        <p className="text-xs text-muted-foreground">{label}</p>
       </div>
     </CardContent>
   </Card>
 );
 
-// ─── Main page ────────────────────────────────────────────────────────────────
+function sortTickets(
+  rows: SupportTicket[],
+  sortBy: string,
+  sortDir: "ASC" | "DESC",
+) {
+  const sorted = [...rows].sort((a, b) => {
+    const av = (a as unknown as Record<string, unknown>)[sortBy];
+    const bv = (b as unknown as Record<string, unknown>)[sortBy];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    return String(av).localeCompare(String(bv));
+  });
+  return sortDir === "DESC" ? sorted.reverse() : sorted;
+}
 
 const AdminSupportTickets: React.FC = () => {
+  const { t, formatAdminDate, formatAdminDateTime } = useAppLocale();
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const { tickets, total, loading, error, filters } = useAppSelector(
     (state) => state.adminSupport,
   );
+  const marinas = useAppSelector((state) => state.adminBookings.marinas);
 
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(
     null,
   );
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState("created_at");
+  const [sortDir, setSortDir] = useState<"ASC" | "DESC">("DESC");
+  const [convertTicket, setConvertTicket] = useState<SupportTicket | null>(
+    null,
+  );
+  const [convertMarinaId, setConvertMarinaId] = useState<string>("");
+  const [converting, setConverting] = useState(false);
 
   const load = useCallback(() => {
     dispatch(
@@ -164,106 +191,235 @@ const AdminSupportTickets: React.FC = () => {
     load();
   }, [load]);
 
+  useEffect(() => {
+    dispatch(fetchHostMarinasForBookings());
+  }, [dispatch]);
+
+  const handleSort = (key: string) => {
+    if (sortBy === key) {
+      setSortDir((dir) => (dir === "ASC" ? "DESC" : "ASC"));
+    } else {
+      setSortBy(key);
+      setSortDir("ASC");
+    }
+  };
+
+  const sortedTickets = useMemo(
+    () => sortTickets(tickets, sortBy, sortDir),
+    [tickets, sortBy, sortDir],
+  );
+
   const handleStatusUpdate = async (
     ticketNumber: string,
     status: SupportTicketStatus,
   ) => {
     setUpdatingStatus(ticketNumber);
-    await dispatch(updateTicketStatus({ ticketNumber, status }));
+    const result = await dispatch(updateTicketStatus({ ticketNumber, status }));
     setUpdatingStatus(null);
-    if (selectedTicket?.ticket_number === ticketNumber) {
-      setSelectedTicket((t) => (t ? { ...t, status } : null));
+    if (
+      updateTicketStatus.fulfilled.match(result) &&
+      selectedTicket?.ticket_number === ticketNumber
+    ) {
+      setSelectedTicket((ticket) => (ticket ? { ...ticket, status } : null));
     }
   };
 
-  // Derived stats
   const stats = {
-    open: tickets.filter((t) => t.status === "open").length,
-    in_progress: tickets.filter((t) => t.status === "in_progress").length,
-    urgent: tickets.filter((t) => t.priority === "urgent").length,
-    resolved: tickets.filter((t) => t.status === "resolved").length,
+    open: tickets.filter((ticket) => ticket.status === "open").length,
+    in_progress: tickets.filter((ticket) => ticket.status === "in_progress").length,
+    urgent: tickets.filter((ticket) => ticket.priority === "urgent").length,
+    resolved: tickets.filter((ticket) => ticket.status === "resolved").length,
   };
+
+  const statusOptions = [
+    { value: "open", labelKey: "status.support.open" },
+    { value: "in_progress", labelKey: "status.support.inProgress" },
+    { value: "waiting_customer", labelKey: "status.support.waiting" },
+    { value: "resolved", labelKey: "status.support.resolved" },
+    { value: "closed", labelKey: "status.support.closed" },
+  ] as const;
+
+  const categoryOptions = [
+    "booking",
+    "payment",
+    "technical",
+    "account",
+    "marina",
+    "other",
+  ] as const;
+
+  const priorityOptions = [
+    { value: "low", labelKey: "status.supportPriority.low" },
+    { value: "medium", labelKey: "status.supportPriority.medium" },
+    { value: "high", labelKey: "status.supportPriority.high" },
+    { value: "urgent", labelKey: "status.supportPriority.urgent" },
+  ] as const;
+
+  const columns: DataGridColumn<SupportTicket>[] = useMemo(
+    () => [
+      {
+        key: "ticket_number",
+        label: t("admin.support.columns.ticket"),
+        sortable: true,
+        sticky: true,
+        render: (ticket) => (
+          <div>
+            <p className="font-mono text-xs text-primary font-semibold">
+              {ticket.ticket_number}
+            </p>
+            <p className="text-sm font-medium mt-0.5 max-w-xs truncate">
+              {ticket.subject}
+            </p>
+          </div>
+        ),
+      },
+      {
+        key: "name",
+        label: t("admin.support.columns.customer"),
+        sortable: true,
+        render: (ticket) => (
+          <div>
+            <p className="text-sm font-medium">{ticket.name}</p>
+            <p className="text-xs text-muted-foreground">{ticket.email}</p>
+          </div>
+        ),
+      },
+      {
+        key: "category",
+        label: t("admin.support.columns.category"),
+        sortable: true,
+        render: (ticket) => (
+          <span className="capitalize text-sm">
+            {t(`admin.support.categories.${ticket.category as (typeof categoryOptions)[number]}`, {
+              defaultValue: ticket.category,
+            })}
+          </span>
+        ),
+      },
+      {
+        key: "priority",
+        label: t("admin.support.columns.priority"),
+        sortable: true,
+        render: (ticket) => <PriorityBadge priority={ticket.priority} t={t} />,
+      },
+      {
+        key: "status",
+        label: t("admin.support.columns.status"),
+        sortable: true,
+        render: (ticket) => <StatusBadge status={ticket.status} t={t} />,
+      },
+      {
+        key: "created_at",
+        label: t("admin.support.columns.created"),
+        sortable: true,
+        render: (ticket) => (
+          <span className="text-xs text-muted-foreground">
+            {formatAdminDate(ticket.created_at)}
+          </span>
+        ),
+      },
+      {
+        key: "actions",
+        label: t("admin.support.columns.actions"),
+        shrink: true,
+        render: (ticket) => (
+          <div onClick={(e) => e.stopPropagation()} role="presentation">
+            <Select
+              value={ticket.status}
+              onValueChange={(v) =>
+                handleStatusUpdate(
+                  ticket.ticket_number,
+                  v as SupportTicketStatus,
+                )
+              }
+            >
+              <SelectTrigger className="h-8 w-32 text-xs">
+                {updatingStatus === ticket.ticket_number ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <SelectValue />
+                )}
+              </SelectTrigger>
+              <SelectContent>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {t(option.labelKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ),
+      },
+    ],
+    [t, updatingStatus, formatAdminDate],
+  );
 
   return (
     <AdminLayout>
       <MetaHelmet
-        title="Support Tickets | Admin"
-        description="Manage customer support tickets"
+        title={t("admin.support.metaTitle")}
+        description={t("admin.support.metaDescription")}
         noindex
       />
-      <div className="space-y-8">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <h1 className="text-3xl font-bold text-navy-900 mb-1">
-              Support Tickets
-            </h1>
-            <p className="text-navy-500 text-sm">{total} total tickets</p>
-          </motion.div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={load}
-            className="flex items-center gap-2"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-        </div>
+      <div className="space-y-6">
+        <AdminPageHeader
+          icon={LifeBuoy}
+          title={t("admin.support.pageTitle")}
+          description={t("admin.support.pageDescription", { total })}
+          actions={
+            <Button variant="outline" size="sm" onClick={load}>
+              <RefreshCw
+                className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`}
+              />
+              {t("admin.support.refresh")}
+            </Button>
+          }
+        />
 
-        {/* Stats */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="grid grid-cols-2 lg:grid-cols-4 gap-4"
-        >
-          <StatCard
-            label="Open Tickets"
-            value={stats.open}
-            icon={<AlertCircle className="w-5 h-5 text-blue-400" />}
-            color="bg-blue-500/20"
-          />
-          <StatCard
-            label="In Progress"
-            value={stats.in_progress}
-            icon={<Clock className="w-5 h-5 text-yellow-400" />}
-            color="bg-yellow-500/20"
-          />
-          <StatCard
-            label="Urgent"
-            value={stats.urgent}
-            icon={<LifeBuoy className="w-5 h-5 text-red-400" />}
-            color="bg-red-500/20"
-          />
-          <StatCard
-            label="Resolved"
-            value={stats.resolved}
-            icon={<CheckCircle className="w-5 h-5 text-green-400" />}
-            color="bg-green-500/20"
-          />
-        </motion.div>
+        {loading && tickets.length === 0 ? (
+          <AdminStatCardsSkeleton count={4} />
+        ) : (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              label={t("admin.support.stats.open")}
+              value={stats.open}
+              icon={<AlertCircle className="w-5 h-5 text-primary" />}
+              iconWrapClassName="bg-primary/10 border border-primary/20"
+            />
+            <StatCard
+              label={t("admin.support.stats.inProgress")}
+              value={stats.in_progress}
+              icon={<Clock className="w-5 h-5 text-foreground" />}
+              iconWrapClassName="bg-secondary border border-border"
+            />
+            <StatCard
+              label={t("admin.support.stats.urgent")}
+              value={stats.urgent}
+              icon={<LifeBuoy className="w-5 h-5 text-destructive" />}
+              iconWrapClassName="bg-destructive/10 border border-destructive/20"
+            />
+            <StatCard
+              label={t("admin.support.stats.resolved")}
+              value={stats.resolved}
+              icon={<CheckCircle className="w-5 h-5 text-accent" />}
+              iconWrapClassName="bg-accent/10 border border-accent/20"
+            />
+          </div>
+        )}
 
-        {/* Filters */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-        >
-          <Card className="bg-white border-slate-200">
-            <CardContent className="p-4 flex flex-wrap gap-3">
+        <AdminSectionCard
+          toolbar={
+            <>
               <div className="relative flex-1 min-w-48">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   value={filters.search}
                   onChange={(e) =>
                     dispatch(setAdminSupportFilters({ search: e.target.value }))
                   }
-                  placeholder="Search tickets…"
-                  className="pl-9 h-9"
+                  placeholder={t("admin.support.searchPlaceholder")}
+                  className="pl-9 h-10"
                 />
               </div>
               <Select
@@ -274,16 +430,18 @@ const AdminSupportTickets: React.FC = () => {
                   )
                 }
               >
-                <SelectTrigger className="w-36 h-9">
-                  <SelectValue placeholder="Status" />
+                <SelectTrigger className="w-36 h-10">
+                  <SelectValue placeholder={t("admin.support.filters.status")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="open">Open</SelectItem>
-                  <SelectItem value="in_progress">In Progress</SelectItem>
-                  <SelectItem value="waiting_customer">Waiting</SelectItem>
-                  <SelectItem value="resolved">Resolved</SelectItem>
-                  <SelectItem value="closed">Closed</SelectItem>
+                  <SelectItem value="all">
+                    {t("admin.support.filters.allStatuses")}
+                  </SelectItem>
+                  {statusOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {t(option.labelKey)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Select
@@ -294,17 +452,18 @@ const AdminSupportTickets: React.FC = () => {
                   )
                 }
               >
-                <SelectTrigger className="w-36 h-9">
-                  <SelectValue placeholder="Category" />
+                <SelectTrigger className="w-36 h-10">
+                  <SelectValue placeholder={t("admin.support.filters.category")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  <SelectItem value="booking">Booking</SelectItem>
-                  <SelectItem value="payment">Payment</SelectItem>
-                  <SelectItem value="technical">Technical</SelectItem>
-                  <SelectItem value="account">Account</SelectItem>
-                  <SelectItem value="marina">Marina</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="all">
+                    {t("admin.support.filters.allCategories")}
+                  </SelectItem>
+                  {categoryOptions.map((category) => (
+                    <SelectItem key={category} value={category}>
+                      {t(`admin.support.categories.${category}`)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Select
@@ -315,199 +474,109 @@ const AdminSupportTickets: React.FC = () => {
                   )
                 }
               >
-                <SelectTrigger className="w-32 h-9">
-                  <SelectValue placeholder="Priority" />
+                <SelectTrigger className="w-32 h-10">
+                  <SelectValue placeholder={t("admin.support.filters.priority")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Priorities</SelectItem>
-                  <SelectItem value="low">Low</SelectItem>
-                  <SelectItem value="medium">Medium</SelectItem>
-                  <SelectItem value="high">High</SelectItem>
-                  <SelectItem value="urgent">Urgent</SelectItem>
+                  <SelectItem value="all">
+                    {t("admin.support.filters.allPriorities")}
+                  </SelectItem>
+                  {priorityOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {t(option.labelKey)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Table */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
+            </>
+          }
         >
-          <Card className="bg-white border-slate-200">
-            <CardContent className="p-0">
-              {loading ? (
-                <div className="flex items-center justify-center py-20">
-                  <Loader2 className="w-8 h-8 text-ocean-500 animate-spin" />
+          <AdminErrorMessage error={error} className="mb-3" />
+          <DataGrid
+            data={sortedTickets}
+            columns={columns}
+            rowKey={(ticket) => ticket.id}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSort={handleSort}
+            isLoading={loading}
+            emptyMessage={t("admin.support.emptyMessage")}
+            onRowClick={(ticket) => setSelectedTicket(ticket)}
+            mobileCard={(ticket) => (
+              <button
+                type="button"
+                onClick={() => setSelectedTicket(ticket)}
+                className="w-full rounded-lg border border-border bg-card p-4 text-left"
+              >
+                <p className="font-mono text-xs text-primary font-semibold">
+                  {ticket.ticket_number}
+                </p>
+                <p className="font-medium mt-1">{ticket.subject}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <StatusBadge status={ticket.status} t={t} />
+                  <PriorityBadge priority={ticket.priority} t={t} />
                 </div>
-              ) : error ? (
-                <div className="text-center py-20 text-red-500">
-                  <AlertCircle className="w-8 h-8 mx-auto mb-2" />
-                  <p>{error}</p>
-                </div>
-              ) : tickets.length === 0 ? (
-                <div className="text-center py-20 text-slate-400">
-                  <LifeBuoy className="w-10 h-10 mx-auto mb-3 opacity-40" />
-                  <p className="font-medium text-slate-600">No tickets found</p>
-                  <p className="text-sm">Try changing your filters.</p>
-                </div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50 hover:bg-slate-50">
-                      <TableHead className="font-semibold text-slate-700">
-                        Ticket
-                      </TableHead>
-                      <TableHead className="font-semibold text-slate-700">
-                        Customer
-                      </TableHead>
-                      <TableHead className="font-semibold text-slate-700">
-                        Category
-                      </TableHead>
-                      <TableHead className="font-semibold text-slate-700">
-                        Priority
-                      </TableHead>
-                      <TableHead className="font-semibold text-slate-700">
-                        Status
-                      </TableHead>
-                      <TableHead className="font-semibold text-slate-700">
-                        Created
-                      </TableHead>
-                      <TableHead className="font-semibold text-slate-700">
-                        Actions
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {tickets.map((ticket) => (
-                      <TableRow
-                        key={ticket.id}
-                        className="hover:bg-slate-50 cursor-pointer"
-                        onClick={() => setSelectedTicket(ticket)}
-                      >
-                        <TableCell>
-                          <div>
-                            <p className="font-mono text-xs text-ocean-600 font-semibold">
-                              {ticket.ticket_number}
-                            </p>
-                            <p className="text-sm text-slate-800 font-medium mt-0.5 max-w-xs truncate">
-                              {ticket.subject}
-                            </p>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div>
-                            <p className="text-sm font-medium text-slate-800">
-                              {ticket.name}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              {ticket.email}
-                            </p>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span className="capitalize text-sm text-slate-600">
-                            {ticket.category}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <PriorityBadge priority={ticket.priority} />
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={ticket.status} />
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-500">
-                          {format(new Date(ticket.created_at), "MMM d, yyyy")}
-                        </TableCell>
-                        <TableCell onClick={(e) => e.stopPropagation()}>
-                          <Select
-                            value={ticket.status}
-                            onValueChange={(v) =>
-                              handleStatusUpdate(
-                                ticket.ticket_number,
-                                v as SupportTicketStatus,
-                              )
-                            }
-                          >
-                            <SelectTrigger className="h-8 w-32 text-xs">
-                              {updatingStatus === ticket.ticket_number ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <SelectValue />
-                              )}
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="open">Open</SelectItem>
-                              <SelectItem value="in_progress">
-                                In Progress
-                              </SelectItem>
-                              <SelectItem value="waiting_customer">
-                                Waiting
-                              </SelectItem>
-                              <SelectItem value="resolved">Resolved</SelectItem>
-                              <SelectItem value="closed">Closed</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </motion.div>
+              </button>
+            )}
+          />
+        </AdminSectionCard>
       </div>
 
-      {/* Ticket detail dialog */}
       <Dialog
         open={!!selectedTicket}
         onOpenChange={(open) => !open && setSelectedTicket(null)}
       >
-        <DialogContent className="max-w-lg bg-white border-slate-200">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-ocean-500" />
+              <MessageSquare className="w-5 h-5 text-primary" />
               {selectedTicket?.ticket_number}
             </DialogTitle>
           </DialogHeader>
           {selectedTicket && (
             <div className="space-y-4 text-sm">
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-slate-50 rounded-xl p-3">
-                  <p className="text-xs text-slate-500 mb-1">Customer</p>
-                  <p className="font-medium text-slate-800">
-                    {selectedTicket.name}
+                <div className="bg-muted/50 rounded-xl p-3">
+                  <p className="text-xs text-muted-foreground mb-1">
+                    {t("admin.support.detail.customer")}
                   </p>
-                  <p className="text-slate-500">{selectedTicket.email}</p>
+                  <p className="font-medium">{selectedTicket.name}</p>
+                  <p className="text-muted-foreground">{selectedTicket.email}</p>
                 </div>
-                <div className="bg-slate-50 rounded-xl p-3">
-                  <p className="text-xs text-slate-500 mb-1">Details</p>
+                <div className="bg-muted/50 rounded-xl p-3">
+                  <p className="text-xs text-muted-foreground mb-1">
+                    {t("admin.support.detail.details")}
+                  </p>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    <StatusBadge status={selectedTicket.status} />
-                    <PriorityBadge priority={selectedTicket.priority} />
+                    <StatusBadge status={selectedTicket.status} t={t} />
+                    <PriorityBadge priority={selectedTicket.priority} t={t} />
                   </div>
-                  <p className="text-xs text-slate-500 mt-1.5 capitalize">
-                    {selectedTicket.category}
+                  <p className="text-xs text-muted-foreground mt-1.5 capitalize">
+                    {t(
+                      `admin.support.categories.${selectedTicket.category as (typeof categoryOptions)[number]}`,
+                      { defaultValue: selectedTicket.category },
+                    )}
                   </p>
                 </div>
               </div>
               <div>
-                <p className="text-xs text-slate-500 mb-1">Subject</p>
-                <p className="font-medium text-slate-800">
-                  {selectedTicket.subject}
+                <p className="text-xs text-muted-foreground mb-1">
+                  {t("admin.support.detail.subject")}
                 </p>
+                <p className="font-medium">{selectedTicket.subject}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500 mb-1">Message</p>
-                <p className="text-slate-700 leading-relaxed bg-slate-50 rounded-xl p-3">
+                <p className="text-xs text-muted-foreground mb-1">
+                  {t("admin.support.detail.message")}
+                </p>
+                <p className="leading-relaxed bg-muted/50 rounded-xl p-3">
                   {selectedTicket.message}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500 mb-1">Update Status</p>
+                <p className="text-xs text-muted-foreground mb-1">
+                  {t("admin.support.detail.updateStatus")}
+                </p>
                 <Select
                   value={selectedTicket.status}
                   onValueChange={(v) =>
@@ -521,32 +590,118 @@ const AdminSupportTickets: React.FC = () => {
                     {updatingStatus === selectedTicket.ticket_number ? (
                       <div className="flex items-center gap-2">
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        Updating…
+                        {t("admin.support.detail.updating")}
                       </div>
                     ) : (
                       <SelectValue />
                     )}
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="open">Open</SelectItem>
-                    <SelectItem value="in_progress">In Progress</SelectItem>
-                    <SelectItem value="waiting_customer">
-                      Waiting for Customer
-                    </SelectItem>
-                    <SelectItem value="resolved">Resolved</SelectItem>
-                    <SelectItem value="closed">Closed</SelectItem>
+                    {statusOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.value === "waiting_customer"
+                          ? t("admin.support.detail.waitingForCustomer")
+                          : t(option.labelKey)}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-xs text-slate-400">
-                Created{" "}
-                {format(
-                  new Date(selectedTicket.created_at),
-                  "MMM d, yyyy 'at' h:mm a",
-                )}
+              <p className="text-xs text-muted-foreground">
+                {t("admin.support.detail.createdAt", {
+                  date: formatAdminDateTime(selectedTicket.created_at),
+                })}
               </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  setConvertTicket(selectedTicket);
+                  setConvertMarinaId(
+                    marinas[0] ? String(marinas[0].id) : "",
+                  );
+                }}
+              >
+                <CheckSquare className="mr-2 h-4 w-4" />
+                {t("admin.tasks.actions.convertTicket")}
+              </Button>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!convertTicket}
+        onOpenChange={(open) => {
+          if (!open) setConvertTicket(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("admin.tasks.actions.convertTicket")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {convertTicket?.ticket_number} · {convertTicket?.subject}
+            </p>
+            <Select
+              value={convertMarinaId || undefined}
+              onValueChange={setConvertMarinaId}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={t("admin.tasks.filters.marina")} />
+              </SelectTrigger>
+              <SelectContent>
+                {marinas.map((m) => (
+                  <SelectItem key={m.id} value={String(m.id)}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConvertTicket(null)}>
+              {t("admin.tasks.actions.cancel")}
+            </Button>
+            <Button
+              disabled={!convertMarinaId || converting || !convertTicket}
+              onClick={async () => {
+                if (!convertTicket || !convertMarinaId) return;
+                setConverting(true);
+                const result = await dispatch(
+                  convertSupportTicketToTask({
+                    ticketId: convertTicket.id,
+                    marinaId: Number(convertMarinaId),
+                    title: convertTicket.subject,
+                    priority: convertTicket.priority,
+                  }),
+                );
+                setConverting(false);
+                if (convertSupportTicketToTask.fulfilled.match(result)) {
+                  toast.success(t("admin.tasks.converted"));
+                  setConvertTicket(null);
+                  setSelectedTicket(null);
+                  navigate(
+                    `/admin/tasks?open=${result.payload.publicId}`,
+                  );
+                } else {
+                  toast.error(
+                    (result.payload as string) ||
+                      t("errors.generic", { defaultValue: "Failed" }),
+                  );
+                }
+              }}
+            >
+              {converting ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <CheckSquare className="mr-2 h-4 w-4" />
+              )}
+              {t("admin.tasks.actions.convertTicket")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </AdminLayout>

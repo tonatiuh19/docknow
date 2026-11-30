@@ -1,4 +1,5 @@
 import "./global.css";
+import "./i18n";
 
 import { Toaster } from "@/components/ui/toaster";
 import { createRoot } from "react-dom/client";
@@ -10,8 +11,22 @@ import { Provider } from "react-redux";
 import { HelmetProvider } from "react-helmet-async";
 import { store } from "@/store";
 import AppRoutes from "./AppRoutes";
+import { isClerkEnabled } from "@/lib/clerk";
+import ClerkRouterProvider from "@/components/auth/ClerkRouterProvider";
 
 const queryClient = new QueryClient();
+
+const AppShell = () => (
+  <BrowserRouter>
+    {isClerkEnabled ? (
+      <ClerkRouterProvider>
+        <AppRoutes />
+      </ClerkRouterProvider>
+    ) : (
+      <AppRoutes />
+    )}
+  </BrowserRouter>
+);
 
 const App = () => (
   <Provider store={store}>
@@ -20,9 +35,7 @@ const App = () => (
         <TooltipProvider>
           <Toaster />
           <Sonner />
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
+          <AppShell />
         </TooltipProvider>
       </QueryClientProvider>
     </HelmetProvider>

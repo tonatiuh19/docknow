@@ -1,21 +1,23 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
-import type { BookingServiceType } from "@shared/api";
+import type { BookingServiceType, DocReviewSummaryDto } from "@shared/api";
 
 const apiBaseURL =
   typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL
     ? import.meta.env.VITE_API_URL
     : "";
 
-interface Marina {
+export interface Marina {
   id: number;
   name: string;
   slug: string;
   city: string;
   state: string;
+  country?: string;
   address: string;
   latitude: number;
   longitude: number;
+  coverImageUrl?: string;
   phone: string;
   email: string;
 }
@@ -33,9 +35,10 @@ interface Boat {
   manufacturer: string;
   length: number;
   width: number;
+  registration?: string;
 }
 
-interface Reservation {
+export interface Reservation {
   id: number;
   serviceType: BookingServiceType;
   checkInDate: string;
@@ -62,6 +65,19 @@ interface Reservation {
   marina: Marina;
   slip?: Slip;
   boat: Boat;
+  fmmSessionId?: number | null;
+  fmmStatus?: string | null;
+  needsFmm?: boolean;
+  needsArrivalDocs?: boolean;
+  arrivalDocsTotal?: number;
+  arrivalDocsCompleted?: number;
+  arrivalDocsStatus?: "not_started" | "in_progress" | "complete" | null;
+  docReviewSummary?: DocReviewSummaryDto | null;
+  pricingRevision?: {
+    status: string;
+    previousTotalAmount: number | null;
+    note: string | null;
+  };
 }
 
 interface ReservationsState {
@@ -108,6 +124,33 @@ export const fetchReservations = createAsyncThunk(
   },
 );
 
+export const respondToPricingRevision = createAsyncThunk(
+  "reservations/respondToPricingRevision",
+  async (
+    { bookingId, action }: { bookingId: number; action: "accept" | "decline" },
+    { rejectWithValue },
+  ) => {
+    try {
+      const token = localStorage.getItem("authToken");
+      const { data } = await axios.post(
+        `${apiBaseURL}/api/bookings/${bookingId}/pricing-revision/respond`,
+        { action },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return {
+        bookingId,
+        pricingRevisionStatus: data.pricingRevisionStatus as string,
+        totalAmount: data.totalAmount as number,
+      };
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { error?: string } } };
+      return rejectWithValue(
+        err.response?.data?.error || "Failed to respond to pricing revision",
+      );
+    }
+  },
+);
+
 const reservationsSlice = createSlice({
   name: "reservations",
   initialState,
@@ -144,6 +187,24 @@ const reservationsSlice = createSlice({
     builder.addCase(fetchReservations.rejected, (state, action) => {
       state.isLoading = false;
       state.error = action.payload as string;
+    });
+    builder.addCase(respondToPricingRevision.fulfilled, (state, action) => {
+      const { bookingId, pricingRevisionStatus, totalAmount } = action.payload;
+      const patch = (list: Reservation[]) => {
+        const idx = list.findIndex((r) => r.id === bookingId);
+        if (idx === -1) return;
+        list[idx] = {
+          ...list[idx],
+          totalAmount,
+          pricingRevision: {
+            status: pricingRevisionStatus,
+            previousTotalAmount: list[idx].pricingRevision?.previousTotalAmount ?? null,
+            note: list[idx].pricingRevision?.note ?? null,
+          },
+        };
+      };
+      patch(state.reservations);
+      patch(state.filteredReservations);
     });
   },
 });

@@ -1,0 +1,21 @@
+# Never upload secrets or local-only files with `vercel --prod` (Vercel builds from source remotely).
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+*credentials*.json
+
+# Local build output, caches and tooling (rebuilt on Vercel)
+dist
+node_modules
+.cache
+coverage
+.vercel
+.cursor
+.claude
+.DS_Store
+*.log

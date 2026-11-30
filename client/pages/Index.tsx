@@ -1,5 +1,9 @@
 import Layout from "@/components/Layout";
 import MetaHelmet from "@/components/MetaHelmet";
+import {
+  DestinationGridSkeleton,
+  HomeMapSkeleton,
+} from "@/components/ui/page-skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -7,6 +11,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect } from "react";
 import MarinaMap from "@/components/MarinaMap";
+import DockNowLogo from "@/components/DockNowLogo";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   fetchMarinas,
@@ -132,8 +137,9 @@ const Index = () => {
           poster="/images/Sb8LzJvA.jpeg"
           className="absolute inset-0 w-full h-full object-cover scale-105"
         >
+          {/* Disrupting Labs CDN static asset (uploaded via cPanel to public_html/data/docknow/assets/videos/, same layout as optimum-credit). */}
           <source
-            src="https://garbrix.com/navios/assets/videos/dock_now.mp4"
+            src="https://disruptinglabs.com/data/docknow/assets/videos/dock_now.mp4"
             type="video/mp4"
           />
         </video>
@@ -184,7 +190,7 @@ const Index = () => {
                     className="font-black tracking-tighter leading-[0.92]"
                     style={{ fontSize: "clamp(3rem,7.5vw,5.5rem)" }}
                   >
-                    <span className="block text-white">The World's</span>
+                    <span className="block text-white">Book Marina Slips</span>
                     <motion.span
                       initial={{ backgroundPosition: "0% 50%" }}
                       animate={{
@@ -197,15 +203,15 @@ const Index = () => {
                       }}
                       className="block bg-gradient-to-r from-ocean-300 via-white to-ocean-200 bg-[length:220%_auto] bg-clip-text text-transparent"
                     >
-                      Marina Network
+                      Worldwide
                     </motion.span>
                     <span className="block text-white/70">
                       — All in One Place.
                     </span>
                   </h1>
                   <p className="text-lg text-white/50 max-w-md leading-relaxed pt-2">
-                    Discover, compare, and instantly book marina slips across
-                    the globe. Built for every captain.
+                    Find available berths, compare marinas, and reserve your
+                    docking space in minutes.
                   </p>
                 </motion.div>
 
@@ -216,7 +222,7 @@ const Index = () => {
                     className="inline-flex items-center gap-3 bg-gradient-ocean text-white font-bold text-lg rounded-2xl px-10 py-5 shadow-[0_20px_48px_rgba(3,105,161,0.45)] hover:opacity-90 hover:shadow-[0_24px_56px_rgba(3,105,161,0.55)] active:scale-95 transition-all duration-200"
                   >
                     <Search className="w-5 h-5" />
-                    Explore Now
+                    Book a slip now
                     <ArrowRight className="w-5 h-5" />
                   </button>
                 </motion.div>
@@ -358,17 +364,7 @@ const Index = () => {
                   {/* Map area */}
                   <div className="h-[460px] relative">
                     {marinasLoading ? (
-                      <div className="absolute inset-0 flex items-center justify-center bg-navy-900/60">
-                        <motion.div
-                          animate={{ rotate: 360 }}
-                          transition={{
-                            duration: 1.5,
-                            repeat: Infinity,
-                            ease: "linear",
-                          }}
-                          className="w-10 h-10 border-2 border-white/10 border-t-ocean-400 rounded-full"
-                        />
-                      </div>
+                      <HomeMapSkeleton />
                     ) : marinas.length > 0 ? (
                       <MarinaMap
                         marinas={marinas}
@@ -432,16 +428,10 @@ const Index = () => {
           </motion.div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-8">
-            {popularDestinationsLoading
-              ? Array.from({ length: 4 }).map((_, index) => (
-                  <div key={index} className="group">
-                    <div className="relative h-[280px] sm:h-[400px] rounded-[2rem] overflow-hidden mb-4 shadow-xl shadow-navy-200/50 bg-navy-100 animate-pulse" />
-                    <div className="px-2 space-y-2">
-                      <div className="h-4 w-28 bg-navy-100 rounded-full animate-pulse" />
-                    </div>
-                  </div>
-                ))
-              : popularDestinations.slice(0, 4).map((dest, index) => (
+            {popularDestinationsLoading ? (
+              <DestinationGridSkeleton count={4} />
+            ) : (
+              popularDestinations.slice(0, 4).map((dest, index) => (
                   <motion.div
                     key={`${dest.city}-${index}`}
                     initial={{ opacity: 0, scale: 0.95 }}
@@ -491,7 +481,8 @@ const Index = () => {
                       </div>
                     </div>
                   </motion.div>
-                ))}
+                ))
+            )}
           </div>
         </div>
       </section>
@@ -690,11 +681,7 @@ const Index = () => {
                 <div className="relative bg-white/10 backdrop-blur-xl rounded-[2.5rem] p-8 border border-white/20 shadow-2xl max-w-[320px]">
                   <div className="flex items-center gap-4 mb-8">
                     <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
-                      <img
-                        src="https://garbrix.com/navios/assets/images/logo.png"
-                        alt="Dock Now Logo"
-                        className="w-7 h-7 object-contain"
-                      />
+                      <DockNowLogo invert className="w-7 h-7" />
                     </div>
                     <div className="space-y-1">
                       <p className="text-white font-bold">Dock Now App</p>

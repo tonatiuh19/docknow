@@ -2,6 +2,11 @@ import React, { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Anchor, Users, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  parseLocalDate,
+  toDateKey,
+  toLocalDateString,
+} from "@/lib/utils";
 
 interface AvailableSlip {
   id: number;
@@ -28,8 +33,8 @@ interface Props {
   totalSlips: number;
   availability: BookingAvailability | null;
   selectedDateRange: {
-    checkIn: string | null; // ISO string from Redux
-    checkOut: string | null; // ISO string from Redux
+    checkIn: string | null; // YYYY-MM-DD from Redux
+    checkOut: string | null; // YYYY-MM-DD from Redux
   };
   selectedSlip: AvailableSlip | null;
   pricePerDay: number;
@@ -55,12 +60,11 @@ const BookingCalendar: React.FC<Props> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectingCheckOut, setSelectingCheckOut] = useState(false);
 
-  // Convert ISO string dates from Redux to Date objects
   const checkInDate = selectedDateRange.checkIn
-    ? new Date(selectedDateRange.checkIn)
+    ? parseLocalDate(selectedDateRange.checkIn)
     : null;
   const checkOutDate = selectedDateRange.checkOut
-    ? new Date(selectedDateRange.checkOut)
+    ? parseLocalDate(selectedDateRange.checkOut)
     : null;
 
   const today = new Date();
@@ -81,7 +85,7 @@ const BookingCalendar: React.FC<Props> = ({
   const getAvailableSlipsForDate = (date: Date): number => {
     if (!availability) return 0;
 
-    const dateStr = date.toISOString().split("T")[0];
+    const dateStr = toLocalDateString(date);
     const baseSlipCount =
       totalSlips > 0 ? totalSlips : availability.availableSlips.length;
     let availableCount = baseSlipCount;
@@ -91,7 +95,7 @@ const BookingCalendar: React.FC<Props> = ({
 
     // Reduce count for blocked dates
     availability.blockedDates.forEach((blocked) => {
-      if (blocked.date === dateStr) {
+      if (toDateKey(String(blocked.date)) === dateStr) {
         if (!blocked.slipId) {
           hasMarinaWideBlock = true;
           return;
@@ -108,8 +112,15 @@ const BookingCalendar: React.FC<Props> = ({
 
     // Reduce count for booked dates
     availability.bookedDates.forEach((booking) => {
-      const checkIn = new Date(booking.checkIn);
-      const checkOut = new Date(booking.checkOut);
+      if (!booking.checkIn || !booking.checkOut) return;
+      const checkIn = parseLocalDate(booking.checkIn);
+      const checkOut = parseLocalDate(booking.checkOut);
+      if (
+        Number.isNaN(checkIn.getTime()) ||
+        Number.isNaN(checkOut.getTime())
+      ) {
+        return;
+      }
       checkIn.setHours(0, 0, 0, 0);
       checkOut.setHours(0, 0, 0, 0);
       const dateCopy = new Date(date);
@@ -126,9 +137,9 @@ const BookingCalendar: React.FC<Props> = ({
   // Returns true if the date is marina-wide blocked (no slipId means the whole marina is blocked)
   const isMarinaBlockedDate = (date: Date): boolean => {
     if (!availability) return false;
-    const dateStr = date.toISOString().split("T")[0];
+    const dateStr = toLocalDateString(date);
     return availability.blockedDates.some(
-      (b) => b.date === dateStr && !b.slipId,
+      (b) => toDateKey(String(b.date)) === dateStr && !b.slipId,
     );
   };
 

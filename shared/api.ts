@@ -18,6 +18,184 @@ export interface Pagination {
   hasMore: boolean;
 }
 
+/** Server-side DataGrid pagination (page is 1-based). Additive; does not replace Pagination. */
+export interface PaginationInfo {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export type HostClientOrigin = "checkout" | "crm" | "both" | "directory";
+
+/** Keep in sync with hostClientOrigin() in api/index.ts (API cannot runtime-import shared). */
+export function deriveHostClientOrigin(row: {
+  has_crm_booking?: number | string;
+  has_checkout_booking?: number | string;
+}): HostClientOrigin {
+  const crm = Number(row.has_crm_booking || 0) > 0;
+  const checkout = Number(row.has_checkout_booking || 0) > 0;
+  if (crm && checkout) return "both";
+  if (crm) return "crm";
+  if (checkout) return "checkout";
+  return "directory";
+}
+
+export function toPaginationInfo(
+  page: number,
+  limit: number,
+  total: number,
+): PaginationInfo {
+  return {
+    page,
+    limit,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / limit) || 1),
+  };
+}
+
+/**
+ * Parse an optional positive integer (e.g. POST /host/bookings userId).
+ * Keep in sync with the inline copy in api/index.ts (API cannot runtime-import shared).
+ */
+export function parseOptionalPositiveInt(
+  value: unknown,
+): { kind: "omitted" } | { kind: "invalid" } | { kind: "value"; value: number } {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return { kind: "omitted" };
+  }
+  const n =
+    typeof value === "number" ? value : Number.parseInt(String(value).trim(), 10);
+  if (!Number.isInteger(n) || n <= 0) return { kind: "invalid" };
+  return { kind: "value", value: n };
+}
+
+/** Canonical host for first-party static files (apex docknow.com 307s to www). */
+export const DOCKNOW_PUBLIC_ORIGIN = "https://www.docknow.com";
+
+/**
+ * Native apps cannot load site-relative `/marinas/...` image paths.
+ * Keep in sync with toPublicCdnUrl in api/index.ts.
+ */
+export function absolutizePublicAssetUrl(
+  path: string,
+  origin: string = DOCKNOW_PUBLIC_ORIGIN,
+): string {
+  const trimmed = String(path || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("/marinas/") || trimmed.startsWith("/images/")) {
+    const base = origin.replace(/\/$/, "");
+    const host =
+      !base || base === "https://docknow.com"
+        ? DOCKNOW_PUBLIC_ORIGIN
+        : base;
+    return `${host}${trimmed}`;
+  }
+  return trimmed;
+}
+
+export interface HostClientPickerBoat {
+  id: number;
+  name: string;
+  length_meters: number | null;
+  boat_type: string | null;
+}
+
+export function mapHostClientPickerBoats(
+  rows: unknown,
+): HostClientPickerBoat[] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .map((row) => {
+      const r = row as Record<string, unknown>;
+      const id = Number(r.id);
+      const name = String(r.name || "").trim();
+      if (!Number.isInteger(id) || id <= 0 || !name) return null;
+      const lengthRaw = r.length_meters;
+      const length =
+        lengthRaw === undefined || lengthRaw === null || lengthRaw === ""
+          ? null
+          : Number(lengthRaw);
+      return {
+        id,
+        name,
+        length_meters: Number.isFinite(length) ? length : null,
+        boat_type: r.boat_type ? String(r.boat_type) : null,
+      } satisfies HostClientPickerBoat;
+    })
+    .filter((row): row is HostClientPickerBoat => row !== null);
+}
+
+export interface HostClientListItem {
+  id: number;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  created_at: string;
+  total_bookings: number;
+  last_check_in: string | null;
+  marina_names: string | null;
+  origin: HostClientOrigin;
+}
+
+export interface HostClientProfileNote {
+  id: number;
+  marina_id: number;
+  marina_name: string;
+  notes: string | null;
+  updated_at: string | null;
+}
+
+export interface HostClientDetail {
+  id: number;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  created_at: string;
+  profiles: HostClientProfileNote[];
+}
+
+export type HostClientImportRowStatus = "will_create" | "skipped" | "error";
+
+export interface HostClientImportPreviewRow {
+  row_number: number;
+  status: HostClientImportRowStatus;
+  message?: string;
+  display_name: string;
+  email?: string | null;
+  phone?: string | null;
+  badge?: string | null;
+  conflict_entity_id?: number | null;
+}
+
+export interface HostClientImportValidateResponse {
+  success: boolean;
+  error?: string;
+  job_id?: number;
+  expires_at?: string;
+  row_count?: number;
+  will_create_count?: number;
+  skipped_count?: number;
+  error_count?: number;
+  preview_rows?: HostClientImportPreviewRow[];
+}
+
+export interface HostClientImportCommitResultRow {
+  row_number: number;
+  status: "created" | "skipped" | "error";
+  entity_id?: number | null;
+  message?: string;
+}
+
+export interface HostClientImportCommitResponse {
+  success: boolean;
+  error?: string;
+  created_count?: number;
+  skipped_count?: number;
+  error_count?: number;
+  results?: HostClientImportCommitResultRow[];
+}
+
 // Marina related types
 export interface Marina {
   id: number;
@@ -55,6 +233,9 @@ export interface Marina {
   review_count?: number;
   primary_image_url?: string; // cover_image_url from marinas table
   total_images?: number | null;
+  portal_logo_url?: string | null;
+  portal_accent_color?: string | null;
+  host_role?: "primary" | "manager" | "staff";
 }
 
 // Marina search request parameters
@@ -244,6 +425,108 @@ export interface AuthResponse {
 }
 
 // Per-marina service type pricing (from marina_service_type_pricing table)
+export type PricingModel = "flat_slip" | "per_foot_tiered";
+export type DimensionUnit = "feet" | "meters";
+export type SlipSelectionMode = "guest_required" | "host_assigns";
+export type ElectricityBillingMode =
+  | "none"
+  | "post_stay_manual"
+  | "post_stay_metered";
+
+export interface MarinaPricingTierRow {
+  id?: number;
+  length_min_ft: number;
+  length_max_ft: number | null;
+  duration_min_days: number;
+  duration_max_days: number | null;
+  rate_per_foot_usd: number;
+}
+
+export interface MarinaPricingSettings {
+  pricing_model: PricingModel;
+  dimension_unit: DimensionUnit;
+  waive_platform_fee: boolean;
+  tax_rate: number | null;
+  tax_label: string | null;
+  slip_selection: SlipSelectionMode;
+  electricity_rate_per_kwh: number | null;
+  electricity_billing_mode: ElectricityBillingMode;
+  tiers?: MarinaPricingTierRow[];
+  allowed_boat_type_ids?: number[];
+}
+
+export interface BookingQuoteRequest {
+  marinaId: number;
+  boatId: number;
+  checkIn: string;
+  checkOut: string;
+  slipId?: number;
+  serviceType?: BookingServiceType;
+  couponCode?: string;
+}
+
+export interface BookingQuoteBreakdownResponse {
+  pricingModel: PricingModel;
+  lengthFeet: number;
+  nights: number;
+  ratePerFootUsd: number | null;
+  lengthTierLabel: string | null;
+  durationTierLabel: string | null;
+  marinaSubtotal: number;
+  pricePerDay: number;
+  taxLabel: string | null;
+  taxRate: number | null;
+  taxAmount: number;
+  serviceFee: number;
+  discountAmount: number;
+  totalAmount: number;
+  nightlyWithTax: number;
+  slipSelection: SlipSelectionMode;
+  dimensionUnit: DimensionUnit;
+  electricityRatePerKwh: number | null;
+  electricityBillingMode: ElectricityBillingMode;
+  /** Additive: active season for check-in date, if any */
+  seasonName?: string | null;
+  seasonPercentAdjustment?: number | null;
+}
+
+export interface BookingQuoteResponse {
+  success: boolean;
+  breakdown: BookingQuoteBreakdownResponse;
+}
+
+export interface PostStayCharge {
+  id: number;
+  booking_id: number;
+  charge_type: "electricity" | "other";
+  description: string;
+  amount_usd: number;
+  created_at: string;
+}
+
+export type PricingRevisionStatus =
+  | "none"
+  | "pending_guest"
+  | "accepted"
+  | "declined";
+
+export interface BookingPricingRevisionDto {
+  status: PricingRevisionStatus;
+  previousTotalAmount: number | null;
+  note: string | null;
+}
+
+export interface ReviseBookingPricingRequest {
+  lengthMeters?: number;
+  widthMeters?: number;
+  draftMeters?: number;
+  note?: string;
+}
+
+export interface PricingRevisionRespondRequest {
+  action: "accept" | "decline";
+}
+
 export interface MarinaServiceTypePricing {
   service_type: BookingServiceType;
   price_per_day: number;
@@ -279,7 +562,7 @@ export const BOOKING_SERVICE_TYPES: Record<
 
 // Payment related types
 export interface PaymentIntentRequest {
-  userId: number;
+  userId?: number;
   marinaId: number;
   boatId: number;
   slipId?: number;
@@ -316,6 +599,63 @@ export interface SavedPaymentMethod {
 export interface ConfirmBookingRequest {
   bookingId: number;
   paymentIntentId: string;
+}
+
+export interface BookingRequestPayload {
+  marinaId: number;
+  boatId: number;
+  slipId?: number;
+  paymentMethodId: string;
+  checkIn: string;
+  checkOut: string;
+  couponCode?: string;
+  specialRequests?: string;
+  serviceType?: BookingServiceType;
+}
+
+export interface BookingRequestResponse {
+  success: boolean;
+  bookingId: number;
+  totalAmount: number;
+  status: string;
+  hasPendingConflict?: boolean;
+}
+
+export interface DocReviewItemResponse {
+  id: string;
+  type: "file" | "field";
+  fieldId: number;
+  fieldLabel: string;
+  fieldName?: string | null;
+  stepId: number;
+  stepTitle?: string | null;
+  fileName?: string | null;
+  filePath?: string | null;
+  fieldValue?: string | null;
+  isRequired: boolean;
+  reviewStatus: "pending" | "approved" | "rejected";
+  reviewNote?: string | null;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  /** Optional document expiry (YYYY-MM-DD) for file uploads */
+  expiresAt?: string | null;
+}
+
+export interface BookingReviewItemsResponse {
+  success: boolean;
+  items: DocReviewItemResponse[];
+  canConfirm: boolean;
+  bookingStatus?: string;
+}
+
+export interface HostReviewItemRequest {
+  itemType: "file" | "field";
+  itemId: number;
+  action: "approve" | "reject";
+  note?: string;
+  rejectionReason?: string;
+  /** Set/clear file upload expiry when reviewing (YYYY-MM-DD or null) */
+  expiresAt?: string | null;
 }
 
 export interface BookingConfirmationResponse {
@@ -527,3 +867,120 @@ export type SupportTicketsApiResponse = ApiResponse<SupportTicket[]>;
 export type SupportTicketDetailApiResponse = ApiResponse<SupportTicketDetail>;
 export type CreateSupportTicketApiResponse =
   ApiResponse<CreateSupportTicketResponse>;
+
+// ─── In-app notifications ─────────────────────────────────────────────
+export interface InAppNotification {
+  id: number;
+  event_key: string;
+  title: string;
+  body?: string | null;
+  link_url?: string | null;
+  booking_id?: number | null;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface DocReviewSummaryDto {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  requiredTotal: number;
+  requiredApproved: number;
+}
+
+// ─── Host portal branding ─────────────────────────────────────────────
+export interface HostPortalMarina {
+  id: number;
+  name: string;
+  slug: string;
+  city: string;
+  state?: string | null;
+  country: string;
+  portal_logo_url?: string | null;
+  portal_accent_color?: string | null;
+  host_role: "primary" | "manager" | "staff";
+}
+
+export interface HostPortalBrandingResponse {
+  success: boolean;
+  marina: HostPortalMarina;
+}
+
+export interface UpdateHostPortalBrandingRequest {
+  portal_logo_url?: string | null;
+  portal_accent_color?: string | null;
+}
+
+export interface HostPortalMarinasResponse {
+  success: boolean;
+  marinas: HostPortalMarina[];
+}
+
+// ─── Host AI / MCP ────────────────────────────────────────────────────
+export type HostAiChatMessage = { role: "user" | "assistant"; content: string };
+export type HostAiCitation = { type: string; href: string; label?: string };
+export type HostAiChatResponse = {
+  reply: string;
+  citations: HostAiCitation[];
+  tools_used: string[];
+  model?: string;
+  usage?: { input_tokens?: number; output_tokens?: number };
+};
+export type HostAiStatusResponse = {
+  /** ADMIN_AI_ENABLED — Ask + MCP kill switch */
+  enabled: boolean;
+  /** Ask-only: ADMIN_AI_ASK_API_KEY or legacy ANTHROPIC_API_KEY is set (MCP does not require this) */
+  configured: boolean;
+  scope?: string;
+  /** True when this host is primary on ≥ PLATFORM_MCP_MIN_PRIMARY marinas */
+  platform?: boolean;
+  primary_marina_count?: number;
+  platform_min_primary?: number;
+};
+
+// ─── Marina Tasks (re-export) ─────────────────────────────────────────
+export type {
+  MarinaTaskPriority,
+  MarinaWorkflowStatusCategory,
+  MarinaTaskSource,
+  MarinaTaskDepType,
+  MarinaWorkflowStatus,
+  MarinaWorkflowTransition,
+  MarinaWorkflow,
+  MarinaWorkflowsResponse,
+  MarinaTaskWatcher,
+  MarinaTaskChecklistItem,
+  MarinaTaskComment,
+  MarinaTaskEvent,
+  MarinaTaskAttachment,
+  MarinaTaskDependency,
+  MarinaTaskReminderOverride,
+  MarinaTaskListItem,
+  MarinaTaskDetail,
+  MarinaTaskListResponse,
+  MarinaTaskTeamHost,
+  CreateMarinaTaskRequest,
+  PatchMarinaTaskRequest,
+  ConvertSupportTicketToTaskRequest,
+  HostReminderFlowStep,
+  HostReminderFlow,
+  HostReminderFlowsResponse,
+} from "./hostTasks";
+export { allowedStatusIds } from "./hostTasks";
+export type {
+  SlipOccupancyStatus,
+  SlipAlertSeverity,
+  SlipDeviceAdapterType,
+  SlipDeviceStatus,
+  SlipAddonCategory,
+  SlipStudioGuestSummary,
+  SlipStudioBoatSummary,
+  SlipStudioBookingSummary,
+  SlipStudioDeviceSummary,
+  SlipStudioOpsItem,
+  SlipStudioAddonCatalogItem,
+  SlipStudioOpsResponse,
+  SlipStudioMeterReading,
+  SlipDeviceAdapterContract,
+} from "./slipStudio";

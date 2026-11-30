@@ -17,6 +17,7 @@ import { useFormik } from "formik";
 import * as Yup from "yup";
 import Layout from "@/components/Layout";
 import MetaHelmet from "@/components/MetaHelmet";
+import { HelpFaqSkeleton } from "@/components/ui/page-skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -321,9 +322,7 @@ const Help: React.FC = () => {
 
                 {/* All / filtered questions */}
                 {questionsLoading ? (
-                  <div className="flex items-center justify-center py-20">
-                    <Loader2 className="w-8 h-8 text-ocean-400 animate-spin" />
-                  </div>
+                  <HelpFaqSkeleton count={6} />
                 ) : filteredQuestions.length > 0 ? (
                   <div>
                     {(activeCategory || searchTerm) && (

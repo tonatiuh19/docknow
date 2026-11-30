@@ -5,9 +5,11 @@
  */
 
 import React, { useEffect, useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import MetaHelmet from "@/components/MetaHelmet";
+import { MarinaDetailSkeleton } from "@/components/ui/page-skeletons";
+import DockNowLogo from "@/components/DockNowLogo";
 import {
   ArrowLeft,
   Heart,
@@ -43,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import BookingCalendar from "@/components/BookingCalendar";
 import SignInModal from "@/components/SignInModal";
+import MessageMarinaButton from "@/components/conversations/MessageMarinaButton";
 import BookingFlow from "@/components/BookingFlow";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -68,6 +71,7 @@ import {
   BOOKING_SERVICE_TYPES,
   MarinaServiceTypePricing,
 } from "@shared/api";
+import { toLocalDateString } from "@/lib/utils";
 
 // ─── Local types ──────────────────────────────────────────────────────────────
 
@@ -132,6 +136,7 @@ const FALLBACK_IMAGES = [
 const MarinaDetail: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useAppDispatch();
 
   // ── Redux state ──────────────────────────────────────────────────────────
@@ -194,8 +199,8 @@ const MarinaDetail: React.FC = () => {
   }) => {
     dispatch(
       setSelectedDateRange({
-        checkIn: dates.checkIn ? dates.checkIn.toISOString() : null,
-        checkOut: dates.checkOut ? dates.checkOut.toISOString() : null,
+        checkIn: dates.checkIn ? toLocalDateString(dates.checkIn) : null,
+        checkOut: dates.checkOut ? toLocalDateString(dates.checkOut) : null,
       }),
     );
   };
@@ -216,11 +221,14 @@ const MarinaDetail: React.FC = () => {
     }
   };
 
+  const hostAssignsSlip =
+    (marina as any)?.pricingSettings?.slip_selection === "host_assigns";
+
   const canStartBookingFlow =
     selectedServiceType !== null &&
     selectedDateRange.checkIn !== null &&
     selectedDateRange.checkOut !== null &&
-    (selectedServiceType !== "slip" || selectedSlip !== null);
+    (selectedServiceType !== "slip" || hostAssignsSlip || selectedSlip !== null);
 
   const exitBookingFlow = () => {
     setShowBookingFlow(false);
@@ -263,24 +271,7 @@ const MarinaDetail: React.FC = () => {
   if (!marina) {
     // If loading is active OR we just haven't gotten data yet, show spinner
     if (loading || !slug) {
-      return (
-        <div className="min-h-screen bg-white flex items-center justify-center">
-          <motion.div
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="text-center"
-          >
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: "linear" }}
-              className="w-12 h-12 border-4 border-ocean-100 border-t-ocean-600 rounded-full mx-auto mb-4"
-            />
-            <p className="text-gray-500 text-sm font-medium">
-              Loading marina details…
-            </p>
-          </motion.div>
-        </div>
-      );
+      return <MarinaDetailSkeleton />;
     }
     // Loading finished but no marina — not found
     return (
@@ -321,7 +312,13 @@ const MarinaDetail: React.FC = () => {
     (p) => p.service_type === selectedServiceType,
   );
 
-  const requiresSlipSelection = selectedServiceType === "slip";
+  const pricingSettings = (marina as any)?.pricingSettings as
+    | import("@shared/api").MarinaPricingSettings
+    | undefined;
+  const isPerFootPricing = pricingSettings?.pricing_model === "per_foot_tiered";
+
+  const requiresSlipSelection =
+    selectedServiceType === "slip" && !hostAssignsSlip;
 
   const selectedSlipDetails = selectedSlip
     ? (availableSlips.find((s) => s.id === selectedSlip) ?? null)
@@ -344,8 +341,12 @@ const MarinaDetail: React.FC = () => {
       ? pricePerDayForService * bookingDuration
       : 0;
 
-  const serviceFee = totalCost * 0.1;
-  const finalTotal = totalCost + serviceFee;
+  const serviceFee = isPerFootPricing && pricingSettings?.waive_platform_fee
+    ? 0
+    : totalCost * 0.1;
+  const finalTotal = isPerFootPricing
+    ? totalCost
+    : totalCost + serviceFee;
 
   const canReserve =
     selectedServiceType !== null &&
@@ -413,7 +414,9 @@ const MarinaDetail: React.FC = () => {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-white pb-24 lg:pb-0">
+    <div
+      className={`min-h-screen bg-white ${showingFlow ? "" : "pb-24 lg:pb-0"}`}
+    >
       <MetaHelmet
         title={`${marina.name} – ${locationSummary}`}
         description={
@@ -433,11 +436,7 @@ const MarinaDetail: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link to="/" aria-label="DockNow home">
-              <img
-                src="https://garbrix.com/navios/assets/images/logo.png"
-                alt="DockNow"
-                className="h-8 w-auto object-contain invert"
-              />
+              <DockNowLogo invert className="h-8 w-auto" />
             </Link>
 
             <button
@@ -497,7 +496,7 @@ const MarinaDetail: React.FC = () => {
                   ? selectedSlipDetails
                   : {
                       id: 0,
-                      slipNumber: "N/A",
+                      slipNumber: hostAssignsSlip ? "Assigned by marina" : "N/A",
                       length: 0,
                       width: 0,
                       depth: 0,
@@ -508,6 +507,7 @@ const MarinaDetail: React.FC = () => {
               serviceType={selectedServiceType}
               totalCost={finalTotal}
               serviceFee={serviceFee}
+              pricingSettings={pricingSettings}
               user={authUser}
               onBack={() => {
                 exitBookingFlow();
@@ -1039,7 +1039,9 @@ const MarinaDetail: React.FC = () => {
                           <div className="px-3 py-3">
                             <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3 px-2">
                               {selectedServiceType === "slip"
-                                ? "Select dates & slip"
+                                ? hostAssignsSlip
+                                  ? "Select dates"
+                                  : "Select dates & slip"
                                 : "Select your dates"}
                             </p>
                             <BookingCalendar
@@ -1051,7 +1053,7 @@ const MarinaDetail: React.FC = () => {
                               pricePerDay={pricePerDayForService}
                               onDateSelect={handleDateSelect}
                               onSlipSelect={handleSlipSelect}
-                              showSlipSelection={selectedServiceType === "slip"}
+                              showSlipSelection={requiresSlipSelection}
                             />
                           </div>
                         </motion.div>
@@ -1069,31 +1071,54 @@ const MarinaDetail: React.FC = () => {
                             <Separator />
                             <div className="px-6 py-5 space-y-4">
                               <div className="space-y-3 text-sm">
-                                <div className="flex justify-between text-gray-600">
-                                  <span>
-                                    ${pricePerDayForService.toFixed(2)} ×{" "}
-                                    {bookingDuration}{" "}
-                                    {bookingDuration === 1 ? "night" : "nights"}
-                                  </span>
-                                  <span>
-                                    $
-                                    {(
-                                      pricePerDayForService * bookingDuration
-                                    ).toFixed(2)}
-                                  </span>
-                                </div>
-                                <div className="flex justify-between text-gray-600">
-                                  <span className="flex items-center gap-1">
-                                    Service fee
-                                    <Info className="h-3.5 w-3.5 text-gray-400" />
-                                  </span>
-                                  <span>${serviceFee.toFixed(2)}</span>
-                                </div>
+                                {isPerFootPricing ? (
+                                  <>
+                                    <p className="text-gray-600">
+                                      Rate based on your boat length and stay
+                                      duration. Final price (+ IVA) is calculated
+                                      after you select your vessel.
+                                    </p>
+                                    {pricingSettings?.electricity_rate_per_kwh ? (
+                                      <p className="text-xs text-gray-500">
+                                        Electricity billed separately at $
+                                        {Number(
+                                          pricingSettings.electricity_rate_per_kwh,
+                                        ).toFixed(2)}
+                                        /kWh after your stay.
+                                      </p>
+                                    ) : null}
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="flex justify-between text-gray-600">
+                                      <span>
+                                        ${pricePerDayForService.toFixed(2)} ×{" "}
+                                        {bookingDuration}{" "}
+                                        {bookingDuration === 1 ? "night" : "nights"}
+                                      </span>
+                                      <span>
+                                        $
+                                        {(
+                                          pricePerDayForService * bookingDuration
+                                        ).toFixed(2)}
+                                      </span>
+                                    </div>
+                                    <div className="flex justify-between text-gray-600">
+                                      <span className="flex items-center gap-1">
+                                        Service fee
+                                        <Info className="h-3.5 w-3.5 text-gray-400" />
+                                      </span>
+                                      <span>${serviceFee.toFixed(2)}</span>
+                                    </div>
+                                  </>
+                                )}
                                 <Separator />
-                                <div className="flex justify-between font-bold text-base text-gray-900">
-                                  <span>Total</span>
-                                  <span>${finalTotal.toFixed(2)}</span>
-                                </div>
+                                {!isPerFootPricing && (
+                                  <div className="flex justify-between font-bold text-base text-gray-900">
+                                    <span>Total</span>
+                                    <span>${finalTotal.toFixed(2)}</span>
+                                  </div>
+                                )}
                               </div>
 
                               <button
@@ -1159,6 +1184,13 @@ const MarinaDetail: React.FC = () => {
                       </div>
                     ))}
                   </div>
+                  {!isDirectoryOnly && (
+                    <MessageMarinaButton
+                      marinaId={marina.id}
+                      marinaName={marina.name}
+                      onRequireSignIn={() => setShowSignInModal(true)}
+                    />
+                  )}
                 </motion.div>
               </div>
             </div>
@@ -1295,6 +1327,7 @@ const MarinaDetail: React.FC = () => {
         isOpen={showSignInModal}
         onClose={() => setShowSignInModal(false)}
         onSuccess={handleAuthSuccess}
+        returnTo={`${location.pathname}${location.search}`}
       />
     </div>
   );

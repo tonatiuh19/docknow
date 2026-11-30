@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import { useOptionalAuth, useOptionalClerk } from "@/lib/clerkHooks";
 import {
   X,
   Mail,
@@ -25,11 +27,25 @@ import {
   verifyGuestCode,
   clearError,
 } from "@/store/slices/authSlice";
+import ClerkOAuthButtons from "@/components/ClerkOAuthButtons";
+import { isClerkEnabled } from "@/lib/clerk";
+import { fetchServerClerkConfigured } from "@/lib/clerkServerConfig";
+import {
+  clearClerkSessionAfterFailedResume,
+  clerkResumePath,
+  resumeClerkGuestSession,
+} from "@/utils/clerkGuestSync";
+import {
+  clearGuestIntentionalLogout,
+  shouldSkipClerkGuestResume,
+} from "@/utils/guestSessionLogout";
 
 interface SignInModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (user: any) => void;
+  returnTo?: string;
+  forceOpen?: boolean;
 }
 
 type Step = "email" | "verify" | "register";
@@ -38,13 +54,23 @@ const SignInModal: React.FC<SignInModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  returnTo,
+  forceOpen = false,
 }) => {
   const dispatch = useAppDispatch();
-  const { userId, userExists, isLoading, error, user, isAuthenticated } =
+  const navigate = useNavigate();
+  // Safe without a Clerk key (no <ClerkProvider>): see lib/clerkHooks.ts.
+  const clerk = useOptionalClerk();
+  const { isLoaded: clerkLoaded, isSignedIn, getToken } = useOptionalAuth();
+  const clerkResumeAttemptedRef = useRef(false);
+  const { userId, userExists, hasSocialLogin, isLoading, error, user, isAuthenticated } =
     useAppSelector((state) => state.auth);
 
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
+  const [socialHint, setSocialHint] = useState(false);
+  const [serverClerkOk, setServerClerkOk] = useState(false);
+  const googleSignInAvailable = isClerkEnabled && serverClerkOk;
   const [code, setCode] = useState(["", "", "", "", "", ""]);
   const [userInfo, setUserInfo] = useState({
     name: "",
@@ -62,6 +88,20 @@ const SignInModal: React.FC<SignInModalProps> = ({
     }
   }, [isOpen, dispatch]);
 
+  useEffect(() => {
+    if (!isOpen || !isClerkEnabled) {
+      setServerClerkOk(false);
+      return;
+    }
+    let cancelled = false;
+    void fetchServerClerkConfigured().then((ok) => {
+      if (!cancelled) setServerClerkOk(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
   // Handle successful authentication
   useEffect(() => {
     if (isOpen && isAuthenticated && user) {
@@ -69,18 +109,78 @@ const SignInModal: React.FC<SignInModalProps> = ({
     }
   }, [isOpen, isAuthenticated, user, onSuccess]);
 
+  // Resume Clerk session when modal opens after OAuth redirect landed on sign-in
+  useEffect(() => {
+    if (!isOpen || !googleSignInAvailable || isAuthenticated) return;
+    const intentionalLogout = shouldSkipClerkGuestResume();
+    if (
+      !clerkLoaded ||
+      !isSignedIn ||
+      clerkResumeAttemptedRef.current ||
+      intentionalLogout
+    ) {
+      if (intentionalLogout) {
+        clearGuestIntentionalLogout();
+        clerkResumeAttemptedRef.current = true;
+      }
+      return;
+    }
+
+    clerkResumeAttemptedRef.current = true;
+    const resolvedReturnTo =
+      returnTo ?? `${window.location.pathname}${window.location.search}`;
+
+    void resumeClerkGuestSession({
+      dispatch,
+      getToken,
+      returnTo: resolvedReturnTo,
+    }).then(async (resumed) => {
+      if (resumed.ok) {
+        const path = clerkResumePath(resumed);
+        if (path) {
+          navigate(path, { replace: true });
+          onSuccess(user);
+        }
+        return;
+      }
+      await clearClerkSessionAfterFailedResume(clerk, "sync_failed");
+      clerkResumeAttemptedRef.current = false;
+    });
+  }, [
+    clerk,
+    clerkLoaded,
+    dispatch,
+    getToken,
+    googleSignInAvailable,
+    isAuthenticated,
+    isOpen,
+    isSignedIn,
+    navigate,
+    onSuccess,
+    returnTo,
+    user,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      clerkResumeAttemptedRef.current = false;
+    }
+  }, [isOpen]);
+
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const result = await dispatch(checkGuest(email));
 
     if (checkGuest.fulfilled.match(result)) {
+      if (result.payload.hasSocialLogin && googleSignInAvailable) {
+        setSocialHint(true);
+        // Still allow email OTP as an alternative; do not block submit path entirely.
+      }
       if (result.payload.exists && result.payload.userId) {
-        // User exists - send code and go to verify
         await dispatch(sendGuestCode({ userId: result.payload.userId, email }));
         setStep("verify");
       } else {
-        // User doesn't exist - go to register step
         setStep("register");
       }
     }
@@ -241,6 +341,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
   const handleReset = () => {
     setStep("email");
     setEmail("");
+    setSocialHint(false);
     setCode(["", "", "", "", "", ""]);
     setUserInfo({ name: "", phone: "", dateOfBirth: "", countryCode: "US" });
     setPhoneError("");
@@ -267,15 +368,18 @@ const SignInModal: React.FC<SignInModalProps> = ({
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
             className="relative bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
           >
             {/* Header with gradient */}
             <div className="bg-gradient-to-r from-ocean-600 to-ocean-700 p-6 text-white">
-              <button
-                onClick={onClose}
-                className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors"
-              >
-                <X className="h-6 w-6" />
-              </button>
+              {!forceOpen ? (
+                <button
+                  onClick={onClose}
+                  className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors"
+                >
+                  <X className="h-6 w-6" />
+                </button>
+              ) : null}
 
               <div className="flex items-center gap-3 mb-2">
                 <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
@@ -322,13 +426,22 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         id="email"
                         type="email"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (socialHint) setSocialHint(false);
+                        }}
                         placeholder="you@example.com"
                         className="mt-2 h-12"
                         required
                         autoFocus
                       />
                     </div>
+
+                    {(socialHint || hasSocialLogin) && googleSignInAvailable ? (
+                      <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm text-primary">
+                        This account uses Google sign-in. Continue with Google below.
+                      </div>
+                    ) : null}
 
                     {error && (
                       <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
@@ -350,6 +463,26 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         <>Continue with email</>
                       )}
                     </Button>
+
+                    {googleSignInAvailable ? (
+                      <>
+                        <div className="relative py-1">
+                          <div className="absolute inset-0 flex items-center">
+                            <span className="w-full border-t border-gray-200" />
+                          </div>
+                          <div className="relative flex justify-center text-xs uppercase">
+                            <span className="bg-white px-3 text-gray-400 tracking-wide">
+                              or continue with
+                            </span>
+                          </div>
+                        </div>
+                        <ClerkOAuthButtons
+                          onSuccess={() => onSuccess(user)}
+                          returnTo={returnTo}
+                          disabled={isLoading}
+                        />
+                      </>
+                    ) : null}
 
                     <div className="p-3 bg-ocean-50 border border-ocean-200 rounded-lg">
                       <p className="text-xs text-gray-700 leading-relaxed">

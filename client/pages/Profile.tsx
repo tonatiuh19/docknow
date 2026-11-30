@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { motion } from "framer-motion";
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import Layout from "@/components/Layout";
 import MetaHelmet from "@/components/MetaHelmet";
+import { ProfilePageSkeleton } from "@/components/ui/page-skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +38,7 @@ import {
   clearUpdateSuccess,
 } from "@/store/slices/profileSlice";
 import { parsePhoneNumber, CountryCode } from "libphonenumber-js";
+import { guestNeedsProfileCompletion } from "@shared/clerkAuth";
 
 const validationSchema = Yup.object({
   full_name: Yup.string()
@@ -62,6 +65,7 @@ const validationSchema = Yup.object({
 
 const Profile = () => {
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
   const { profile, isLoading, isUpdating, error, updateSuccess } =
     useAppSelector((state) => state.profile);
@@ -70,21 +74,33 @@ const Profile = () => {
     dispatch(fetchProfile());
   }, [dispatch]);
 
+  const [searchParams] = useSearchParams();
+  const showCompleteBanner = searchParams.get("completeProfile") === "1";
+  const postCompleteReturnTo = searchParams.get("returnTo");
+
   // Debug: Log profile data when it changes
   useEffect(() => {
     if (profile) {
-      console.log("Profile data loaded:", profile);
+      /* profile loaded */
     }
   }, [profile]);
 
   useEffect(() => {
-    if (updateSuccess) {
-      const timer = setTimeout(() => {
-        dispatch(clearUpdateSuccess());
-      }, 5000);
-      return () => clearTimeout(timer);
+    if (!updateSuccess || !profile) return;
+    const timer = setTimeout(() => {
+      dispatch(clearUpdateSuccess());
+    }, 5000);
+
+    if (
+      showCompleteBanner &&
+      postCompleteReturnTo?.startsWith("/") &&
+      !guestNeedsProfileCompletion(profile)
+    ) {
+      navigate(postCompleteReturnTo, { replace: true });
     }
-  }, [updateSuccess, dispatch]);
+
+    return () => clearTimeout(timer);
+  }, [updateSuccess, dispatch, profile, showCompleteBanner, postCompleteReturnTo, navigate]);
 
   // Combine phone_code and phone into international format
   const getFullPhoneNumber = () => {
@@ -183,23 +199,12 @@ const Profile = () => {
   if (isLoading) {
     return (
       <Layout>
-        <div className="min-h-screen flex items-center justify-center bg-gray-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center"
-          >
-            <div className="w-16 h-16 bg-ocean-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Loader2 className="h-8 w-8 text-ocean-600 animate-spin" />
-            </div>
-            <h2 className="text-xl font-semibold text-gray-900 mb-2">
-              Loading profile...
-            </h2>
-            <p className="text-gray-600">
-              Please wait while we fetch your data.
-            </p>
-          </motion.div>
-        </div>
+        <MetaHelmet
+          title="Profile Settings - DockNow"
+          description="Update your profile information"
+          noindex
+        />
+        <ProfilePageSkeleton />
       </Layout>
     );
   }
@@ -256,6 +261,16 @@ const Profile = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
           >
+            {showCompleteBanner ? (
+              <Alert className="mb-8 border-primary/20 bg-primary/5">
+                <AlertCircle className="h-4 w-4 text-primary" />
+                <AlertDescription className="text-foreground">
+                  Complete your phone, date of birth, and country to finish setting up
+                  your account for booking.
+                </AlertDescription>
+              </Alert>
+            ) : null}
+
             {/* Success Alert */}
             {updateSuccess && (
               <motion.div

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays,
   addMonths,
@@ -7,7 +7,6 @@ import {
   endOfWeek,
   format,
   isSameDay,
-  isWithinInterval,
   parseISO,
   startOfDay,
   startOfMonth,
@@ -18,23 +17,54 @@ import {
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { motion } from "framer-motion";
-import { Calendar, CalendarDays, Clock3, Lock, Plus } from "lucide-react";
+import { CalendarDays, Lock, Plus, Ship, AlertCircle, Anchor, ArrowRight } from "lucide-react";
+import { type FmmConciergeSession } from "@shared/fmm";
+import AdminErrorMessage from "@/components/admin/AdminErrorMessage";
 import AdminLayout from "@/components/admin/AdminLayout";
+import AdminSectionCard from "@/components/admin/AdminSectionCard";
+import AdminBookingsCalendar, {
+  type AdminCalendarEvent,
+  type AdminCalendarEventFocus,
+} from "@/components/admin/AdminBookingsCalendar";
+import BookingDetailPanel from "@/components/admin/BookingDetailPanel";
+import BlockDatePanel from "@/components/admin/BlockDatePanel";
+import ManualBookingPanel from "@/components/admin/ManualBookingPanel";
 import MetaHelmet from "@/components/MetaHelmet";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  createHostBlockedDate,
+  createHostManualBooking,
+  downloadHostFmmPdf,
+  fetchHostBlockedDates,
+  fetchHostBookings,
+  fetchHostBookingSubmissions,
+  fetchHostFmmSession,
+  fetchHostMarinasForBookings,
+  fetchHostReviewItems,
+  reviewHostBookingItem,
+  confirmHostBookingAndCharge,
+  sendHostDocumentReminder,
+  fetchHostSlipsForBookings,
+  assignHostBookingSlip,
+  reviseHostBookingPricing,
+  fetchPostStayCharges,
+  createPostStayCharge,
+  setFilters,
+  clearHostSubmissions,
+  clearHostReviewItems,
+  type HostSubmissionUpload,
+} from "@/store/slices/adminBookingsSlice";
+import {
+  clearClientPicker,
+  fetchHostClientPickerBoats,
+} from "@/store/slices/adminClientsSlice";
+import {
+  selectSelectedPortalMarina,
+} from "@/store/slices/hostPortalSlice";
 import {
   Select,
   SelectContent,
@@ -42,45 +72,43 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import {
-  createHostBlockedDate,
-  fetchHostBlockedDates,
-  fetchHostBookings,
-  fetchHostMarinasForBookings,
-  fetchHostSlipsForBookings,
-  setFilters,
-} from "@/store/slices/adminBookingsSlice";
+import type { HostClientListItem } from "@shared/api";
+import { useAppLocale } from "@/i18n/useAppLocale";
+import { dateFnsLocaleFor } from "@/i18n/format";
+import type { TFunction } from "i18next";
 
 type ViewMode = "day" | "week" | "month";
 
-const blockDateSchema = Yup.object({
-  marinaId: Yup.number().required("Marina is required"),
-  startDate: Yup.string().required("Start date is required"),
+type KpiFilterKey = "all" | "pending_approval" | "check_ins" | "blocked";
+
+function createBlockDateSchema(t: TFunction) {
+  return Yup.object({
+    marinaId: Yup.number().required(t("validation.marinaRequired")),
+    startDate: Yup.string().required(t("validation.startDateRequired")),
   endDate: Yup.string()
-    .required("End date is required")
+      .required(t("validation.endDateRequired"))
     .test(
       "end-after-start",
-      "End date must be on or after start date",
+        t("validation.endDateAfterStart"),
       function (value) {
         const { startDate } = this.parent;
         if (!startDate || !value) return true;
         return new Date(value) >= new Date(startDate);
       },
     ),
-  reason: Yup.string().trim().required("Reason is required").max(255),
+    reason: Yup.string().trim().required(t("validation.reasonRequired")).max(255),
   startTime: Yup.string().when("isAllDay", {
     is: false,
-    then: (schema) => schema.required("Start time is required"),
+      then: (schema) => schema.required(t("validation.startTimeRequired")),
   }),
   endTime: Yup.string().when("isAllDay", {
     is: false,
     then: (schema) =>
       schema
-        .required("End time is required")
+          .required(t("validation.endTimeRequired"))
         .test(
           "end-time-after-start-time",
-          "End time must be after start time",
+            t("validation.endTimeAfterStart"),
           function (value) {
             const { startTime, isAllDay } = this.parent;
             if (isAllDay || !startTime || !value) return true;
@@ -89,8 +117,64 @@ const blockDateSchema = Yup.object({
         ),
   }),
 });
+}
+
+function createManualBookingSchema(t: TFunction) {
+  return Yup.object({
+    marinaId: Yup.string().required(t("validation.marinaRequired")),
+    slipId: Yup.string().optional(),
+    checkIn: Yup.string().required(t("validation.checkInRequired")),
+    checkOut: Yup.string()
+      .required(t("validation.checkOutRequired"))
+      .test(
+        "checkout-after-checkin",
+        t("validation.checkOutAfterCheckIn"),
+        function (value) {
+          const { checkIn } = this.parent;
+          if (!checkIn || !value) return true;
+          return new Date(value) > new Date(checkIn);
+        },
+      ),
+    guestUserId: Yup.number()
+      .transform((value, original) =>
+        original === "" || original === null || original === undefined
+          ? undefined
+          : value,
+      )
+      .required(t("validation.selectRegisteredClient")),
+    guestName: Yup.string().trim().required(t("validation.guestNameRequired")),
+    guestEmail: Yup.string()
+      .trim()
+      .email(t("validation.validEmail"))
+      .required(t("validation.guestEmailRequired")),
+    guestPhone: Yup.string().trim(),
+    boatId: Yup.string(),
+    boatName: Yup.string().trim().required(t("validation.boatNameRequired")),
+    boatLengthMeters: Yup.number()
+      .typeError(t("validation.boatLengthRequired"))
+      .positive(t("validation.boatLengthPositive"))
+      .required(t("validation.boatLengthRequired")),
+    pricePerDay: Yup.number()
+      .transform((value, original) =>
+        original === "" || original === null || original === undefined
+          ? undefined
+          : value,
+      )
+      .min(0, t("validation.rateNonNegative"))
+      .optional(),
+    notes: Yup.string().trim().max(1000),
+  });
+}
 
 const AdminBookings = () => {
+  const {
+    t,
+    appLocale,
+    formatAdminDate,
+  } = useAppLocale();
+  const dateFnsLocale = dateFnsLocaleFor(appLocale);
+  const blockDateSchema = useMemo(() => createBlockDateSchema(t), [t]);
+  const manualBookingSchema = useMemo(() => createManualBookingSchema(t), [t]);
   const dispatch = useAppDispatch();
   const {
     bookings,
@@ -99,21 +183,52 @@ const AdminBookings = () => {
     slips,
     isLoading,
     creatingBlock,
+    creatingBooking,
     error,
     filters,
+    submissions: preCheckoutSubmissions,
+    submissionsLoading,
+    submissionsError,
+    reviewItems,
+    reviewItemsLoading,
+    reviewItemsError,
+    canConfirmBooking,
+    confirmingBooking,
+    confirmBookingError,
+    reviewingItemId,
+    sendingDocumentReminder,
+    documentReminderError,
+    documentReminderSuccess,
+    postStayCharges,
+    assigningSlip,
+    revisingPricing,
+    addingPostStayCharge,
   } = useAppSelector((state) => state.adminBookings);
+  const sessionToken = useAppSelector((state) => state.hostAuth.sessionToken);
+  const pickerBoats = useAppSelector(
+    (state) => state.adminClients.picker.boats,
+  );
+  const pickerBoatsLoading = useAppSelector(
+    (state) => state.adminClients.picker.boatsLoading,
+  );
+  const selectedPortalMarina = useAppSelector(selectSelectedPortalMarina);
 
   const [viewMode, setViewMode] = useState<ViewMode>("month");
   const [cursorDate, setCursorDate] = useState(new Date());
+  const [eventFocus, setEventFocus] = useState<AdminCalendarEventFocus>("all");
+  const [calendarFocusDay, setCalendarFocusDay] = useState<Date | undefined>();
+  const blockedSectionRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [isBlockModalOpen, setIsBlockModalOpen] = useState(false);
+  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState(1);
   const [selectedBookingId, setSelectedBookingId] = useState<number | null>(
     null,
   );
+  const [fmmSession, setFmmSession] = useState<FmmConciergeSession | null>(null);
+  const [fmmLoading, setFmmLoading] = useState(false);
 
   useEffect(() => {
-    dispatch(fetchHostBookings());
     dispatch(fetchHostBlockedDates(undefined));
     dispatch(fetchHostMarinasForBookings());
     dispatch(fetchHostSlipsForBookings(undefined));
@@ -132,7 +247,7 @@ const AdminBookings = () => {
     },
     validationSchema: blockDateSchema,
     onSubmit: async (values, { resetForm }) => {
-      await dispatch(
+      const result = await dispatch(
         createHostBlockedDate({
           marinaId: Number(values.marinaId),
           slipId: values.slipId ? Number(values.slipId) : null,
@@ -144,36 +259,160 @@ const AdminBookings = () => {
           endTime: values.isAllDay ? undefined : values.endTime,
         }),
       );
-      await dispatch(fetchHostBlockedDates(undefined));
-      setIsBlockModalOpen(false);
-      setWizardStep(1);
-      resetForm();
+      if (createHostBlockedDate.fulfilled.match(result)) {
+        await dispatch(fetchHostBlockedDates(undefined));
+        setIsBlockModalOpen(false);
+        setWizardStep(1);
+        resetForm();
+      }
+    },
+  });
+
+  const bookingFormik = useFormik({
+    initialValues: {
+      marinaId: "",
+      slipId: "",
+      checkIn: format(new Date(), "yyyy-MM-dd"),
+      checkOut: format(addDays(new Date(), 1), "yyyy-MM-dd"),
+      guestUserId: "" as number | "",
+      guestName: "",
+      guestEmail: "",
+      guestPhone: "",
+      boatId: "",
+      boatName: "",
+      boatLengthMeters: "",
+      boatWidthMeters: "",
+      boatDraftMeters: "",
+      pricePerDay: "",
+      notes: "",
+    },
+    validationSchema: manualBookingSchema,
+    onSubmit: async (values, { resetForm, setFieldError }) => {
+      const marina = marinas.find((m) => String(m.id) === values.marinaId);
+      const hostAssigns = marina?.slip_selection === "host_assigns";
+      if (!hostAssigns && !values.slipId) {
+        setFieldError("slipId", t("validation.slipRequired"));
+        return;
+      }
+      const result = await dispatch(
+        createHostManualBooking({
+          marinaId: Number(values.marinaId),
+          ...(values.slipId ? { slipId: Number(values.slipId) } : {}),
+          checkIn: values.checkIn,
+          checkOut: values.checkOut,
+          guestName: values.guestName.trim(),
+          guestEmail: values.guestEmail.trim(),
+          guestPhone: values.guestPhone.trim() || undefined,
+          userId: Number(values.guestUserId),
+          boatName: values.boatName.trim(),
+          boatLengthMeters: Number(values.boatLengthMeters),
+          ...(values.boatWidthMeters
+            ? { boatWidthMeters: Number(values.boatWidthMeters) }
+            : {}),
+          ...(values.boatDraftMeters
+            ? { boatDraftMeters: Number(values.boatDraftMeters) }
+            : {}),
+          pricePerDay: values.pricePerDay
+            ? Number(values.pricePerDay)
+            : undefined,
+          notes: values.notes.trim() || undefined,
+        }),
+      );
+      if (createHostManualBooking.fulfilled.match(result)) {
+        const marinaParam =
+          filters.marinaId === "all" ? undefined : Number(filters.marinaId);
+        await dispatch(
+          fetchHostBookings({
+            marinaId: marinaParam,
+          }),
+        );
+        setIsBookingModalOpen(false);
+        resetForm();
+      }
     },
   });
 
   useEffect(() => {
-    if (blockFormik.values.marinaId) {
+    const marinaParam =
+      filters.marinaId === "all" ? undefined : Number(filters.marinaId);
+    dispatch(
+      fetchHostBookings({
+        marinaId: marinaParam,
+      }),
+    );
+  }, [dispatch, filters.marinaId]);
+
+  useEffect(() => {
+    if (!selectedPortalMarina?.id) return;
+    const marinaValue = String(selectedPortalMarina.id);
+    if (filters.marinaId !== marinaValue) {
+      dispatch(setFilters({ marinaId: marinaValue }));
+      dispatch(fetchHostBlockedDates({ marinaId: selectedPortalMarina.id }));
+    }
+  }, [dispatch, filters.marinaId, selectedPortalMarina?.id]);
+
+  useEffect(() => {
+    const marinaId =
+      blockFormik.values.marinaId || bookingFormik.values.marinaId;
+    if (marinaId) {
       dispatch(
         fetchHostSlipsForBookings({
-          marinaId: Number(blockFormik.values.marinaId),
+          marinaId: Number(marinaId),
         }),
       );
     }
-  }, [blockFormik.values.marinaId, dispatch]);
+  }, [blockFormik.values.marinaId, bookingFormik.values.marinaId, dispatch]);
 
-  const filteredBookings = useMemo(() => {
+  useEffect(() => {
+    if (!isBookingModalOpen) return;
+    const userId = Number(bookingFormik.values.guestUserId);
+    if (!Number.isInteger(userId) || userId <= 0) return;
+    dispatch(fetchHostClientPickerBoats(userId));
+  }, [dispatch, isBookingModalOpen, bookingFormik.values.guestUserId]);
+
+  useEffect(() => {
+    if (!isBookingModalOpen) return;
+    if (!bookingFormik.values.guestUserId || pickerBoatsLoading) return;
+    if (bookingFormik.values.boatName || bookingFormik.values.boatId) return;
+    if (pickerBoats.length !== 1) return;
+    const boat = pickerBoats[0];
+    bookingFormik.setFieldValue("boatId", String(boat.id));
+    bookingFormik.setFieldValue("boatName", boat.name);
+    bookingFormik.setFieldValue(
+      "boatLengthMeters",
+      boat.length_meters != null ? String(boat.length_meters) : "",
+    );
+  }, [
+    isBookingModalOpen,
+    bookingFormik.values.guestUserId,
+    bookingFormik.values.boatName,
+    bookingFormik.values.boatId,
+    pickerBoats,
+    pickerBoatsLoading,
+  ]);
+
+  const applySelectedClient = (client: HostClientListItem) => {
+    bookingFormik.setFieldValue("guestUserId", client.id);
+    bookingFormik.setFieldTouched("guestUserId", true);
+    bookingFormik.setFieldValue("guestName", client.full_name);
+    bookingFormik.setFieldValue("guestEmail", client.email);
+    bookingFormik.setFieldValue("guestPhone", client.phone || "");
+    bookingFormik.setFieldValue("boatId", "");
+    bookingFormik.setFieldValue("boatName", "");
+    bookingFormik.setFieldValue("boatLengthMeters", "");
+  };
+
+  const scopeBookings = useMemo(() => {
     return bookings.filter((booking) => {
       const matchesSearch =
         booking.guest_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         booking.marina_name?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesStatus =
-        filters.status === "all" || booking.status === filters.status;
       const matchesMarina =
         filters.marinaId === "all" ||
         String(booking.marina_id) === filters.marinaId;
-      return matchesSearch && matchesStatus && matchesMarina;
+      return matchesSearch && matchesMarina;
     });
-  }, [bookings, searchTerm, filters.status, filters.marinaId]);
+  }, [bookings, searchTerm, filters.marinaId]);
 
   const filteredBlockedDates = useMemo(() => {
     return blockedDates.filter((item) => {
@@ -187,28 +426,103 @@ const AdminBookings = () => {
     return bookings.find((booking) => booking.id === selectedBookingId) || null;
   }, [bookings, selectedBookingId]);
 
-  const eventsByDay = useMemo(() => {
-    type CalendarEvent = {
-      id: string;
-      label: string;
-      type: "booking" | "blocked";
-      bookingId?: number;
+  useEffect(() => {
+    if (!selectedBooking?.id || !sessionToken) {
+      dispatch(clearHostSubmissions());
+      dispatch(clearHostReviewItems());
+      setFmmSession(null);
+      setFmmLoading(false);
+      return;
+    }
+
+    let isCancelled = false;
+    dispatch(fetchHostBookingSubmissions(selectedBooking.id));
+    dispatch(fetchHostReviewItems(selectedBooking.id));
+    dispatch(fetchPostStayCharges(selectedBooking.id));
+
+    const fetchFmm = async () => {
+      setFmmLoading(true);
+      try {
+        const result = await dispatch(fetchHostFmmSession(selectedBooking.id));
+        if (!isCancelled) {
+          if (fetchHostFmmSession.fulfilled.match(result)) {
+            setFmmSession(result.payload as FmmConciergeSession | null);
+          } else {
+            setFmmSession(null);
+          }
+        }
+      } catch {
+        if (!isCancelled) setFmmSession(null);
+      } finally {
+        if (!isCancelled) setFmmLoading(false);
+      }
     };
 
-    const map = new Map<string, Array<CalendarEvent>>();
+    fetchFmm();
+    return () => {
+      isCancelled = true;
+    };
+  }, [selectedBooking?.id, sessionToken, dispatch]);
 
-    filteredBookings.forEach((booking) => {
+  const selectedBookingMarinaSlips = useMemo(() => {
+    if (!selectedBooking?.marina_id) return [];
+    return slips
+      .filter((s) => s.marina_id === selectedBooking.marina_id)
+      .map((s) => ({ id: s.id, slip_number: s.slip_number }));
+  }, [slips, selectedBooking?.marina_id]);
+
+  const uploadedFiles = useMemo(() => {
+    const dedup = new Map<string, HostSubmissionUpload & { step_name?: string }>();
+    preCheckoutSubmissions.forEach((submission) => {
+      (submission.uploads || []).forEach((upload) => {
+        const dedupKey = `${upload.id}-${upload.file_path}`;
+        if (!dedup.has(dedupKey)) {
+          dedup.set(dedupKey, {
+            ...upload,
+            step_name: submission.step_name,
+          });
+        }
+      });
+    });
+    return Array.from(dedup.values());
+  }, [preCheckoutSubmissions]);
+
+  const eventsByDay = useMemo(() => {
+    const map = new Map<string, AdminCalendarEvent[]>();
+
+    scopeBookings.forEach((booking) => {
       const start = parseISO(booking.check_in_date);
       const end = parseISO(booking.check_out_date);
       let current = startOfDay(start);
       while (current <= end) {
         const key = format(current, "yyyy-MM-dd");
         const list = map.get(key) || [];
+        const isCheckIn = isSameDay(current, start);
+        const isCheckOut = isSameDay(current, end);
         list.push({
           id: `booking-${booking.id}-${key}`,
-          label: `${booking.guest_name} · #${booking.id}`,
+          label:
+            booking.booking_origin === "crm"
+              ? t("admin.bookings.blocked.manualBookingLabel", {
+                  guest: booking.guest_name,
+                  id: booking.id,
+                })
+              : t("admin.bookings.blocked.bookingLabel", {
+                  guest: booking.guest_name,
+                  id: booking.id,
+                }),
           type: "booking",
           bookingId: booking.id,
+          status: booking.status,
+          guestName: booking.guest_name,
+          marinaName: booking.marina_name,
+          slipNumber: booking.slip_number,
+          boatName: booking.boat_name,
+          boatLength: booking.boat_length,
+          boatType: booking.boat_type,
+          totalDays: booking.total_days,
+          isCheckIn,
+          isCheckOut,
         });
         map.set(key, list);
         current = addDays(current, 1);
@@ -220,14 +534,22 @@ const AdminBookings = () => {
       const list = map.get(key) || [];
       list.push({
         id: `blocked-${block.id}`,
-        label: `Blocked · ${block.reason}`,
+        label: t("admin.bookings.blocked.blockedLabel", {
+          reason: block.reason,
+        }),
         type: "blocked",
+        blockReason: block.reason,
+        marinaName: block.marina_name,
+        slipNumber: block.slip_number,
+        blockTime: block.is_all_day
+          ? t("admin.bookings.blocked.allDay")
+          : `${block.start_time || "--"} – ${block.end_time || "--"}`,
       });
       map.set(key, list);
     });
 
     return map;
-  }, [filteredBookings, filteredBlockedDates]);
+  }, [scopeBookings, filteredBlockedDates, t]);
 
   const visibleDays = useMemo(() => {
     if (viewMode === "day") {
@@ -267,97 +589,303 @@ const AdminBookings = () => {
       !blockFormik.values.marinaId ||
       Number(blockFormik.values.marinaId) === slip.marina_id,
   );
+  const bookingMarinaSlips = slips.filter(
+    (slip) =>
+      !bookingFormik.values.marinaId ||
+      Number(bookingFormik.values.marinaId) === slip.marina_id,
+  );
+  const selectedBookingMarina = marinas.find(
+    (marina) => String(marina.id) === bookingFormik.values.marinaId,
+  );
+  const hostAssignsSlipForBooking =
+    selectedBookingMarina?.slip_selection === "host_assigns";
+  const tieredMarinaForBooking =
+    selectedBookingMarina?.pricing_model === "per_foot_tiered";
+
+  const calendarStats = useMemo(() => {
+    const pendingApproval = scopeBookings.filter(
+      (b) => b.status === "pending_approval",
+    ).length;
+    const confirmed = scopeBookings.filter(
+      (b) => b.status === "confirmed",
+    ).length;
+    const checkInsInView = visibleDays.filter((day) =>
+      scopeBookings.some((b) =>
+        isSameDay(parseISO(b.check_in_date), day),
+      ),
+    ).length;
+    return {
+      total: scopeBookings.length,
+      pendingApproval,
+      confirmed,
+      blocked: filteredBlockedDates.length,
+      checkInsInView,
+    };
+  }, [scopeBookings, filteredBlockedDates.length, visibleDays]);
+
+  const isKpiActive = (key: KpiFilterKey) => {
+    switch (key) {
+      case "all":
+        return filters.status === "all" && eventFocus === "all";
+      case "pending_approval":
+        return filters.status === "pending_approval";
+      case "check_ins":
+        return eventFocus === "check_ins";
+      case "blocked":
+        return eventFocus === "blocked";
+      default:
+        return false;
+    }
+  };
+
+  const handleKpiClick = (key: KpiFilterKey) => {
+    switch (key) {
+      case "all":
+        dispatch(setFilters({ status: "all" }));
+        setEventFocus("all");
+        break;
+      case "pending_approval": {
+        const nextStatus =
+          filters.status === "pending_approval" ? "all" : "pending_approval";
+        dispatch(setFilters({ status: nextStatus }));
+        setEventFocus("all");
+        break;
+      }
+      case "check_ins": {
+        const nextFocus = eventFocus === "check_ins" ? "all" : "check_ins";
+        setEventFocus(nextFocus);
+        if (nextFocus === "check_ins") {
+          dispatch(setFilters({ status: "all" }));
+          setViewMode("week");
+          const firstCheckInDay = visibleDays.find((day) =>
+            scopeBookings.some((b) =>
+              isSameDay(parseISO(b.check_in_date), day),
+            ),
+          );
+          if (firstCheckInDay) {
+            setCursorDate(firstCheckInDay);
+            setCalendarFocusDay(firstCheckInDay);
+          }
+        }
+        break;
+      }
+      case "blocked": {
+        const nextFocus = eventFocus === "blocked" ? "all" : "blocked";
+        setEventFocus(nextFocus);
+        if (nextFocus === "blocked") {
+          blockedSectionRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }
+        break;
+      }
+    }
+  };
+
+  const activeFilterLabel = useMemo(() => {
+    if (filters.status === "pending_approval") {
+      return t("admin.bookings.filterLabels.awaitingReview");
+    }
+    if (eventFocus === "check_ins") {
+      return t("admin.bookings.filterLabels.arrivalsInPeriod");
+    }
+    if (eventFocus === "blocked") {
+      return t("admin.bookings.filterLabels.blockedOnly");
+    }
+    return null;
+  }, [filters.status, eventFocus, t]);
+
+  const periodLabel = useMemo(() => {
+    if (viewMode === "day") {
+      return format(cursorDate, "PPP", { locale: dateFnsLocale });
+    }
+    if (viewMode === "week") {
+      const start = startOfWeek(cursorDate, { weekStartsOn: 1 });
+      return `${format(start, "MMM d", { locale: dateFnsLocale })} – ${format(addDays(start, 6), "MMM d, yyyy", { locale: dateFnsLocale })}`;
+    }
+    return format(cursorDate, "MMMM yyyy", { locale: dateFnsLocale });
+  }, [viewMode, cursorDate, dateFnsLocale]);
 
   return (
     <AdminLayout>
       <MetaHelmet
-        title="Admin Calendar"
-        description="View reservations in day, week, and month calendar views and manage blocked dates from the DockNow admin panel."
+        title={t("admin.bookings.metaTitle")}
+        description={t("admin.bookings.metaDescription")}
         noindex
       />
 
       <div className="space-y-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <motion.h1
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="text-3xl font-bold text-navy-900 mb-2"
-            >
-              Calendar
-            </motion.h1>
-            <p className="text-navy-600">
-              Calendar view for bookings and blocked dates (day/week/month)
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+            <p className="text-sm font-medium text-muted-foreground">
+              {format(new Date(), "EEEE, MMMM d", { locale: dateFnsLocale })}
             </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {t("admin.bookings.pageTitle")}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {selectedPortalMarina
+                ? t("admin.bookings.scheduleForMarina", {
+                    marina: selectedPortalMarina.name,
+                  })
+                : t("admin.bookings.scheduleDefault")}
+            </p>
+          </motion.div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setIsBookingModalOpen(true)}>
+              <Ship className="mr-2 h-4 w-4" />
+              {t("admin.bookings.addBooking")}
+            </Button>
+            <Button onClick={() => setIsBlockModalOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              {t("admin.bookings.blockDates")}
+            </Button>
           </div>
         </div>
 
-        <Card className="border-none shadow-lg">
-          <CardContent className="p-4 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
-            <div className="flex items-center gap-2">
-              <Button variant="outline" onClick={handlePrev}>
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setCursorDate(new Date())}
+        {selectedPortalMarina && (
+          <p className="-mt-2 text-sm text-muted-foreground">
+            {t("admin.bookings.showingScheduleFor")}{" "}
+            <span className="font-medium text-foreground">
+              {selectedPortalMarina.name}
+            </span>
+          </p>
+        )}
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {(
+            [
+              {
+                key: "all" as const,
+                label: t("admin.bookings.kpi.reservations"),
+                value: calendarStats.total,
+                icon: CalendarDays,
+                cta: t("admin.bookings.kpi.showAll"),
+                activeCta: t("admin.bookings.kpi.showingAll"),
+              },
+              {
+                key: "pending_approval" as const,
+                label: t("admin.bookings.kpi.awaitingReview"),
+                value: calendarStats.pendingApproval,
+                icon: AlertCircle,
+                cta: t("admin.bookings.kpi.filterQueue"),
+                activeCta: t("admin.bookings.kpi.queueFiltered"),
+              },
+              {
+                key: "check_ins" as const,
+                label: t("admin.bookings.kpi.checkInsInView"),
+                value: calendarStats.checkInsInView,
+                icon: Anchor,
+                cta: t("admin.bookings.kpi.showArrivals"),
+                activeCta: t("admin.bookings.kpi.arrivalsOnly"),
+              },
+              {
+                key: "blocked" as const,
+                label: t("admin.bookings.kpi.blockedDates"),
+                value: calendarStats.blocked,
+                icon: Lock,
+                cta: t("admin.bookings.kpi.viewBlocks"),
+                activeCta: t("admin.bookings.kpi.blocksHighlighted"),
+              },
+            ] as const
+          ).map((stat, index) => {
+            const active = isKpiActive(stat.key);
+            return (
+              <motion.button
+                key={stat.key}
+                type="button"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.05 }}
+                onClick={() => handleKpiClick(stat.key)}
+                className={cn(
+                  "rounded-2xl border bg-card p-4 text-left shadow-sm transition-all",
+                  "hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active
+                    ? "border-primary/40 ring-1 ring-primary/20"
+                    : "border-border",
+                )}
               >
-                Today
-              </Button>
-              <Button variant="outline" onClick={handleNext}>
-                Next
-              </Button>
-              <div className="ml-2 font-semibold text-navy-900">
-                {viewMode === "day" && format(cursorDate, "PPP")}
-                {viewMode === "week" &&
-                  `${format(startOfWeek(cursorDate, { weekStartsOn: 1 }), "MMM d")} - ${format(addDays(startOfWeek(cursorDate, { weekStartsOn: 1 }), 6), "MMM d, yyyy")}`}
-                {viewMode === "month" && format(cursorDate, "MMMM yyyy")}
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {stat.label}
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-foreground">
+                      {stat.value}
+                    </p>
               </div>
+                  <div
+                    className={cn(
+                      "flex h-10 w-10 items-center justify-center rounded-xl",
+                      active ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
+                    )}
+                  >
+                    <stat.icon className="h-5 w-5" />
+                  </div>
+                </div>
+                <p
+                  className={cn(
+                    "mt-3 flex items-center gap-1 text-xs font-medium",
+                    active ? "text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  {active ? stat.activeCta : stat.cta}
+                  <ArrowRight className="h-3 w-3" />
+                </p>
+              </motion.button>
+            );
+          })}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+        {activeFilterLabel && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+            <Badge variant="outline" className="border-primary/30 text-primary">
+              {t("admin.bookings.filterActive")}
+            </Badge>
+            <span className="text-sm text-foreground">{activeFilterLabel}</span>
               <Button
-                variant={viewMode === "day" ? "default" : "outline"}
-                onClick={() => setViewMode("day")}
-              >
-                Day
-              </Button>
-              <Button
-                variant={viewMode === "week" ? "default" : "outline"}
-                onClick={() => setViewMode("week")}
-              >
-                Week
-              </Button>
-              <Button
-                variant={viewMode === "month" ? "default" : "outline"}
-                onClick={() => setViewMode("month")}
-              >
-                Month
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="ml-auto h-7 text-xs"
+              onClick={() => handleKpiClick("all")}
+            >
+              {t("admin.bookings.clearFilter")}
               </Button>
             </div>
-          </CardContent>
-        </Card>
+        )}
 
-        <Card className="border-none shadow-lg">
-          <CardContent className="p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+        <AdminSectionCard
+          title={t("admin.bookings.schedule.title")}
+          description={t("admin.bookings.schedule.description")}
+        >
+          <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search guest or marina"
+              placeholder={t("admin.bookings.schedule.searchPlaceholder")}
             />
             <Select
               value={filters.status}
-              onValueChange={(value) => dispatch(setFilters({ status: value }))}
+              onValueChange={(value) => {
+                dispatch(setFilters({ status: value }));
+                setEventFocus("all");
+              }}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Status" />
+                <SelectValue placeholder={t("admin.bookings.schedule.statusPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="confirmed">Confirmed</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="all">{t("status.booking.allStatuses")}</SelectItem>
+                <SelectItem value="confirmed">{t("status.booking.confirmed")}</SelectItem>
+                <SelectItem value="pending_approval">
+                  {t("status.booking.pending_approval")}
+                </SelectItem>
+                <SelectItem value="pending">{t("status.booking.pending")}</SelectItem>
+                <SelectItem value="cancelled">{t("status.booking.cancelled")}</SelectItem>
+                <SelectItem value="completed">{t("status.booking.completed")}</SelectItem>
               </SelectContent>
             </Select>
             <Select
@@ -372,10 +900,10 @@ const AdminBookings = () => {
               }}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Marina" />
+                <SelectValue placeholder={t("admin.bookings.schedule.marinaPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Marinas</SelectItem>
+                <SelectItem value="all">{t("admin.bookings.schedule.allMarinas")}</SelectItem>
                 {marinas.map((marina) => (
                   <SelectItem key={marina.id} value={String(marina.id)}>
                     {marina.name}
@@ -383,571 +911,223 @@ const AdminBookings = () => {
                 ))}
               </SelectContent>
             </Select>
-
-            <Button
-              className="bg-gradient-ocean w-full"
-              onClick={() => setIsBlockModalOpen(true)}
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Block Date
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card className="border-none shadow-xl overflow-hidden">
-          <CardHeader className="border-b bg-gradient-to-r from-navy-50 to-ocean-50">
-            <CardTitle className="flex items-center gap-2 text-navy-900">
-              <CalendarDays className="w-5 h-5 text-ocean-600" />
-              Bookings & Blocked Dates Calendar
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="py-20 text-center text-navy-500">
-                Loading calendar...
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <div
-                  className={`grid ${viewMode === "month" ? "grid-cols-7" : viewMode === "week" ? "grid-cols-7" : "grid-cols-1"} ${viewMode !== "day" ? "min-w-[560px]" : ""}`}
-                >
-                  {visibleDays.map((day) => {
-                    const key = format(day, "yyyy-MM-dd");
-                    const events = eventsByDay.get(key) || [];
-                    const isCurrentMonth =
-                      format(day, "MM") === format(cursorDate, "MM");
 
-                    return (
-                      <div
-                        key={key}
-                        className={`min-h-[140px] border border-slate-100 p-3 ${
-                          viewMode === "month" && !isCurrentMonth
-                            ? "bg-slate-50"
-                            : "bg-white"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <p className="text-xs font-semibold text-navy-700">
-                            {format(
-                              day,
-                              viewMode === "day" ? "EEEE, MMM d" : "EEE d",
-                            )}
-                          </p>
-                          {events.length > 0 && (
-                            <Badge className="bg-ocean-100 text-ocean-700 border-ocean-200">
-                              {events.length}
-                            </Badge>
-                          )}
-                        </div>
+          <AdminBookingsCalendar
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            cursorDate={cursorDate}
+            onCursorDateChange={setCursorDate}
+            visibleDays={visibleDays}
+            eventsByDay={eventsByDay}
+            loading={isLoading}
+            onSelectBooking={setSelectedBookingId}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            periodLabel={periodLabel}
+            statusFilter={filters.status}
+            eventFocus={eventFocus}
+            focusDay={calendarFocusDay}
+          />
+        </AdminSectionCard>
 
-                        <div className="space-y-1">
-                          {events.slice(0, 4).map((event) => (
-                            <div
-                              key={event.id}
-                              className={`text-xs px-2 py-1 rounded-md ${
-                                event.type === "booking"
-                                  ? "bg-ocean-100 text-ocean-800"
-                                  : "bg-slate-200 text-slate-800"
-                              }`}
-                              onClick={() => {
-                                if (
-                                  event.type === "booking" &&
-                                  event.bookingId
-                                ) {
-                                  setSelectedBookingId(event.bookingId);
-                                }
-                              }}
-                              role={
-                                event.type === "booking" ? "button" : undefined
-                              }
-                              tabIndex={event.type === "booking" ? 0 : -1}
-                              onKeyDown={(keyboardEvent) => {
-                                if (
-                                  event.type === "booking" &&
-                                  event.bookingId &&
-                                  (keyboardEvent.key === "Enter" ||
-                                    keyboardEvent.key === " ")
-                                ) {
-                                  keyboardEvent.preventDefault();
-                                  setSelectedBookingId(event.bookingId);
-                                }
-                              }}
-                            >
-                              {event.type === "booking" ? "🛥" : "⛔"}{" "}
-                              {event.label}
-                            </div>
-                          ))}
-                          {events.length > 4 && (
-                            <p className="text-xs text-navy-500">
-                              +{events.length - 4} more
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-none shadow-lg">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-navy-900">
-              <Lock className="w-5 h-5 text-slate-600" />
-              Upcoming Blocked Dates ({filteredBlockedDates.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div ref={blockedSectionRef}>
+          <AdminSectionCard
+            title={t("admin.bookings.blocked.title")}
+            description={t("admin.bookings.blocked.configured", {
+              count: filteredBlockedDates.length,
+            })}
+          >
             {filteredBlockedDates.length === 0 ? (
-              <p className="text-sm text-navy-500">
-                No blocked dates configured.
+            <p className="text-sm text-muted-foreground">
+              {t("admin.bookings.blocked.empty")}
               </p>
             ) : (
               <div className="space-y-2">
                 {filteredBlockedDates.slice(0, 8).map((block) => (
                   <div
                     key={block.id}
-                    className="rounded-lg border border-slate-200 p-3 flex items-center justify-between"
+                  className="flex items-center justify-between rounded-xl border border-border bg-background/60 p-3"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-navy-900">
+                    <p className="text-sm font-semibold text-foreground">
                         {block.marina_name}{" "}
                         {block.slip_number
-                          ? `· Slip ${block.slip_number}`
-                          : "· All Slips"}
-                      </p>
-                      <p className="text-xs text-navy-500">
-                        {format(parseISO(block.blocked_date), "PPP")} ·{" "}
+                        ? `· ${t("admin.bookings.blocked.slipLabel", {
+                            number: block.slip_number,
+                          })}`
+                        : `· ${t("admin.bookings.blocked.allSlips")}`}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatAdminDate(block.blocked_date, "PPP")} ·{" "}
                         {block.reason}
                       </p>
                     </div>
                     <Badge variant="outline" className="text-xs">
                       {block.is_all_day
-                        ? "All Day"
-                        : `${block.start_time || "--"} - ${block.end_time || "--"}`}
+                      ? t("admin.bookings.blocked.allDay")
+                      : `${block.start_time || "--"} – ${block.end_time || "--"}`}
                     </Badge>
                   </div>
                 ))}
               </div>
             )}
-            {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
-          </CardContent>
-        </Card>
-
-        <Dialog open={isBlockModalOpen} onOpenChange={setIsBlockModalOpen}>
-          <DialogContent className="sm:max-w-2xl p-0 overflow-hidden">
-            <DialogHeader className="px-6 py-5 border-b bg-gradient-to-r from-navy-50 to-ocean-50">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <DialogTitle className="text-2xl text-navy-900">
-                    Create Blocked Date
-                  </DialogTitle>
-                  <DialogDescription className="text-base mt-1 text-navy-600">
-                    Create one or multiple blocked dates for a marina or slip.
-                  </DialogDescription>
+          <AdminErrorMessage error={error} className="mt-3" />
+          </AdminSectionCard>
                 </div>
-                <Badge className="bg-white text-navy-700 border-slate-200">
-                  Step {wizardStep} of 2
-                </Badge>
-              </div>
-            </DialogHeader>
 
-            <form
-              onSubmit={blockFormik.handleSubmit}
-              className="space-y-4 p-6 bg-slate-50/40"
-            >
-              {wizardStep === 1 && (
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
-                  <div>
-                    <Label>Marina</Label>
-                    <Select
-                      value={blockFormik.values.marinaId}
-                      onValueChange={(value) =>
-                        blockFormik.setFieldValue("marinaId", value)
-                      }
-                    >
-                      <SelectTrigger className="mt-1">
-                        <SelectValue placeholder="Select marina" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {marinas.map((marina) => (
-                          <SelectItem key={marina.id} value={String(marina.id)}>
-                            {marina.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div>
-                    <Label>Slip (optional)</Label>
-                    <Select
-                      value={blockFormik.values.slipId || "all"}
-                      onValueChange={(value) =>
-                        blockFormik.setFieldValue(
-                          "slipId",
-                          value === "all" ? "" : value,
-                        )
-                      }
-                    >
-                      <SelectTrigger className="mt-1">
-                        <SelectValue placeholder="All slips" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All slips</SelectItem>
-                        {selectedMarinaSlips.map((slip) => (
-                          <SelectItem key={slip.id} value={String(slip.id)}>
-                            {slip.marina_name} · Slip {slip.slip_number}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label>Start date</Label>
-                      <Input
-                        type="date"
-                        name="startDate"
-                        value={blockFormik.values.startDate}
-                        onChange={blockFormik.handleChange}
-                        onBlur={blockFormik.handleBlur}
-                        className="mt-1"
-                      />
-                      {blockFormik.touched.startDate &&
-                        blockFormik.errors.startDate && (
-                          <p className="text-xs text-red-600 mt-1">
-                            {blockFormik.errors.startDate}
-                          </p>
-                        )}
-                    </div>
-                    <div>
-                      <Label>End date</Label>
-                      <Input
-                        type="date"
-                        name="endDate"
-                        value={blockFormik.values.endDate}
-                        onChange={blockFormik.handleChange}
-                        onBlur={blockFormik.handleBlur}
-                        className="mt-1"
-                      />
-                      {blockFormik.touched.endDate &&
-                        blockFormik.errors.endDate && (
-                          <p className="text-xs text-red-600 mt-1">
-                            {blockFormik.errors.endDate}
-                          </p>
-                        )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {wizardStep === 2 && (
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
-                  <div>
-                    <Label>Reason</Label>
-                    <Textarea
-                      name="reason"
-                      value={blockFormik.values.reason}
-                      onChange={blockFormik.handleChange}
-                      onBlur={blockFormik.handleBlur}
-                      rows={3}
-                      placeholder="Maintenance, private event, weather closure..."
-                      className="mt-1"
-                    />
-                    {blockFormik.touched.reason &&
-                      blockFormik.errors.reason && (
-                        <p className="text-xs text-red-600 mt-1">
-                          {blockFormik.errors.reason}
-                        </p>
-                      )}
-                  </div>
-
-                  <div>
-                    <Label>Block Type</Label>
-                    <Select
-                      value={
-                        blockFormik.values.isAllDay ? "all_day" : "interval"
-                      }
-                      onValueChange={(value) => {
-                        const nextAllDay = value === "all_day";
-                        blockFormik.setFieldValue("isAllDay", nextAllDay);
-                        if (nextAllDay) {
-                          blockFormik.setFieldValue("startTime", "");
-                          blockFormik.setFieldValue("endTime", "");
-                        }
-                      }}
-                    >
-                      <SelectTrigger className="mt-1">
-                        <SelectValue placeholder="Select block type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all_day">Full day</SelectItem>
-                        <SelectItem value="interval">
-                          Specific time interval
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-navy-500 mt-1">
-                      Choose full-day closure or a specific time interval.
-                    </p>
-                  </div>
-
-                  {!blockFormik.values.isAllDay && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <Label>Start time</Label>
-                        <Input
-                          type="time"
-                          name="startTime"
-                          value={blockFormik.values.startTime}
-                          onChange={blockFormik.handleChange}
-                          onBlur={blockFormik.handleBlur}
-                          className="mt-1"
-                        />
-                        {blockFormik.touched.startTime &&
-                          blockFormik.errors.startTime && (
-                            <p className="text-xs text-red-600 mt-1">
-                              {blockFormik.errors.startTime}
-                            </p>
-                          )}
-                      </div>
-                      <div>
-                        <Label>End time</Label>
-                        <Input
-                          type="time"
-                          name="endTime"
-                          value={blockFormik.values.endTime}
-                          onChange={blockFormik.handleChange}
-                          onBlur={blockFormik.handleBlur}
-                          className="mt-1"
-                        />
-                        {blockFormik.touched.endTime &&
-                          blockFormik.errors.endTime && (
-                            <p className="text-xs text-red-600 mt-1">
-                              {blockFormik.errors.endTime}
-                            </p>
-                          )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <DialogFooter className="pt-2">
-                {wizardStep === 2 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setWizardStep(1)}
-                  >
-                    Back
-                  </Button>
-                )}
-
-                {wizardStep === 1 ? (
-                  <Button
-                    type="button"
-                    onClick={async () => {
-                      await blockFormik.setTouched({
-                        marinaId: true,
-                        startDate: true,
-                        endDate: true,
-                      });
-                      const errors = await blockFormik.validateForm();
-                      if (
-                        !errors.marinaId &&
-                        !errors.startDate &&
-                        !errors.endDate
-                      ) {
-                        setWizardStep(2);
-                      }
-                    }}
-                    className="bg-gradient-ocean"
-                  >
-                    Next
-                  </Button>
-                ) : (
-                  <Button
-                    type="submit"
-                    disabled={
-                      creatingBlock ||
-                      !blockFormik.values.reason ||
-                      !blockFormik.values.reason.trim()
-                    }
-                    className="bg-gradient-ocean"
-                  >
-                    {creatingBlock ? "Creating..." : "Create Block"}
-                  </Button>
-                )}
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        <Dialog
-          open={Boolean(selectedBooking)}
+        <BlockDatePanel
+          open={isBlockModalOpen}
           onOpenChange={(open) => {
+            setIsBlockModalOpen(open);
+            if (!open) setWizardStep(1);
+          }}
+          formik={blockFormik}
+          wizardStep={wizardStep}
+          onWizardStepChange={setWizardStep}
+          marinas={marinas}
+          slips={slips}
+          creating={creatingBlock}
+        />
+
+        <ManualBookingPanel
+          open={isBookingModalOpen}
+          onOpenChange={(open) => {
+            setIsBookingModalOpen(open);
             if (!open) {
+              bookingFormik.resetForm();
+              dispatch(clearClientPicker());
+            }
+          }}
+          formik={bookingFormik}
+          marinas={marinas}
+          slips={bookingMarinaSlips}
+          pickerBoats={pickerBoats}
+          pickerBoatsLoading={pickerBoatsLoading}
+          creating={creatingBooking}
+          error={error}
+          onSelectClient={applySelectedClient}
+          onMarinaChange={(value) => {
+            bookingFormik.setFieldValue("marinaId", value);
+            bookingFormik.setFieldValue("slipId", "");
+            bookingFormik.setFieldValue("pricePerDay", "");
+            bookingFormik.setFieldValue("guestUserId", "");
+            bookingFormik.setFieldValue("guestName", "");
+            bookingFormik.setFieldValue("guestEmail", "");
+            bookingFormik.setFieldValue("guestPhone", "");
+            bookingFormik.setFieldValue("boatId", "");
+            bookingFormik.setFieldValue("boatName", "");
+            bookingFormik.setFieldValue("boatLengthMeters", "");
+            dispatch(clearClientPicker());
+          }}
+          hostAssignsSlip={hostAssignsSlipForBooking}
+          showTieredDimensions={tieredMarinaForBooking}
+        />
+
+        <BookingDetailPanel
+          open={Boolean(selectedBooking)}
+          onClose={() => setSelectedBookingId(null)}
+          booking={selectedBooking}
+          fmmSession={fmmSession}
+          fmmLoading={fmmLoading}
+          uploadedFiles={uploadedFiles}
+          submissionsLoading={submissionsLoading}
+          submissionsError={submissionsError}
+          reviewItems={reviewItems}
+          reviewItemsLoading={reviewItemsLoading}
+          reviewItemsError={reviewItemsError}
+          reviewingItemId={reviewingItemId}
+          canConfirmBooking={
+            canConfirmBooking &&
+            selectedBooking?.pricing_revision_status !== "pending_guest"
+          }
+          confirmingBooking={confirmingBooking}
+          confirmBookingError={confirmBookingError}
+          onReview={(payload) => {
+            if (!selectedBooking?.id) return;
+            dispatch(
+              reviewHostBookingItem({
+                bookingId: selectedBooking.id,
+                payload,
+              }),
+            );
+          }}
+          onConfirmAndCharge={async () => {
+            if (!selectedBooking?.id) return;
+            const result = await dispatch(
+              confirmHostBookingAndCharge(selectedBooking.id),
+            );
+            if (confirmHostBookingAndCharge.fulfilled.match(result)) {
+              dispatch(fetchHostBookings(undefined));
               setSelectedBookingId(null);
             }
           }}
-        >
-          <DialogContent className="sm:max-w-3xl p-0 overflow-hidden">
-            <DialogHeader className="px-6 py-5 border-b bg-gradient-to-r from-navy-50 to-ocean-50">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <DialogTitle className="text-2xl text-navy-900">
-                    Booking #{selectedBooking?.id || ""} Details
-                  </DialogTitle>
-                  <DialogDescription className="text-base mt-1 text-navy-600">
-                    Full reservation details for this booking.
-                  </DialogDescription>
-                </div>
-                {selectedBooking && (
-                  <Badge
-                    className={`capitalize border ${
-                      selectedBooking.status === "confirmed"
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : selectedBooking.status === "pending"
-                          ? "bg-amber-50 text-amber-700 border-amber-200"
-                          : selectedBooking.status === "cancelled"
-                            ? "bg-rose-50 text-rose-700 border-rose-200"
-                            : "bg-slate-100 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {selectedBooking.status}
-                  </Badge>
-                )}
-              </div>
-            </DialogHeader>
+          onDownloadFmm={async () => {
+                            if (!selectedBooking?.id) return;
+                            const result = await dispatch(
+                              downloadHostFmmPdf(selectedBooking.id),
+                            );
+                            if (downloadHostFmmPdf.fulfilled.match(result)) {
+                              const link = document.createElement("a");
+                              link.href = `data:application/pdf;base64,${result.payload.contentBase64}`;
+                              link.download = result.payload.filename;
+                              document.body.appendChild(link);
+                              link.click();
+                              document.body.removeChild(link);
+                            }
+                          }}
+          onSendDocumentReminder={() => {
+            if (!selectedBooking?.id) return;
+            dispatch(sendHostDocumentReminder(selectedBooking.id));
+          }}
+          sendingDocumentReminder={sendingDocumentReminder}
+          documentReminderError={documentReminderError}
+          documentReminderSuccess={documentReminderSuccess}
+          marinaSlips={selectedBookingMarinaSlips}
+          assigningSlip={assigningSlip}
+          onAssignSlip={(slipId) => {
+            if (!selectedBooking?.id) return;
+            dispatch(
+              assignHostBookingSlip({
+                bookingId: selectedBooking.id,
+                slipId,
+              }),
+            ).then((result) => {
+              if (assignHostBookingSlip.fulfilled.match(result)) {
+                dispatch(fetchHostBookings(undefined));
+              }
+            });
+          }}
+          postStayCharges={postStayCharges}
+          addingPostStayCharge={addingPostStayCharge}
+          onAddPostStayCharge={(payload) => {
+            if (!selectedBooking?.id) return;
+            dispatch(
+              createPostStayCharge({
+                bookingId: selectedBooking.id,
+                ...payload,
+              }),
+            ).then((result) => {
+              if (createPostStayCharge.fulfilled.match(result)) {
+                dispatch(fetchPostStayCharges(selectedBooking.id));
+              }
+            });
+          }}
+          revisingPricing={revisingPricing}
+          onRevisePricing={async (payload) => {
+            if (!selectedBooking?.id) return;
+            const result = await dispatch(
+              reviseHostBookingPricing({
+                bookingId: selectedBooking.id,
+                ...payload,
+              }),
+            );
+            if (reviseHostBookingPricing.fulfilled.match(result)) {
+              dispatch(fetchHostBookings(undefined));
+            }
+          }}
+        />
 
-            {selectedBooking && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm p-6 bg-slate-50/40">
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-wide text-navy-500">
-                      Guest
-                    </p>
-                    <p className="font-semibold text-lg text-navy-900 mt-1">
-                      {selectedBooking.guest_name}
-                    </p>
-                    <p className="text-navy-600 mt-1">
-                      {selectedBooking.guest_email}
-                    </p>
-                    <p className="text-navy-600">
-                      {selectedBooking.guest_phone || "No phone provided"}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-wide text-navy-500">
-                      Boat
-                    </p>
-                    <p className="font-semibold text-lg text-navy-900 mt-1">
-                      {selectedBooking.boat_name || "N/A"}
-                    </p>
-                    <p className="text-navy-600">
-                      {selectedBooking.boat_type || "Type not set"}
-                      {selectedBooking.boat_length
-                        ? ` · ${selectedBooking.boat_length}m`
-                        : ""}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-wide text-navy-500">
-                      Marina
-                    </p>
-                    <p className="font-semibold text-lg text-navy-900 mt-1">
-                      {selectedBooking.marina_name}
-                    </p>
-                    <p className="text-navy-600">
-                      {selectedBooking.marina_city || "City not available"}
-                    </p>
-                    <p className="text-navy-600">
-                      {selectedBooking.slip_number
-                        ? `Slip ${selectedBooking.slip_number}`
-                        : "All slips"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-wide text-navy-500">
-                      Stay
-                    </p>
-                    <p className="font-semibold text-lg text-navy-900 mt-1">
-                      {format(parseISO(selectedBooking.check_in_date), "PPP")} -{" "}
-                      {format(parseISO(selectedBooking.check_out_date), "PPP")}
-                    </p>
-                    <p className="text-navy-600">
-                      {selectedBooking.total_days} day
-                      {selectedBooking.total_days === 1 ? "" : "s"}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-wide text-navy-500">
-                      Booking Status
-                    </p>
-                    <Badge variant="outline" className="capitalize mt-1">
-                      {selectedBooking.status}
-                    </Badge>
-                    <p className="mt-1 text-navy-600">
-                      {selectedBooking.requires_approval
-                        ? selectedBooking.approved_at
-                          ? `Approved ${format(parseISO(selectedBooking.approved_at), "PPP p")}`
-                          : "Pending host approval"
-                        : "No approval required"}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-wide text-navy-500">
-                      Pre-checkout
-                    </p>
-                    <p className="text-navy-600 mt-1">
-                      {selectedBooking.pre_checkout_completed
-                        ? `Completed${selectedBooking.pre_checkout_completed_at ? ` on ${format(parseISO(selectedBooking.pre_checkout_completed_at), "PPP p")}` : ""}`
-                        : "Not completed"}
-                    </p>
-                    <p className="text-navy-600">
-                      {selectedBooking.completed_submissions}/
-                      {selectedBooking.total_submissions} submissions completed
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs uppercase tracking-wide text-navy-500">
-                      Payment
-                    </p>
-                    <p className="font-semibold text-2xl text-navy-900 mt-1">
-                      ${Number(selectedBooking.total_amount || 0).toFixed(2)}
-                    </p>
-                    <p className="text-navy-600">
-                      Created{" "}
-                      {format(parseISO(selectedBooking.created_at), "PPP p")}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <DialogFooter className="px-6 py-4 border-t bg-white">
-              <Button
-                variant="outline"
-                onClick={() => setSelectedBookingId(null)}
-              >
-                Close
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       </div>
     </AdminLayout>
   );

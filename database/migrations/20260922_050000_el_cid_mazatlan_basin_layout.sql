@@ -1,0 +1,32 @@
+-- Marina El Cid Mazatlán: hurricane-hole basin Slip Studio layout (schemaVersion 3).
+-- Parallel finger piers + shore promenade + fuel dock + breakwater. Safe to re-run.
+
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+SET @elcid_id := (
+  SELECT `id` FROM `marinas` WHERE `slug` = 'marina-el-cid-mazatlan' LIMIT 1
+);
+
+SET @layout := '{"schemaVersion":3,"viewport":{"x":0,"y":0,"scale":0.85},"nodes":[{"slipId":4092,"x":142,"y":116,"width":108,"height":40,"rotation":0},{"slipId":4093,"x":292,"y":116,"width":108,"height":40,"rotation":0},{"slipId":4094,"x":142,"y":164,"width":108,"height":40,"rotation":0},{"slipId":4095,"x":292,"y":164,"width":108,"height":40,"rotation":0},{"slipId":4096,"x":142,"y":212,"width":108,"height":40,"rotation":0},{"slipId":4097,"x":292,"y":212,"width":108,"height":40,"rotation":0},{"slipId":4098,"x":142,"y":260,"width":108,"height":40,"rotation":0},{"slipId":4099,"x":292,"y":260,"width":108,"height":40,"rotation":0},{"slipId":4100,"x":142,"y":308,"width":108,"height":40,"rotation":0},{"slipId":4101,"x":292,"y":308,"width":108,"height":40,"rotation":0},{"slipId":4102,"x":142,"y":356,"width":108,"height":40,"rotation":0},{"slipId":4103,"x":292,"y":356,"width":108,"height":40,"rotation":0},{"slipId":4104,"x":142,"y":404,"width":108,"height":40,"rotation":0},{"slipId":4105,"x":292,"y":404,"width":108,"height":40,"rotation":0},{"slipId":4106,"x":142,"y":452,"width":108,"height":40,"rotation":0},{"slipId":4107,"x":292,"y":452,"width":108,"height":40,"rotation":0},{"slipId":4108,"x":142,"y":500,"width":108,"height":40,"rotation":0},{"slipId":4109,"x":292,"y":500,"width":108,"height":40,"rotation":0},{"slipId":4110,"x":142,"y":548,"width":108,"height":40,"rotation":0},{"slipId":4112,"x":292,"y":548,"width":145.8,"height":40,"rotation":0},{"slipId":4111,"x":142,"y":596,"width":108,"height":40,"rotation":0},{"slipId":4113,"x":292,"y":596,"width":108,"height":40,"rotation":0},{"slipId":4114,"x":142,"y":644,"width":108,"height":40,"rotation":0},{"slipId":4115,"x":292,"y":644,"width":108,"height":40,"rotation":0},{"slipId":4116,"x":456,"y":116,"width":108,"height":40,"rotation":0},{"slipId":4117,"x":606,"y":116,"width":108,"height":40,"rotation":0},{"slipId":4118,"x":456,"y":164,"width":108,"height":40,"rotation":0},{"slipId":4119,"x":606,"y":164,"width":108,"height":40,"rotation":0},{"slipId":4120,"x":456,"y":212,"width":108,"height":40,"rotation":0},{"slipId":4121,"x":606,"y":212,"width":108,"height":40,"rotation":0},{"slipId":4122,"x":456,"y":260,"width":108,"height":40,"rotation":0},{"slipId":4123,"x":606,"y":260,"width":108,"height":40,"rotation":0},{"slipId":4124,"x":456,"y":308,"width":108,"height":40,"rotation":0},{"slipId":4125,"x":606,"y":308,"width":108,"height":40,"rotation":0},{"slipId":4126,"x":456,"y":356,"width":108,"height":40,"rotation":0},{"slipId":4127,"x":606,"y":356,"width":108,"height":40,"rotation":0},{"slipId":4128,"x":456,"y":404,"width":108,"height":40,"rotation":0},{"slipId":4129,"x":606,"y":404,"width":108,"height":40,"rotation":0},{"slipId":4130,"x":456,"y":452,"width":108,"height":40,"rotation":0},{"slipId":4131,"x":606,"y":452,"width":108,"height":40,"rotation":0},{"slipId":4132,"x":456,"y":500,"width":108,"height":40,"rotation":0},{"slipId":4133,"x":606,"y":500,"width":108,"height":40,"rotation":0},{"slipId":4134,"x":456,"y":548,"width":108,"height":40,"rotation":0},{"slipId":4135,"x":606,"y":548,"width":108,"height":40,"rotation":0},{"slipId":4136,"x":456,"y":596,"width":108,"height":40,"rotation":0},{"slipId":4137,"x":606,"y":596,"width":108,"height":40,"rotation":0},{"slipId":4138,"x":456,"y":644,"width":108,"height":40,"rotation":0},{"slipId":4139,"x":606,"y":644,"width":108,"height":40,"rotation":0},{"slipId":4140,"x":456,"y":692,"width":108,"height":40,"rotation":0},{"slipId":4141,"x":770,"y":116,"width":108,"height":40,"rotation":0},{"slipId":4142,"x":920,"y":116,"width":108,"height":40,"rotation":0},{"slipId":4143,"x":770,"y":164,"width":108,"height":40,"rotation":0},{"slipId":4144,"x":920,"y":164,"width":108,"height":40,"rotation":0},{"slipId":4145,"x":770,"y":212,"width":108,"height":40,"rotation":0},{"slipId":4146,"x":920,"y":212,"width":108,"height":40,"rotation":0},{"slipId":4147,"x":770,"y":260,"width":108,"height":40,"rotation":0},{"slipId":4148,"x":920,"y":260,"width":108,"height":40,"rotation":0},{"slipId":4149,"x":770,"y":308,"width":108,"height":40,"rotation":0},{"slipId":4150,"x":920,"y":308,"width":108,"height":40,"rotation":0},{"slipId":4151,"x":770,"y":356,"width":108,"height":40,"rotation":0},{"slipId":4152,"x":920,"y":356,"width":108,"height":40,"rotation":0},{"slipId":4153,"x":770,"y":404,"width":108,"height":40,"rotation":0},{"slipId":4154,"x":920,"y":404,"width":108,"height":40,"rotation":0},{"slipId":4155,"x":770,"y":452,"width":108,"height":40,"rotation":0}],"lanes":[{"id":"mazatlan-basin-1789700000000","name":"Basin","x":36,"y":28,"width":1050,"height":798,"color":"#0c4a6e","figureType":"rect"},{"id":"mazatlan-shore-1789700000000","name":"Clubhouse promenade","x":54,"y":46,"width":1014,"height":28,"color":"#64748b","figureType":"pier"},{"id":"mazatlan-fuel-1789700000000","name":"Fuel dock","x":54,"y":86,"width":70,"height":220,"color":"#b45309","figureType":"pier"},{"id":"mazatlan-breakwater-1789700000000","name":"Breakwater","x":1046,"y":82,"width":22,"height":710,"color":"#475569","figureType":"pier"},{"id":"mazatlan-finger-1-1789700000000","name":"Muelle 1","x":258,"y":90,"width":26,"height":660,"color":"#1d4ed8","figureType":"pier"},{"id":"mazatlan-finger-2-1789700000000","name":"Muelle 2","x":572,"y":90,"width":26,"height":660,"color":"#0f766e","figureType":"pier"},{"id":"mazatlan-finger-3-1789700000000","name":"Muelle 3","x":886,"y":90,"width":26,"height":660,"color":"#0369a1","figureType":"pier"}],"collaborationLock":null}';
+
+INSERT INTO `marina_slip_layouts`
+  (`marina_id`, `layout_json`, `version`, `updated_by_host_id`, `created_at`, `updated_at`)
+SELECT @elcid_id, CAST(@layout AS JSON), 1, NULL, NOW(), NOW()
+WHERE @elcid_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM `marina_slip_layouts` x WHERE x.`marina_id` = @elcid_id
+  );
+
+UPDATE `marina_slip_layouts`
+SET
+  `layout_json` = CAST(@layout AS JSON),
+  `version` = `version` + 1,
+  `updated_at` = NOW()
+WHERE `marina_id` = @elcid_id;
+
+SELECT marina_id, version,
+  JSON_LENGTH(layout_json, '$.nodes') AS node_count,
+  JSON_LENGTH(layout_json, '$.lanes') AS lane_count,
+  JSON_UNQUOTE(JSON_EXTRACT(layout_json, '$.lanes[0].id')) AS first_lane
+FROM marina_slip_layouts
+WHERE marina_id = @elcid_id;
