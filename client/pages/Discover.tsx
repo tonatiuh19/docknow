@@ -53,6 +53,9 @@ import { LayoutGrid, Map as MapIcon, List as ListIcon } from "lucide-react";
 import MarinaMap from "@/components/MarinaMap";
 
 // Redux imports
+import MapSnapshot from "@/components/marina/MapSnapshot";
+import { displayRating } from "@/lib/mapSnapshot";
+import LocationCascadeFilter, { EMPTY_LOCATION, type LocationValue } from "@/components/discover/LocationCascadeFilter";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   fetchMarinas,
@@ -92,7 +95,7 @@ const Discover = () => {
 
   // Local form state
   const [localSearchQuery, setLocalSearchQuery] = useState("");
-  const [localSelectedLocation, setLocalSelectedLocation] = useState("all");
+  const [localLocation, setLocalLocation] = useState<LocationValue>(EMPTY_LOCATION);
   const [localCheckIn, setLocalCheckIn] = useState("");
   const [localCheckOut, setLocalCheckOut] = useState("");
   const [localPriceRange, setLocalPriceRange] = useState([0, 1000]);
@@ -160,10 +163,9 @@ const Discover = () => {
   const buildSearchData = useCallback(
     () => ({
       searchTerm: localSearchQuery || undefined,
-      city:
-        localSelectedLocation && localSelectedLocation !== "all"
-          ? localSelectedLocation
-          : undefined,
+      country: localLocation.country || undefined,
+      state: localLocation.state || undefined,
+      city: localLocation.city || undefined,
       checkIn: localCheckIn || undefined,
       checkOut: localCheckOut || undefined,
       minPrice: localPriceRange[0] > 0 ? localPriceRange[0] : undefined,
@@ -206,7 +208,7 @@ const Discover = () => {
     }),
     [
       localSearchQuery,
-      localSelectedLocation,
+      localLocation,
       localCheckIn,
       localCheckOut,
       localPriceRange,
@@ -250,7 +252,7 @@ const Discover = () => {
   // Handle clear filters
   const handleClearFilters = () => {
     setLocalSearchQuery("");
-    setLocalSelectedLocation("all");
+    setLocalLocation(EMPTY_LOCATION);
     setLocalCheckIn("");
     setLocalCheckOut("");
     setLocalPriceRange([0, 1000]);
@@ -454,25 +456,12 @@ const Discover = () => {
                         value={localSearchQuery}
                         onChange={(e) => setLocalSearchQuery(e.target.value)}
                       />
-                      <Select
-                        value={localSelectedLocation}
-                        onValueChange={setLocalSelectedLocation}
-                      >
-                        <SelectTrigger className="h-11 rounded-xl border-navy-100 bg-navy-50/50">
-                          <SelectValue placeholder="Select location" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All Locations</SelectItem>
-                          {filters?.locations.map((location) => (
-                            <SelectItem
-                              key={location.label}
-                              value={location.city}
-                            >
-                              {location.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <LocationCascadeFilter
+                        tree={filters?.locationTree}
+                        value={localLocation}
+                        onChange={setLocalLocation}
+                        triggerClassName="h-11 rounded-xl border-navy-100 bg-navy-50/50"
+                      />
                     </div>
                   </div>
 
@@ -1058,6 +1047,17 @@ const Discover = () => {
                                           </div>
                                         )}
                                     </>
+                                  ) : marina.is_directory_only &&
+                                    Number.isFinite(Number(marina.latitude)) &&
+                                    Number.isFinite(Number(marina.longitude)) ? (
+                                    /* Directory listing without photos: map of its location (never stock photos). */
+                                    <MapSnapshot
+                                      latitude={Number(marina.latitude)}
+                                      longitude={Number(marina.longitude)}
+                                      maxWidth={520}
+                                      maxHeight={260}
+                                      label={marina.name}
+                                    />
                                   ) : (
                                     <div className="h-full bg-gradient-ocean flex items-center justify-center relative overflow-hidden">
                                       <Anchor className="w-12 h-12 text-white/80 group-hover:rotate-12 transition-transform duration-500 relative z-10" />
@@ -1098,9 +1098,10 @@ const Discover = () => {
                                     <div className="flex items-center gap-1.5">
                                       <Star className="w-4 h-4 fill-orange-400 text-orange-400" />
                                       <span className="font-bold text-navy-900">
-                                        {marina.avg_rating
-                                          ? marina.avg_rating.toFixed(1)
-                                          : "4.5"}
+                                        {displayRating(marina)?.value ?? "New"}
+                                        {displayRating(marina)?.source === "google" && (
+                                          <span className="ml-1 text-xs font-normal text-navy-500">Google</span>
+                                        )}
                                       </span>
                                     </div>
                                     <Separator

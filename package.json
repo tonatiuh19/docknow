@@ -20,6 +20,7 @@
     "deploy:prod": "npx tsx scripts/deploy-prod.ts",
     "db:migrate": "bash scripts/apply-migrations.sh",
     "marinas:import": "npx tsx scripts/import-marina-directory.ts",
+    "marinas:enrich-locations": "npx tsx scripts/enrich-marina-locations.ts",
     "telegram:send": "npx tsx scripts/telegram-send.ts",
     "telegram:group-id": "npx tsx scripts/telegram-send.ts --find-group",
     "telegram:link": "npx tsx scripts/telegram-link.ts"

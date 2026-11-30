@@ -2513,6 +2513,11 @@ paths:
           name: city
           schema: { type: string }
         - in: query
+          name: country
+          required: false
+          schema: { type: string }
+          description: Exact country name (e.g. United States, Canada, Mexico)
+        - in: query
           name: state
           schema: { type: string }
         - in: query
@@ -2524,6 +2529,7 @@ paths:
         - in: query
           name: minPrice
           schema: { type: number }
+          description: Price filters only match bookable marinas (directory listings are excluded)
         - in: query
           name: maxPrice
           schema: { type: number }
@@ -2629,7 +2635,7 @@ paths:
   /marinas/filters:
     get:
       tags: [Marinas]
-      summary: Get all available filter options for the search UI
+      summary: "Get all available filter options for the search UI. locations (legacy flat list, blank cities excluded) + locationTree (additive: country → state {code, name} → city, each with count and bookable). priceRange covers bookable marinas only (directory listings have no DockNow price)."
       operationId: getMarinaFilters
       responses:
         "200":

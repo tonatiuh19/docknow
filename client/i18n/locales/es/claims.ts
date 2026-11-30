@@ -1,6 +1,7 @@
 /** Fichas del directorio de marinas: reclamar (público), revisión (equipo DockNow), checklist para publicar (host). */
 export default {
   directory: {
+    photosSoon: "Fotos disponibles cuando la marina se una a DockNow",
     notBookable: "Aún no se puede reservar en DockNow",
     notBookableBody: "Esta es una ficha pública. Por ahora, contacta a la marina directamente para reservar.",
     comingSoon: "Próximamente en DockNow",

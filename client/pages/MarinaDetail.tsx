@@ -47,6 +47,8 @@ import BookingCalendar from "@/components/BookingCalendar";
 import SignInModal from "@/components/SignInModal";
 import MessageMarinaButton from "@/components/conversations/MessageMarinaButton";
 import DirectoryListingCard from "@/components/marina/DirectoryListingCard";
+import MapSnapshot from "@/components/marina/MapSnapshot";
+import { useAppLocale } from "@/i18n/useAppLocale";
 import BookingFlow from "@/components/BookingFlow";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -135,6 +137,7 @@ const FALLBACK_IMAGES = [
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const MarinaDetail: React.FC = () => {
+  const { t } = useAppLocale();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -526,6 +529,23 @@ const MarinaDetail: React.FC = () => {
         <>
           {/* ─── Hero Photo Grid ──────────────────────────────────────── */}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-3">
+            {isDirectoryOnly && !(marina?.images && marina.images.length > 0) ? (
+              /* Directory listing without photos: a map of the real location, never stock photos. */
+              <div className="relative h-[260px] sm:h-[360px] overflow-hidden rounded-2xl shadow-xl">
+                <MapSnapshot
+                  latitude={Number(marina.location?.coordinates?.latitude ?? marina.latitude)}
+                  longitude={Number(marina.location?.coordinates?.longitude ?? marina.longitude)}
+                  maxWidth={1280}
+                  maxHeight={360}
+                  zoom={15}
+                  label={marina.name}
+                />
+                <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow backdrop-blur">
+                  <Camera className="h-3.5 w-3.5 text-primary" /> {t("claims.directory.photosSoon")}
+                </span>
+              </div>
+            ) : (
+            <>
             <div className="grid grid-cols-4 grid-rows-2 gap-2 h-[400px] sm:h-[480px] rounded-2xl overflow-hidden shadow-xl">
               {/* Large main image */}
               <div
@@ -585,6 +605,8 @@ const MarinaDetail: React.FC = () => {
               <LayoutGrid className="h-3.5 w-3.5" />
               Show all photos
             </button>
+            </>
+            )}
           </div>
 
           {/* ─── Main 2-column content ────────────────────────────────── */}

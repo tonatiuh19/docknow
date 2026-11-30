@@ -230,6 +230,8 @@ export interface Marina {
   business_type_name?: string;
   amenities?: string; // comma-separated amenity names
   avg_rating?: number;
+  /** Directory listings: public Google rating from the import (DECIMAL → may arrive as a string). */
+  google_rating?: number | string | null;
   review_count?: number;
   primary_image_url?: string; // cover_image_url from marinas table
   total_images?: number | null;
@@ -242,6 +244,8 @@ export interface Marina {
 export interface MarinaSearchParams {
   city?: string;
   state?: string;
+  /** Exact country name, e.g. "United States", "Canada", "Mexico". */
+  country?: string;
   checkIn?: string;
   checkOut?: string;
   minPrice?: number;
@@ -341,6 +345,29 @@ export interface LocationOption {
   label: string;
 }
 
+export interface LocationTreeCity {
+  city: string;
+  count: number;
+  /** Marinas bookable on DockNow (not directory listings). */
+  bookable: number;
+}
+
+export interface LocationTreeState {
+  /** 2-letter code for US/Canada, full name elsewhere, "" for countries without states. */
+  code: string;
+  name: string;
+  count: number;
+  bookable: number;
+  cities: LocationTreeCity[];
+}
+
+export interface LocationTreeCountry {
+  country: string;
+  count: number;
+  bookable: number;
+  states: LocationTreeState[];
+}
+
 // Price range
 export interface PriceRange {
   min: number;
@@ -352,6 +379,9 @@ export interface MarinaFiltersResponse {
   amenityTypes: AmenityType[];
   businessTypes: BusinessType[];
   locations: LocationOption[];
+  /** Country → state/province → city with active-marina counts (Discover cascading filter). */
+  locationTree?: LocationTreeCountry[];
+  /** Bookable marinas only (directory listings have no DockNow price). */
   priceRange: PriceRange;
   // New filter options
   seabedTypes: SeabedType[];

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { MapPin, Star, Anchor } from "lucide-react";
 import { Marina } from "@shared/api";
+import { displayRating, MAP_SNAPSHOT_ATTRIBUTION, snapshotTiles } from "@/lib/mapSnapshot";
 import "leaflet/dist/leaflet.css";
 
 interface MarinaMapProps {
@@ -10,16 +11,29 @@ interface MarinaMapProps {
 }
 
 const generatePopupHTML = (marina: Marina): string => {
-  const rating = marina.avg_rating ? marina.avg_rating.toFixed(1) : "4.5";
+  const shown = displayRating(marina);
+  const rating = shown ? `${shown.value}${shown.source === "google" ? " Google" : ""}` : "New";
   const price = marina.price_per_day ?? "—";
   const isBookable = !marina.is_directory_only;
   const location = [marina.city, marina.state || marina.country]
     .filter(Boolean)
     .join(", ");
 
+  const lat = Number(marina.latitude);
+  const lng = Number(marina.longitude);
+  // Directory listings without photos: centered map tiles (never stock photos).
+  const mapHTML =
+    !isBookable && Number.isFinite(lat) && Number.isFinite(lng)
+      ? `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#e2e8f0">${snapshotTiles(lat, lng, 280, 130)
+          .map(
+            (t) =>
+              `<img src="${t.url}" alt="" loading="lazy" style="position:absolute;width:256px;height:256px;max-width:none;left:calc(50% + ${t.left}px);top:calc(50% + ${t.top}px)" />`,
+          )
+          .join("")}<div style="position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#0284c7;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div><span style="position:absolute;right:4px;bottom:2px;font-size:8px;color:#475569;background:rgba(255,255,255,.8);padding:0 3px;border-radius:3px">${MAP_SNAPSHOT_ATTRIBUTION}</span></div>`
+      : null;
   const imgHTML = marina.primary_image_url
     ? `<img src="${marina.primary_image_url}" alt="${marina.name}" style="width:100%;height:100%;object-fit:cover;display:block" />`
-    : `<div style="width:100%;height:100%;background:linear-gradient(135deg,#0c4a6e,#0369a1);display:flex;align-items:center;justify-content:center">
+    : mapHTML ?? `<div style="width:100%;height:100%;background:linear-gradient(135deg,#0c4a6e,#0369a1);display:flex;align-items:center;justify-content:center">
         <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 3v1M12 3a5 5 0 0 1 5 5c0 4.5-5 11-5 11S7 12.5 7 8a5 5 0 0 1 5-5z"/><circle cx="12" cy="8" r="2"/></svg>
       </div>`;
 
@@ -48,7 +62,7 @@ const generatePopupHTML = (marina: Marina): string => {
           <div style="display:flex;align-items:center;gap:5px">
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="#f97316"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
             <span style="font-size:13px;font-weight:600;color:#0f172a">${rating}</span>
-            <span style="font-size:12px;color:#94a3b8">rating</span>
+            <span style="font-size:12px;color:#94a3b8">${shown ? "rating" : ""}</span>
           </div>
           <div style="font-size:12px;color:#64748b">${isBookable ? "Slip available" : "Directory listing"}</div>
         </div>

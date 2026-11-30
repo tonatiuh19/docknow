@@ -1,6 +1,7 @@
 /** Marina directory listings: claim flow (public), review queue (DockNow staff), go-live checklist (host). */
 export default {
   directory: {
+    photosSoon: "Photos coming once the marina joins DockNow",
     notBookable: "Not bookable on DockNow yet",
     notBookableBody: "This is a public listing. Contact the marina directly to reserve for now.",
     comingSoon: "Coming soon to DockNow",

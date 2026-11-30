@@ -18260,10 +18260,17 @@ const handleMarinaSearch = async (req: Request, res: Response) => {
       conditions.push("m.state = ?");
       conditionParams.push(state);
     }
+    const country = typeof req.query.country === "string" ? req.query.country.trim().slice(0, 100) : "";
+    if (country) {
+      conditions.push("m.country = ?");
+      conditionParams.push(country);
+    }
     if (businessTypeId) {
       conditions.push("m.business_type_id = ?");
       conditionParams.push(parseInt(businessTypeId as string));
     }
+    // Directory listings have no DockNow price (stored as 0): a price filter only matches bookable marinas.
+    if (minPrice || maxPrice) conditions.push("m.is_directory_only = 0");
     if (minPrice) {
       conditions.push("m.price_per_day >= ?");
       conditionParams.push(parseFloat(minPrice as string));
@@ -18537,6 +18544,64 @@ const handleMarinaSearch = async (req: Request, res: Response) => {
  * GET /api/marinas/filters
  * Get available filter options for marina search
  */
+/** US / Canadian 2-letter codes → display names for the Discover location filter. */
+const REGION_NAMES: Record<string, Record<string, string>> = {
+  "United States": {
+    AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+    DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+    IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+    MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska",
+    NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina",
+    ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", PR: "Puerto Rico", RI: "Rhode Island",
+    SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia",
+    WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+  },
+  Canada: {
+    AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador",
+    NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island",
+    QC: "Quebec", SK: "Saskatchewan", YT: "Yukon",
+  },
+};
+
+let marinaLocationTreeCache: { at: number; data: any[] } | null = null;
+
+/** Country → State → City with active-marina counts (cached 5 min per instance). */
+async function marinaLocationTree() {
+  if (marinaLocationTreeCache && Date.now() - marinaLocationTreeCache.at < 5 * 60_000) return marinaLocationTreeCache.data;
+  const rows = await query<RowDataPacket[]>(
+    `SELECT country, IFNULL(NULLIF(TRIM(state), ''), '') AS state, city, COUNT(*) AS n, SUM(is_directory_only = 0) AS bookable
+     FROM marinas WHERE is_active = TRUE AND TRIM(IFNULL(city, '')) <> '' AND TRIM(IFNULL(country, '')) <> ''
+     GROUP BY country, IFNULL(NULLIF(TRIM(state), ''), ''), city`,
+  );
+  const countries = new Map<string, { country: string; count: number; bookable: number; states: Map<string, any> }>();
+  for (const r of rows) {
+    const c = countries.get(r.country) || { country: r.country, count: 0, bookable: 0, states: new Map() };
+    countries.set(r.country, c);
+    const n = Number(r.n);
+    const b = Number(r.bookable || 0);
+    c.count += n;
+    c.bookable += b;
+    const code = String(r.state || "");
+    const st = c.states.get(code) || { code, name: REGION_NAMES[r.country]?.[code] || code, count: 0, bookable: 0, cities: [] as any[] };
+    c.states.set(code, st);
+    st.count += n;
+    st.bookable += b;
+    st.cities.push({ city: r.city, count: n, bookable: b });
+  }
+  const byName = (a: { name?: string; city?: string }, b: { name?: string; city?: string }) =>
+    String(a.name ?? a.city).localeCompare(String(b.name ?? b.city));
+  const data = [...countries.values()]
+    .sort((a, b) => b.count - a.count)
+    .map((c) => ({
+      country: c.country,
+      count: c.count,
+      bookable: c.bookable,
+      states: [...c.states.values()].sort(byName).map((st) => ({ ...st, cities: st.cities.sort(byName) })),
+    }));
+  marinaLocationTreeCache = { at: Date.now(), data };
+  return data;
+}
+
 const handleMarinaFilters = async (req: Request, res: Response) => {
   try {
     // Existing filter queries
@@ -18547,10 +18612,11 @@ const handleMarinaFilters = async (req: Request, res: Response) => {
       "SELECT * FROM marina_business_types WHERE is_active = 1 ORDER BY name",
     );
     const locations = await query<RowDataPacket[]>(
-      "SELECT DISTINCT city, state, country FROM marinas WHERE is_active = TRUE ORDER BY city",
+      // Blank cities (some imported directory listings) would render an empty <Select.Item> and crash Discover.
+      "SELECT DISTINCT city, state, country FROM marinas WHERE is_active = TRUE AND TRIM(IFNULL(city, '')) <> '' ORDER BY city",
     );
     const priceRange = await query<RowDataPacket[]>(
-      "SELECT MIN(price_per_day) as min, MAX(price_per_day) as max FROM marinas WHERE is_active = TRUE",
+      "SELECT MIN(price_per_day) as min, MAX(price_per_day) as max FROM marinas WHERE is_active = TRUE AND is_directory_only = 0",
     );
 
     // Check if new filter tables exist before querying
@@ -18657,6 +18723,8 @@ const handleMarinaFilters = async (req: Request, res: Response) => {
           country: l.country,
           label: [l.city, l.state].filter(Boolean).join(", ") || l.city,
         })),
+        // Additive: Country → State → City with marina counts (Discover's cascading location filter).
+        locationTree: await marinaLocationTree(),
         priceRange: { min, max },
         // New filter options
         seabedTypes,
