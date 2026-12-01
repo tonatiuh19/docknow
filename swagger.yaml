@@ -2499,6 +2499,14 @@ paths:
         "500":
           description: Server error
 
+  /sitemap.xml:
+    get:
+      tags: [Marinas]
+      summary: "XML sitemap: static pages + every active marina page (bookable priority 0.9, directory 0.5). Cached 1 h. Also at /api/sitemap.xml."
+      operationId: getSitemap
+      responses:
+        "200":
+          description: application/xml
   /marinas/search:
     get:
       tags: [Marinas]
@@ -2509,6 +2517,11 @@ paths:
         First-party `/marinas/` and `/images/` assets are rewritten to
         https://www.docknow.com so native clients can load them.
       parameters:
+        - in: query
+          name: includeDirectory
+          required: false
+          schema: { type: boolean }
+          description: "Include directory listings (is_directory_only=1, not bookable yet). Default false: only bookable marinas, so clients that don't render directory listings (the shipped mobile app) keep their pre-Nov-2026 results. The website passes true."
         - in: query
           name: city
           schema: { type: string }
@@ -2635,8 +2648,14 @@ paths:
   /marinas/filters:
     get:
       tags: [Marinas]
-      summary: "Get all available filter options for the search UI. locations (legacy flat list, blank cities excluded) + locationTree (additive: country → state {code, name} → city, each with count and bookable). priceRange covers bookable marinas only (directory listings have no DockNow price)."
+      summary: "Get all available filter options for the search UI (bookable marinas only unless includeDirectory=true). locations (legacy flat list, blank cities excluded) + locationTree (additive: country → state {code, name} → city, each with count and bookable). priceRange covers bookable marinas only (directory listings have no DockNow price)."
       operationId: getMarinaFilters
+      parameters:
+        - in: query
+          name: includeDirectory
+          required: false
+          schema: { type: boolean }
+          description: "Include directory listings in locations / locationTree (is_directory_only=1, not bookable yet). Default false: only bookable marinas, so clients that don't render directory listings (the shipped mobile app) keep their pre-Nov-2026 results. The website passes true."
       responses:
         "200":
           description: Filter options

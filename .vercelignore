@@ -19,3 +19,7 @@ coverage
 .claude
 .DS_Store
 *.log
+
+# Tests and test helpers must never become Vercel functions (every file in api/ is one)
+api/*.test.ts
+api/testHarness.ts

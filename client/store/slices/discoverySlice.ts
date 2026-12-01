@@ -12,6 +12,9 @@ import type {
 } from "@shared/api";
 
 // Use explicit API base URL when set (e.g. production when UI and API are on different origins)
+/** The website renders directory listings (not bookable yet); the API only returns them on request. */
+const WEB_DIRECTORY = { includeDirectory: true } as const;
+
 const apiBaseURL =
   typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL
     ? import.meta.env.VITE_API_URL
@@ -26,6 +29,7 @@ export const fetchMarinas = createAsyncThunk(
       {
         params: {
           ...params,
+          ...WEB_DIRECTORY,
           limit: params.limit || 20,
           offset: params.offset || 0,
         },
@@ -45,6 +49,7 @@ export const fetchMarinaFilters = createAsyncThunk(
   async () => {
     const { data } = await axios.get<MarinaFiltersApiResponse>(
       `${apiBaseURL}/api/marinas/filters`,
+      { params: WEB_DIRECTORY },
     );
 
     if (!data.success || !data.data) {
@@ -61,7 +66,7 @@ export const searchMarinas = createAsyncThunk(
     const { data } = await axios.get<MarinaSearchApiResponse>(
       `${apiBaseURL}/api/marinas/search`,
       {
-        params: searchParams,
+        params: { ...searchParams, ...WEB_DIRECTORY },
       },
     );
 
@@ -95,6 +100,7 @@ export const loadMoreMarinas = createAsyncThunk(
 
     const params = {
       ...searchParams,
+      ...WEB_DIRECTORY,
       offset: pagination.offset + pagination.limit,
     };
 

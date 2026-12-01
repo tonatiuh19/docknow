@@ -88,4 +88,12 @@ export default {
     draftDiscard: "Empezar de nuevo",
     draftSavedHint: "Progreso guardado en este dispositivo",
   },
+  locationFilter: {
+    country: "País",
+    state: "Estado o provincia",
+    city: "Ciudad",
+    allCountries: "Todos los países",
+    allStates: "Todos los estados / provincias",
+    allCities: "Todas las ciudades",
+  },
 } as const;

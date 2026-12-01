@@ -28,10 +28,10 @@ async function connect(role: string, fetchToken: TokenFetcher): Promise<Connecti
   if (keyRejected) return null;
   const first = await fetchToken().catch(() => null);
   if (!first?.enabled || !first.channel || !first.tokenRequest) return null;
-  const mod: any = await import("ably");
-  const Realtime = mod.Realtime || mod.default?.Realtime;
+  // Device-side SDK (required on Ably MAU pricing); the server-signed token carries the client ID.
+  const { createClient }: any = await import("@ably/pubsub-device");
   let initial: Record<string, unknown> | null = first.tokenRequest;
-  const client = new Realtime({
+  const client = createClient({
     authCallback: (_params: unknown, callback: (err: unknown, token: unknown) => void) => {
       if (initial) {
         const token = initial;
@@ -58,7 +58,7 @@ async function connect(role: string, fetchToken: TokenFetcher): Promise<Connecti
       conn.connected = connected;
       conn.statusListeners.forEach((l) => l(connected));
     }
-    if (change.current === "failed" && /invalid key|40101/i.test(`${change.reason?.code} ${change.reason?.message}`)) {
+    if (change.current === "failed" && /invalid key|40101|40168/i.test(`${change.reason?.code} ${change.reason?.message}`)) {
       keyRejected = true;
       logger.warn("Ably key rejected; conversations fall back to polling");
     }

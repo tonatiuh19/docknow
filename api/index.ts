@@ -18194,6 +18194,13 @@ const handleMarinaRegistration = async (req: Request, res: Response) => {
  * GET /api/marinas/search
  * Search for marinas with filters
  */
+/**
+ * Directory listings (is_directory_only = 1, mostly the imported Google Maps marinas) are opt-in on the public
+ * discovery endpoints: only clients that render them properly (the website) pass includeDirectory=true.
+ * The shipped mobile app does not, so it keeps seeing only bookable marinas (as before the Nov 2026 import).
+ */
+const wantsDirectoryListings = (req: Request) => /^(1|true|yes)$/i.test(String(req.query.includeDirectory ?? ""));
+
 const handleMarinaSearch = async (req: Request, res: Response) => {
   try {
     const {
@@ -18222,6 +18229,7 @@ const handleMarinaSearch = async (req: Request, res: Response) => {
     } = req.query;
 
     const conditions: string[] = ["m.is_active = TRUE"];
+    if (!wantsDirectoryListings(req)) conditions.push("m.is_directory_only = 0");
     // Separate param arrays to match SQL placeholder order:
     // JOINs appear before WHERE in the query, so joinParams must come first
     const conditionParams: any[] = []; // params for WHERE conditions
@@ -18563,14 +18571,17 @@ const REGION_NAMES: Record<string, Record<string, string>> = {
   },
 };
 
-let marinaLocationTreeCache: { at: number; data: any[] } | null = null;
+const marinaLocationTreeCache = new Map<boolean, { at: number; data: any[] }>();
 
-/** Country → State → City with active-marina counts (cached 5 min per instance). */
-async function marinaLocationTree() {
-  if (marinaLocationTreeCache && Date.now() - marinaLocationTreeCache.at < 5 * 60_000) return marinaLocationTreeCache.data;
+/** Country → State → City with active-marina counts (cached 5 min per instance, per includeDirectory). */
+async function marinaLocationTree(includeDirectory: boolean) {
+  const cached = marinaLocationTreeCache.get(includeDirectory);
+  // Not cached under the test runner, so each handler test sees its own fixture.
+  if (cached && !process.env.VITEST && Date.now() - cached.at < 5 * 60_000) return cached.data;
   const rows = await query<RowDataPacket[]>(
     `SELECT country, IFNULL(NULLIF(TRIM(state), ''), '') AS state, city, COUNT(*) AS n, SUM(is_directory_only = 0) AS bookable
      FROM marinas WHERE is_active = TRUE AND TRIM(IFNULL(city, '')) <> '' AND TRIM(IFNULL(country, '')) <> ''
+       ${includeDirectory ? "" : "AND is_directory_only = 0"}
      GROUP BY country, IFNULL(NULLIF(TRIM(state), ''), ''), city`,
   );
   const countries = new Map<string, { country: string; count: number; bookable: number; states: Map<string, any> }>();
@@ -18598,12 +18609,14 @@ async function marinaLocationTree() {
       bookable: c.bookable,
       states: [...c.states.values()].sort(byName).map((st) => ({ ...st, cities: st.cities.sort(byName) })),
     }));
-  marinaLocationTreeCache = { at: Date.now(), data };
+  marinaLocationTreeCache.set(includeDirectory, { at: Date.now(), data });
   return data;
 }
 
 const handleMarinaFilters = async (req: Request, res: Response) => {
   try {
+    const includeDirectory = wantsDirectoryListings(req);
+    const directoryFilter = includeDirectory ? "" : "AND is_directory_only = 0";
     // Existing filter queries
     const amenityTypes = await query<RowDataPacket[]>(
       "SELECT * FROM amenity_types WHERE is_active = 1 ORDER BY name",
@@ -18613,7 +18626,8 @@ const handleMarinaFilters = async (req: Request, res: Response) => {
     );
     const locations = await query<RowDataPacket[]>(
       // Blank cities (some imported directory listings) would render an empty <Select.Item> and crash Discover.
-      "SELECT DISTINCT city, state, country FROM marinas WHERE is_active = TRUE AND TRIM(IFNULL(city, '')) <> '' ORDER BY city",
+      `SELECT DISTINCT city, state, country FROM marinas WHERE is_active = TRUE AND TRIM(IFNULL(city, '')) <> ''
+        ${directoryFilter} ORDER BY city`,
     );
     const priceRange = await query<RowDataPacket[]>(
       "SELECT MIN(price_per_day) as min, MAX(price_per_day) as max FROM marinas WHERE is_active = TRUE AND is_directory_only = 0",
@@ -18724,7 +18738,7 @@ const handleMarinaFilters = async (req: Request, res: Response) => {
           label: [l.city, l.state].filter(Boolean).join(", ") || l.city,
         })),
         // Additive: Country → State → City with marina counts (Discover's cascading location filter).
-        locationTree: await marinaLocationTree(),
+        locationTree: await marinaLocationTree(includeDirectory),
         priceRange: { min, max },
         // New filter options
         seabedTypes,
@@ -18864,6 +18878,41 @@ const handleMarinaAvailability = async (req: Request, res: Response) => {
  * GET /api/marinas/popular-destinations
  * Returns top cities grouped by marina count and average rating.
  */
+/** Public pages listed in the sitemap (marina pages are added from the database). */
+const SITEMAP_STATIC_PATHS = ["/", "/discover", "/for-marinas", "/pricing", "/become-a-member", "/help", "/developers", "/terms", "/privacy"];
+let sitemapCache: { at: number; xml: string } | null = null;
+
+const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+/** GET /sitemap.xml — static pages + every active marina page (bookable and directory listings). Cached 1 h. */
+const handleSitemap = async (_req: Request, res: Response) => {
+  try {
+    if (!sitemapCache || Date.now() - sitemapCache.at > 60 * 60_000 || process.env.VITEST) {
+      const base = resolvePublicAppUrl().replace(/\/$/, "");
+      const marinas = await query<RowDataPacket[]>(
+        `SELECT slug, updated_at, is_directory_only FROM marinas WHERE is_active = 1 AND slug IS NOT NULL AND slug <> '' ORDER BY is_directory_only, id LIMIT 49000`,
+      );
+      const urls = [
+        ...SITEMAP_STATIC_PATHS.map((p) => `<url><loc>${xmlEscape(base + p)}</loc><changefreq>weekly</changefreq><priority>${p === "/" ? "1.0" : "0.7"}</priority></url>`),
+        ...marinas.map((m) => {
+          const lastmod = convIso(m.updated_at)?.slice(0, 10);
+          return `<url><loc>${xmlEscape(`${base}/discover/${encodeURIComponent(String(m.slug))}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>weekly</changefreq><priority>${m.is_directory_only ? "0.5" : "0.9"}</priority></url>`;
+        }),
+      ];
+      sitemapCache = {
+        at: Date.now(),
+        xml: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`,
+      };
+    }
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=3600");
+    return res.status(200).send(sitemapCache.xml);
+  } catch (error) {
+    console.error("Sitemap failed:", error);
+    return res.status(500).type("text/plain").send("Sitemap unavailable");
+  }
+};
+
 const handlePopularDestinations = async (req: Request, res: Response) => {
   try {
     const destLimit = sqlInt(req.query.limit, 8, { min: 1, max: 50 });
@@ -18876,7 +18925,7 @@ const handlePopularDestinations = async (req: Request, res: Response) => {
          (
            SELECT cover_image_url
            FROM marinas
-           WHERE city = m.city AND state <=> m.state AND is_active = 1
+           WHERE city = m.city AND state <=> m.state AND is_active = 1 AND is_directory_only = 0
              AND cover_image_url IS NOT NULL
            ORDER BY is_featured DESC, created_at DESC
            LIMIT 1
@@ -18886,13 +18935,14 @@ const handlePopularDestinations = async (req: Request, res: Response) => {
              SELECT AVG(r.rating)
              FROM reviews r
              INNER JOIN marinas m2 ON r.marina_id = m2.id
-             WHERE m2.city = m.city AND m2.state <=> m.state AND m2.is_active = 1
+             WHERE m2.city = m.city AND m2.state <=> m.state AND m2.is_active = 1 AND m2.is_directory_only = 0
            ),
            1
          ) AS avg_rating,
          COUNT(DISTINCT m.id) AS marina_count
        FROM marinas m
-       WHERE m.is_active = 1
+       -- Destinations promote places guests can actually book (directory listings excluded).
+       WHERE m.is_active = 1 AND m.is_directory_only = 0
        GROUP BY m.city, m.state, m.country
        ORDER BY marina_count DESC, avg_rating DESC
        LIMIT ${destLimit}`,
@@ -34454,9 +34504,10 @@ async function convAbly(): Promise<any | null> {
   if (!key || convAblyDisabled) return null;
   if (convAblyRest) return convAblyRest;
   try {
-    const mod: any = await import("ably");
-    const Rest = mod.Rest || mod.default?.Rest;
-    convAblyRest = new Rest({ key });
+    // Ably accounts on MAU pricing only accept the side-declaring SDKs. The server side is exempt from
+    // MAU counting and from the client-ID requirement (browser tokens still carry host-/guest- client IDs).
+    const mod: any = await import("@ably/pubsub-server");
+    convAblyRest = mod.createHttpClient({ key });
     return convAblyRest;
   } catch (error) {
     console.error("Ably init failed (conversations will poll):", error);
@@ -34478,7 +34529,8 @@ async function convPublish(channels: string[], event: Record<string, unknown>): 
       new Promise((resolve) => setTimeout(resolve, 2500)),
     ]);
   } catch (error: any) {
-    if (/invalid key|40101|40400/i.test(String(error?.message || error?.code || ""))) convAblyDisabled = true;
+    // Bad key (40101), unknown app (40400) or SDK/pricing mismatch (40168): stop trying for this instance.
+    if (/invalid key|40101|40400|40168/i.test(`${error?.code ?? ""} ${error?.message ?? ""}`)) convAblyDisabled = true;
     console.error("Ably publish failed:", error?.message || error);
   }
 }
@@ -39136,6 +39188,8 @@ function createServer() {
 
   // Marina routes (public)
   expressApp.post("/api/marina-registration", handleMarinaRegistration);
+  expressApp.get("/sitemap.xml", handleSitemap);
+  expressApp.get("/api/sitemap.xml", handleSitemap);
   expressApp.get("/api/marinas/search", handleMarinaSearch);
   expressApp.get("/api/marinas/filters", handleMarinaFilters);
   expressApp.get("/api/marinas/availability", handleMarinaAvailability);

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useAppLocale } from "@/i18n/useAppLocale";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { LocationTreeCountry } from "@shared/api";
 
@@ -17,13 +18,14 @@ interface LocationCascadeFilterProps {
   triggerClassName?: string;
 }
 
-const count = (n: number) => new Intl.NumberFormat().format(n);
 
 /**
  * Country → State/Province → City, each list short and with marina counts.
  * Countries without states (e.g. Grenada) skip straight to the city list.
  */
 export default function LocationCascadeFilter({ tree, value, onChange, triggerClassName }: LocationCascadeFilterProps) {
+  const { t, appLocale } = useAppLocale();
+  const count = (n: number) => new Intl.NumberFormat(appLocale).format(n);
   const country = useMemo(() => tree?.find((c) => c.country === value.country), [tree, value.country]);
   const hasStates = !!country && country.states.some((s) => s.code);
   const state = useMemo(() => country?.states.find((s) => s.code === value.state), [country, value.state]);
@@ -36,11 +38,11 @@ export default function LocationCascadeFilter({ tree, value, onChange, triggerCl
         value={value.country || ANY}
         onValueChange={(v) => onChange({ country: v === ANY ? "" : v, state: "", city: "" })}
       >
-        <SelectTrigger className={triggerClassName} aria-label="Country">
-          <SelectValue placeholder="All countries" />
+        <SelectTrigger className={triggerClassName} aria-label={t("common.locationFilter.country")}>
+          <SelectValue placeholder={t("common.locationFilter.allCountries")} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ANY}>All countries</SelectItem>
+          <SelectItem value={ANY}>{t("common.locationFilter.allCountries")}</SelectItem>
           {tree?.filter((c) => c.country.trim()).map((c) => (
             <SelectItem key={c.country} value={c.country}>
               {c.country} <span className="text-muted-foreground">({count(c.count)})</span>
@@ -56,11 +58,11 @@ export default function LocationCascadeFilter({ tree, value, onChange, triggerCl
               value={value.state || ANY}
               onValueChange={(v) => onChange({ ...value, state: v === ANY ? "" : v === NO_STATE ? "" : v, city: "" })}
             >
-              <SelectTrigger className={triggerClassName} aria-label="State or province">
-                <SelectValue placeholder="All states" />
+              <SelectTrigger className={triggerClassName} aria-label={t("common.locationFilter.state")}>
+                <SelectValue placeholder={t("common.locationFilter.allStates")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ANY}>All states / provinces</SelectItem>
+                <SelectItem value={ANY}>{t("common.locationFilter.allStates")}</SelectItem>
                 {country.states
                   .filter((s) => s.code.trim())
                   .map((s) => (
@@ -76,11 +78,11 @@ export default function LocationCascadeFilter({ tree, value, onChange, triggerCl
         {cityParent && (!hasStates || state) && (
           <motion.div key="city" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
             <Select value={value.city || ANY} onValueChange={(v) => onChange({ ...value, city: v === ANY ? "" : v })}>
-              <SelectTrigger className={triggerClassName} aria-label="City">
-                <SelectValue placeholder="All cities" />
+              <SelectTrigger className={triggerClassName} aria-label={t("common.locationFilter.city")}>
+                <SelectValue placeholder={t("common.locationFilter.allCities")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ANY}>All cities</SelectItem>
+                <SelectItem value={ANY}>{t("common.locationFilter.allCities")}</SelectItem>
                 {cityParent.cities
                   .filter((c) => c.city.trim())
                   .map((c) => (
