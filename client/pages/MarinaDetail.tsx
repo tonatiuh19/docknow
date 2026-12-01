@@ -539,6 +539,7 @@ const MarinaDetail: React.FC = () => {
                   maxHeight={360}
                   zoom={15}
                   label={marina.name}
+                  placeLabel={[marina.location?.city, marina.location?.state || marina.location?.country].filter(Boolean).join(", ")}
                 />
                 <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow backdrop-blur">
                   <Camera className="h-3.5 w-3.5 text-primary" /> {t("claims.directory.photosSoon")}

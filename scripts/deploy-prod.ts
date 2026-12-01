@@ -569,6 +569,7 @@ const REQUIRED_PROD_ENV: Array<{ name: string; why: string; fix: string }> = [
   { name: "VITE_CLERK_PUBLISHABLE_KEY", why: "Google sign-in button (needed at build time)", fix: "Clerk → API Keys → add the publishable key to Vercel Production" },
   { name: "CLERK_SECRET_KEY", why: "Google sign-in verification", fix: "Clerk → API Keys → add the secret key to Vercel Production" },
   { name: "CRON_SECRET", why: "protects /api/cron/* (conversations cron: scheduled/automated messages, booking cards, unread emails)", fix: "Add CRON_SECRET (long random string) and use it in the external scheduler" },
+  { name: "VITE_CARTO_API_KEY", why: "map tiles (anonymous CARTO tiles are watermarked; without it maps use OpenStreetMap's volunteer servers and directory cards show a placeholder). Needed at build time", fix: "carto.com/basemaps/apikey → npx vercel env add VITE_CARTO_API_KEY production --no-sensitive" },
   { name: "ABLY_API_KEY", why: "real-time conversations (without it threads fall back to 5 s polling)", fix: "Ably → your app → API Keys → root key (publish + subscribe + presence) → add to Vercel Production" },
   { name: "TELEGRAM_GROUP_BOT_TOKEN", why: "team Telegram alerts (new marinas, hosts, support tickets, conversation reports)", fix: "Copy TELEGRAM_GROUP_BOT_TOKEN from .env to Vercel Production" },
   { name: "TELEGRAM_GROUP_CHAT_ID", why: "team Telegram alerts", fix: "Copy TELEGRAM_GROUP_CHAT_ID from .env to Vercel Production" },

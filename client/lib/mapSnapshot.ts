@@ -1,8 +1,10 @@
 /**
- * Map "snapshot" for listings without photos (directory marinas): free CARTO Voyager raster tiles
- * (OpenStreetMap data), positioned so the marina's coordinates sit exactly in the middle.
- * No API key, nothing stored. Attribution "© OpenStreetMap © CARTO" must stay visible.
+ * Map "snapshot" for listings without photos (directory marinas): raster tiles positioned so the marina's
+ * coordinates sit exactly in the middle. Tiles come from the shared basemap config (lib/basemapTiles.ts):
+ * OpenStreetMap by default, CARTO Voyager only when VITE_CARTO_API_KEY is set (anonymous CARTO tiles are
+ * watermarked "API KEY REQUIRED"). Nothing stored. The attribution must stay visible.
  */
+import { readCartoApiKeyFromEnv, resolveBasemapTileConfig, type BasemapTileConfig } from "@/lib/basemapTiles";
 
 /**
  * Rating to show on cards/popups: real DockNow reviews first, else the imported Google rating
@@ -19,14 +21,38 @@ export function displayRating(m: { avg_rating?: number | string | null; google_r
   return null;
 }
 
-export const MAP_SNAPSHOT_ATTRIBUTION = "© OpenStreetMap © CARTO";
 const TILE = 256;
-const SUBDOMAINS = ["a", "b", "c", "d"];
 
-export function tileUrl(x: number, y: number, z: number): string {
+let basemap: BasemapTileConfig | null = null;
+/** Same provider as every other DockNow map (resolved once). */
+export function snapshotBasemap(): BasemapTileConfig {
+  return (basemap ||= resolveBasemapTileConfig({ cartoApiKey: readCartoApiKeyFromEnv() }));
+}
+
+/**
+ * Snapshots (grids of thumbnails) only use keyed CARTO tiles. Without VITE_CARTO_API_KEY the basemap falls
+ * back to OpenStreetMap's volunteer servers, whose usage policy forbids this kind of bulk thumbnail traffic,
+ * so callers show a branded placeholder instead.
+ */
+export function mapSnapshotsEnabled(config: BasemapTileConfig = snapshotBasemap()): boolean {
+  return config.provider === "carto";
+}
+
+/** Plain-text credit for the active provider ("© OpenStreetMap" or "© OpenStreetMap © CARTO"). */
+export function mapSnapshotAttribution(config: BasemapTileConfig = snapshotBasemap()): string {
+  return config.provider === "carto" ? "© OpenStreetMap © CARTO" : "© OpenStreetMap";
+}
+
+export function tileUrl(x: number, y: number, z: number, config: BasemapTileConfig = snapshotBasemap()): string {
   const n = 2 ** z;
   const wx = ((x % n) + n) % n; // wrap around the antimeridian
-  return `https://${SUBDOMAINS[(wx + y) % SUBDOMAINS.length]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${wx}/${y}@2x.png`;
+  const subs = config.subdomains || "a";
+  return config.url
+    .replace("{s}", subs[(wx + y) % subs.length])
+    .replace("{z}", String(z))
+    .replace("{x}", String(wx))
+    .replace("{y}", String(y))
+    .replace("{r}", config.provider === "carto" ? "@2x" : "");
 }
 
 /** Fractional Web-Mercator tile coordinates of a point. */
@@ -47,7 +73,14 @@ export type SnapshotTile = { url: string; left: number; top: number };
  * centered on the point. Render each as an absolutely positioned 256×256 image at
  * `left: calc(50% + {left}px)`, `top: calc(50% + {top}px)`.
  */
-export function snapshotTiles(lat: number, lng: number, width: number, height: number, z = 14): SnapshotTile[] {
+export function snapshotTiles(
+  lat: number,
+  lng: number,
+  width: number,
+  height: number,
+  z = 14,
+  config: BasemapTileConfig = snapshotBasemap(),
+): SnapshotTile[] {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
   const p = lngLatToTile(lat, lng, z);
   const cx = Math.floor(p.x);
@@ -66,7 +99,7 @@ export function snapshotTiles(lat: number, lng: number, width: number, height: n
       const top = dy * TILE - offY;
       // Skip tiles entirely outside the visible box.
       if (left + TILE < -width / 2 || left > width / 2 || top + TILE < -height / 2 || top > height / 2) continue;
-      tiles.push({ url: tileUrl(cx + dx, ty, z), left, top });
+      tiles.push({ url: tileUrl(cx + dx, ty, z, config), left, top });
     }
   }
   return tiles;

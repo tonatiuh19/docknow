@@ -1057,6 +1057,7 @@ const Discover = () => {
                                       maxWidth={520}
                                       maxHeight={260}
                                       label={marina.name}
+                                      placeLabel={[marina.city, marina.state || marina.country].filter(Boolean).join(", ")}
                                     />
                                   ) : (
                                     <div className="h-full bg-gradient-ocean flex items-center justify-center relative overflow-hidden">

@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { MapPin, Star, Anchor } from "lucide-react";
 import { Marina } from "@shared/api";
-import { displayRating, MAP_SNAPSHOT_ATTRIBUTION, snapshotTiles } from "@/lib/mapSnapshot";
+import { displayRating, mapSnapshotAttribution, mapSnapshotsEnabled, snapshotTiles } from "@/lib/mapSnapshot";
 import "leaflet/dist/leaflet.css";
 
 interface MarinaMapProps {
@@ -23,13 +23,13 @@ const generatePopupHTML = (marina: Marina): string => {
   const lng = Number(marina.longitude);
   // Directory listings without photos: centered map tiles (never stock photos).
   const mapHTML =
-    !isBookable && Number.isFinite(lat) && Number.isFinite(lng)
+    !isBookable && mapSnapshotsEnabled() && Number.isFinite(lat) && Number.isFinite(lng)
       ? `<div style="position:relative;width:100%;height:100%;overflow:hidden;background:#e2e8f0">${snapshotTiles(lat, lng, 280, 130)
           .map(
             (t) =>
               `<img src="${t.url}" alt="" loading="lazy" style="position:absolute;width:256px;height:256px;max-width:none;left:calc(50% + ${t.left}px);top:calc(50% + ${t.top}px)" />`,
           )
-          .join("")}<div style="position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#0284c7;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div><span style="position:absolute;right:4px;bottom:2px;font-size:8px;color:#475569;background:rgba(255,255,255,.8);padding:0 3px;border-radius:3px">${MAP_SNAPSHOT_ATTRIBUTION}</span></div>`
+          .join("")}<div style="position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#0284c7;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div><span style="position:absolute;right:4px;bottom:2px;font-size:8px;color:#475569;background:rgba(255,255,255,.8);padding:0 3px;border-radius:3px">${mapSnapshotAttribution()}</span></div>`
       : null;
   const imgHTML = marina.primary_image_url
     ? `<img src="${marina.primary_image_url}" alt="${marina.name}" style="width:100%;height:100%;object-fit:cover;display:block" />`
