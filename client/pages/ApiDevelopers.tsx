@@ -18,6 +18,8 @@ import MetaHelmet from "@/components/MetaHelmet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
+import type { TFunction } from "i18next";
 
 const API_CONTACT_EMAIL = "integrations@docknow.com";
 
@@ -34,14 +36,14 @@ const SANDBOX_BASE = "https://sandbox-api.docknow.com";
 type Env = "sandbox" | "production";
 
 const SECTIONS = [
-  { id: "overview", label: "Overview" },
-  { id: "authentication", label: "Authentication" },
-  { id: "environments", label: "Environments" },
-  { id: "request-access", label: "Request Access" },
-  { id: "conventions", label: "Conventions" },
-  { id: "endpoints", label: "Endpoints" },
-  { id: "examples", label: "Examples" },
-  { id: "errors", label: "Errors & Limits" },
+  { id: "overview", labelKey: "site.developers.sections.overview" },
+  { id: "authentication", labelKey: "site.developers.sections.authentication" },
+  { id: "environments", labelKey: "site.developers.sections.environments" },
+  { id: "request-access", labelKey: "site.developers.sections.requestAccess" },
+  { id: "conventions", labelKey: "site.developers.sections.conventions" },
+  { id: "endpoints", labelKey: "site.developers.sections.endpoints" },
+  { id: "examples", labelKey: "site.developers.sections.examples" },
+  { id: "errors", labelKey: "site.developers.sections.errors" },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -57,112 +59,131 @@ interface EndpointDoc {
   responseNote?: string;
 }
 
-const PARTNER_ENDPOINTS: EndpointDoc[] = [
+const buildPartnerEndpoints = (t: TFunction): EndpointDoc[] => [
   {
     method: "GET",
     path: "/marinas/search",
-    title: "Search marinas",
-    description:
-      "Search and filter bookable marinas by location, dates, amenities, boat dimensions, and more. Use checkIn/checkOut to restrict results to venues with availability in that range.",
+    title: t("site.developers.endpointDocs.search.title"),
+    description: t("site.developers.endpointDocs.search.description"),
     auth: "partner",
     query: [
-      { name: "city", description: "Exact city name" },
-      { name: "state", description: "State or province code" },
-      { name: "checkIn", description: "Arrival date (YYYY-MM-DD)" },
-      { name: "checkOut", description: "Departure date (YYYY-MM-DD)" },
+      { name: "city", description: t("site.developers.params.city") },
+      { name: "state", description: t("site.developers.params.state") },
+      { name: "checkIn", description: t("site.developers.params.checkIn") },
+      { name: "checkOut", description: t("site.developers.params.checkOut") },
       {
         name: "searchTerm",
-        description: "Free-text search on name, description, city",
+        description: t("site.developers.params.searchTerm"),
       },
-      { name: "minPrice", description: "Minimum price per day" },
-      { name: "maxPrice", description: "Maximum price per day" },
-      { name: "businessTypeId", description: "Filter by business type ID" },
-      { name: "limit", description: "Page size (default 20)" },
-      { name: "offset", description: "Pagination offset (default 0)" },
+      { name: "minPrice", description: t("site.developers.params.minPrice") },
+      { name: "maxPrice", description: t("site.developers.params.maxPrice") },
+      {
+        name: "businessTypeId",
+        description: t("site.developers.params.businessTypeId"),
+      },
+      { name: "limit", description: t("site.developers.params.limit") },
+      { name: "offset", description: t("site.developers.params.offset") },
     ],
-    responseNote: "Returns { marinas[], pagination: { total, limit, offset } }",
+    responseNote: t("site.developers.returns", {
+      shape: "{ marinas[], pagination: { total, limit, offset } }",
+      interpolation: { escapeValue: false },
+    }),
   },
   {
     method: "GET",
     path: "/marinas/filters",
-    title: "Filter metadata",
-    description:
-      "Returns all filter options for building search UIs: locations, amenity types, price range, marina features, and more.",
+    title: t("site.developers.endpointDocs.filters.title"),
+    description: t("site.developers.endpointDocs.filters.description"),
     auth: "partner",
   },
   {
     method: "GET",
     path: "/marinas/{slug}",
-    title: "Marina details",
-    description:
-      "Full marina profile by URL slug — slips summary, images, amenities, service pricing, and contact info.",
+    title: t("site.developers.endpointDocs.details.title"),
+    description: t("site.developers.endpointDocs.details.description"),
     auth: "partner",
     pathParams: [
       {
         name: "slug",
-        description: "Marina URL slug (e.g. golden-gate-harbor)",
+        description: t("site.developers.params.slug"),
       },
     ],
   },
   {
     method: "GET",
     path: "/marinas/availability",
-    title: "Availability calendar",
-    description:
-      "Booked dates, blocked dates, and available slips for a marina. Provide checkIn and checkOut together to compute slip availability for a stay.",
+    title: t("site.developers.endpointDocs.availability.title"),
+    description: t("site.developers.endpointDocs.availability.description"),
     auth: "partner",
     query: [
-      { name: "marinaId", required: true, description: "DockNow marina ID" },
-      { name: "checkIn", description: "Arrival date (YYYY-MM-DD)" },
-      { name: "checkOut", description: "Departure date (YYYY-MM-DD)" },
+      {
+        name: "marinaId",
+        required: true,
+        description: t("site.developers.params.marinaId"),
+      },
+      { name: "checkIn", description: t("site.developers.params.checkIn") },
+      { name: "checkOut", description: t("site.developers.params.checkOut") },
     ],
-    responseNote: "Returns { bookedDates[], blockedDates[], availableSlips[] }",
+    responseNote: t("site.developers.returns", {
+      shape: "{ bookedDates[], blockedDates[], availableSlips[] }",
+      interpolation: { escapeValue: false },
+    }),
   },
   {
     method: "GET",
     path: "/slips/available",
-    title: "Available slips",
-    description:
-      "Slips that fit the requested boat dimensions and are free for the entire date range.",
+    title: t("site.developers.endpointDocs.slips.title"),
+    description: t("site.developers.endpointDocs.slips.description"),
     auth: "partner",
     query: [
-      { name: "marinaId", required: true, description: "DockNow marina ID" },
+      {
+        name: "marinaId",
+        required: true,
+        description: t("site.developers.params.marinaId"),
+      },
       {
         name: "checkIn",
         required: true,
-        description: "Arrival date (YYYY-MM-DD)",
+        description: t("site.developers.params.checkIn"),
       },
       {
         name: "checkOut",
         required: true,
-        description: "Departure date (YYYY-MM-DD)",
+        description: t("site.developers.params.checkOut"),
       },
-      { name: "boatLength", description: "Required slip length (meters)" },
-      { name: "boatWidth", description: "Required slip width (meters)" },
-      { name: "boatDraft", description: "Required slip depth (meters)" },
+      {
+        name: "boatLength",
+        description: t("site.developers.params.boatLength"),
+      },
+      { name: "boatWidth", description: t("site.developers.params.boatWidth") },
+      { name: "boatDraft", description: t("site.developers.params.boatDraft") },
     ],
-    responseNote: "Returns { slips[], availableCount }",
+    responseNote: t("site.developers.returns", {
+      shape: "{ slips[], availableCount }",
+      interpolation: { escapeValue: false },
+    }),
   },
   {
     method: "GET",
     path: "/marinas/popular-destinations",
-    title: "Popular destinations",
-    description:
-      "Top cities ranked by marina count and average rating — useful for discovery widgets.",
+    title: t("site.developers.endpointDocs.popular.title"),
+    description: t("site.developers.endpointDocs.popular.description"),
     auth: "public",
-    query: [{ name: "limit", description: "Max results (default 8)" }],
+    query: [
+      { name: "limit", description: t("site.developers.params.popularLimit") },
+    ],
   },
   {
     method: "GET",
     path: "/health",
-    title: "Health check",
-    description:
-      "Verify API reachability and uptime from your monitoring stack.",
+    title: t("site.developers.endpointDocs.health.title"),
+    description: t("site.developers.endpointDocs.health.description"),
     auth: "public",
   },
 ];
 
 function CodeBlock({ code, label }: { code: string; label?: string }) {
+  const { t } = useGuestLocale();
   const [copied, setCopied] = useState(false);
 
   const copy = useCallback(async () => {
@@ -182,17 +203,17 @@ function CodeBlock({ code, label }: { code: string; label?: string }) {
             type="button"
             onClick={copy}
             className="flex items-center gap-1.5 text-xs text-navy-400 hover:text-white transition-colors"
-            aria-label="Copy code"
+            aria-label={t("site.developers.copyCode")}
           >
             {copied ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-400" />
-                Copied
+                {t("site.developers.copied")}
               </>
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5" />
-                Copy
+                {t("site.developers.copy")}
               </>
             )}
           </button>
@@ -203,7 +224,7 @@ function CodeBlock({ code, label }: { code: string; label?: string }) {
           type="button"
           onClick={copy}
           className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 flex items-center gap-1 text-xs text-navy-400 hover:text-white transition-all"
-          aria-label="Copy code"
+          aria-label={t("site.developers.copyCode")}
         >
           {copied ? (
             <Check className="w-3.5 h-3.5" />
@@ -235,6 +256,8 @@ function MethodBadge({ method }: { method: "GET" | "POST" }) {
 }
 
 const ApiDevelopers = () => {
+  const { t } = useGuestLocale();
+  const partnerEndpoints = useMemo(() => buildPartnerEndpoints(t), [t]);
   const [activeSection, setActiveSection] = useState<SectionId>("overview");
   const [env, setEnv] = useState<Env>("sandbox");
 
@@ -242,25 +265,10 @@ const ApiDevelopers = () => {
   const tokenPrefix = env === "sandbox" ? "dn_test_" : "dn_live_";
 
   const mailtoRequest = useMemo(() => {
-    const subject = encodeURIComponent("DockNow Partner API — Token Request");
-    const body = encodeURIComponent(
-      `Hello DockNow Integrations Team,
-
-I would like to request API access for our marina / CRM integration.
-
-Organization name:
-Marina name(s) on DockNow:
-Technical contact name:
-Technical contact email:
-Use case (availability sync, booking widget, PMS integration, etc.):
-Estimated API call volume (per day):
-
-Please issue a sandbox (test) token first. We will request production access after UAT.
-
-Thank you.`,
-    );
+    const subject = encodeURIComponent(t("site.developers.mailSubject"));
+    const body = encodeURIComponent(t("site.developers.mailBody"));
     return `mailto:${API_CONTACT_EMAIL}?subject=${subject}&body=${body}`;
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -315,8 +323,8 @@ console.log(data.marinas, data.pagination);`;
   return (
     <Layout>
       <MetaHelmet
-        title="Partner API — DockNow for Marinas & CRMs"
-        description="Integrate DockNow marina availability into your CRM or marina management system. Request sandbox and production API tokens via email."
+        title={t("site.developers.metaTitle")}
+        description={t("site.developers.metaDescription")}
       />
 
       {/* Hero */}
@@ -336,7 +344,7 @@ console.log(data.marinas, data.pagination);`;
             transition={{ delay: 0.05 }}
             className="text-4xl md:text-5xl font-bold text-white mb-4"
           >
-            Partner API
+            {t("site.developers.heroTitle")}
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -344,10 +352,7 @@ console.log(data.marinas, data.pagination);`;
             transition={{ delay: 0.1 }}
             className="text-navy-200 text-lg max-w-2xl mx-auto mb-8"
           >
-            Sell DockNow slip availability from your CRM, marina website, or
-            property management system. Access is token-based — request a
-            sandbox key to test, then a production key when you are ready to go
-            live.
+            {t("site.developers.heroSubtitle")}
           </motion.p>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -362,7 +367,7 @@ console.log(data.marinas, data.pagination);`;
             >
               <a href={mailtoRequest}>
                 <Mail className="w-4 h-4 mr-2" />
-                Request API Token
+                {t("site.developers.requestToken")}
               </a>
             </Button>
             <Button
@@ -372,7 +377,7 @@ console.log(data.marinas, data.pagination);`;
               className="border-white/20 hover:bg-white/10 rounded-xl"
               onClick={() => scrollTo("endpoints")}
             >
-              Browse Endpoints
+              {t("site.developers.browseEndpoints")}
               <ChevronRight className="w-4 h-4 ml-1" />
             </Button>
           </motion.div>
@@ -385,9 +390,9 @@ console.log(data.marinas, data.pagination);`;
           <nav className="lg:w-56 shrink-0">
             <div className="lg:sticky lg:top-28 space-y-1">
               <p className="text-xs font-semibold text-navy-400 uppercase tracking-wider mb-3 px-2">
-                On this page
+                {t("site.developers.onThisPage")}
               </p>
-              {SECTIONS.map(({ id, label }) => (
+              {SECTIONS.map(({ id, labelKey }) => (
                 <button
                   key={id}
                   type="button"
@@ -399,7 +404,7 @@ console.log(data.marinas, data.pagination);`;
                       : "text-navy-300 hover:text-white hover:bg-navy-900/60",
                   )}
                 >
-                  {label}
+                  {t(labelKey)}
                 </button>
               ))}
             </div>
@@ -411,38 +416,28 @@ console.log(data.marinas, data.pagination);`;
             <section id="overview" className="scroll-mt-28">
               <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
                 <Anchor className="w-6 h-6 text-ocean-400" />
-                Overview
+                {t("site.developers.sections.overview")}
               </h2>
               <div className="space-y-4 text-navy-200 leading-relaxed">
-                <p>
-                  The DockNow Partner API lets marinas and authorized CRM / PMS
-                  vendors expose real-time slip availability and marina catalog
-                  data to their own channels while inventory and bookings remain
-                  authoritative on DockNow.
-                </p>
-                <p>
-                  Typical integration flows include embedding search on your
-                  website, syncing availability into a marina office CRM, and
-                  powering custom booking widgets that hand off checkout to
-                  DockNow when a guest is ready to pay.
-                </p>
+                <p>{t("site.developers.overviewP1")}</p>
+                <p>{t("site.developers.overviewP2")}</p>
               </div>
               <div className="grid sm:grid-cols-3 gap-4 mt-8">
                 {[
                   {
                     icon: KeyRound,
-                    title: "Token access",
-                    text: "Per-marina API keys scoped to your venues only.",
+                    title: t("site.developers.features.tokenTitle"),
+                    text: t("site.developers.features.tokenText"),
                   },
                   {
                     icon: Server,
-                    title: "REST + JSON",
-                    text: "Standard HTTPS GET endpoints with predictable envelopes.",
+                    title: t("site.developers.features.restTitle"),
+                    text: t("site.developers.features.restText"),
                   },
                   {
                     icon: Shield,
-                    title: "Sandbox first",
-                    text: "Test against sandbox data before production go-live.",
+                    title: t("site.developers.features.sandboxTitle"),
+                    text: t("site.developers.features.sandboxText"),
                   },
                 ].map((item) => (
                   <div
@@ -463,34 +458,30 @@ console.log(data.marinas, data.pagination);`;
             <section id="authentication" className="scroll-mt-28">
               <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
                 <KeyRound className="w-6 h-6 text-ocean-400" />
-                Authentication
+                {t("site.developers.sections.authentication")}
               </h2>
               <div className="space-y-4 text-navy-200 leading-relaxed">
                 <p>
-                  Every partner request must include your API token in the{" "}
+                  {t("site.developers.authIntroBefore")}{" "}
                   <code className="text-sky-300 bg-navy-900 px-1.5 py-0.5 rounded text-sm">
                     Authorization
                   </code>{" "}
-                  header:
+                  {t("site.developers.authIntroAfter")}
                 </p>
               </div>
               <CodeBlock
-                label="Header"
+                label={t("site.developers.headerLabel")}
                 code={`Authorization: Bearer ${tokenPrefix}<your_token>`}
               />
               <p className="text-navy-300 text-sm mt-4">
-                Tokens are issued per marina organization. A token only returns
-                data for marinas linked to your account. Do not expose tokens in
-                client-side browser code — call the API from your server or
-                secure backend.
+                {t("site.developers.authNote")}
               </p>
               <div className="mt-6 p-4 rounded-xl border border-amber-500/30 bg-amber-500/5">
                 <p className="text-sm text-amber-200/90">
-                  <strong className="text-amber-300">Booking creation</strong>{" "}
-                  (payment intents, guest auth, confirmations) uses separate
-                  user-scoped JWT flows documented for end-user apps. Partner
-                  tokens are read-focused for catalog and availability. Contact
-                  us if you need write/booking scopes.
+                  <strong className="text-amber-300">
+                    {t("site.developers.bookingCreation")}
+                  </strong>{" "}
+                  {t("site.developers.bookingCreationNote")}
                 </p>
               </div>
             </section>
@@ -499,7 +490,7 @@ console.log(data.marinas, data.pagination);`;
             <section id="environments" className="scroll-mt-28">
               <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
                 <Zap className="w-6 h-6 text-ocean-400" />
-                Environments
+                {t("site.developers.sections.environments")}
               </h2>
               <div className="inline-flex bg-navy-900/60 border border-white/10 rounded-2xl p-1 mb-6">
                 {(["sandbox", "production"] as const).map((e) => (
@@ -514,33 +505,33 @@ console.log(data.marinas, data.pagination);`;
                         : "text-navy-200 hover:text-white",
                     )}
                   >
-                    {e}
+                    {t(`site.developers.env.${e}`)}
                   </button>
                 ))}
               </div>
               <div className="rounded-2xl border border-white/10 bg-navy-900/40 p-6 space-y-4">
                 <div>
                   <p className="text-xs text-navy-400 uppercase tracking-wide mb-1">
-                    Base URL
+                    {t("site.developers.baseUrl")}
                   </p>
                   <p className="font-mono text-sky-300 text-lg">{baseUrl}</p>
                 </div>
                 <div>
                   <p className="text-xs text-navy-400 uppercase tracking-wide mb-1">
-                    Token prefix
+                    {t("site.developers.tokenPrefix")}
                   </p>
                   <p className="font-mono text-sky-300">{tokenPrefix}…</p>
                 </div>
                 <p className="text-sm text-navy-300">
                   {env === "sandbox"
-                    ? "Sandbox tokens access test marinas and synthetic availability. No charges or live bookings are created."
-                    : "Production tokens serve live inventory. Only request after completing sandbox UAT and signing the partner agreement."}
+                    ? t("site.developers.sandboxNote")
+                    : t("site.developers.productionNote")}
                 </p>
               </div>
               <p className="text-sm text-navy-400 mt-4">
-                Local development via this app uses{" "}
-                <code className="text-navy-300">{apiBaseUrl}</code> (same
-                routes, proxied through Vite).
+                {t("site.developers.localDevBefore")}{" "}
+                <code className="text-navy-300">{apiBaseUrl}</code>{" "}
+                {t("site.developers.localDevAfter")}
               </p>
             </section>
 
@@ -548,30 +539,32 @@ console.log(data.marinas, data.pagination);`;
             <section id="request-access" className="scroll-mt-28">
               <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
                 <Mail className="w-6 h-6 text-ocean-400" />
-                Request Access
+                {t("site.developers.sections.requestAccess")}
               </h2>
               <div className="rounded-2xl border border-ocean-500/30 bg-gradient-to-br from-ocean-500/10 to-transparent p-6 md:p-8">
                 <ol className="space-y-6">
                   {[
                     {
                       step: "1",
-                      title: "Email integrations",
-                      body: `Send a request to ${API_CONTACT_EMAIL} from your marina or company domain. Include marina name, technical contact, and integration use case.`,
+                      title: t("site.developers.steps.s1Title"),
+                      body: t("site.developers.steps.s1Body", {
+                        email: API_CONTACT_EMAIL,
+                      }),
                     },
                     {
                       step: "2",
-                      title: "Receive sandbox token",
-                      body: "We provision a dn_test_ token tied to your marina IDs within 1–2 business days. Use it against the sandbox base URL.",
+                      title: t("site.developers.steps.s2Title"),
+                      body: t("site.developers.steps.s2Body"),
                     },
                     {
                       step: "3",
-                      title: "Complete UAT",
-                      body: "Validate search, availability, and slip endpoints against your CRM. Share any issues with our integrations team.",
+                      title: t("site.developers.steps.s3Title"),
+                      body: t("site.developers.steps.s3Body"),
                     },
                     {
                       step: "4",
-                      title: "Production token",
-                      body: "After UAT sign-off and partner terms, we issue a dn_live_ token for the production environment.",
+                      title: t("site.developers.steps.s4Title"),
+                      body: t("site.developers.steps.s4Body"),
                     },
                   ].map((item) => (
                     <li key={item.step} className="flex gap-4">
@@ -595,7 +588,9 @@ console.log(data.marinas, data.pagination);`;
                 >
                   <a href={mailtoRequest}>
                     <Mail className="w-4 h-4 mr-2" />
-                    Email {API_CONTACT_EMAIL}
+                    {t("site.developers.emailButton", {
+                      email: API_CONTACT_EMAIL,
+                    })}
                   </a>
                 </Button>
               </div>
@@ -605,49 +600,53 @@ console.log(data.marinas, data.pagination);`;
             <section id="conventions" className="scroll-mt-28">
               <h2 className="text-2xl font-bold text-white mb-4 flex items-center gap-2">
                 <BookOpen className="w-6 h-6 text-ocean-400" />
-                Conventions
+                {t("site.developers.sections.conventions")}
               </h2>
               <ul className="space-y-3 text-navy-200">
                 <li className="flex gap-2">
                   <ChevronRight className="w-4 h-4 text-ocean-400 shrink-0 mt-1" />
                   <span>
-                    All responses are JSON with{" "}
+                    {t("site.developers.conv.jsonBefore")}{" "}
                     <code className="text-sky-300 text-sm">
                       success: boolean
                     </code>
-                    . On success, payload is in{" "}
-                    <code className="text-sky-300 text-sm">data</code>; on
-                    failure, <code className="text-sky-300 text-sm">error</code>{" "}
-                    contains a human-readable message.
+                    {t("site.developers.conv.jsonMiddle1")}{" "}
+                    <code className="text-sky-300 text-sm">data</code>
+                    {t("site.developers.conv.jsonMiddle2")}{" "}
+                    <code className="text-sky-300 text-sm">error</code>{" "}
+                    {t("site.developers.conv.jsonAfter")}
                   </span>
                 </li>
                 <li className="flex gap-2">
                   <ChevronRight className="w-4 h-4 text-ocean-400 shrink-0 mt-1" />
                   <span>
-                    Dates use ISO 8601 calendar dates:{" "}
+                    {t("site.developers.conv.dates")}{" "}
                     <code className="text-sky-300 text-sm">YYYY-MM-DD</code>.
                   </span>
                 </li>
                 <li className="flex gap-2">
                   <ChevronRight className="w-4 h-4 text-ocean-400 shrink-0 mt-1" />
                   <span>
-                    Boat and slip dimensions are in{" "}
-                    <strong className="text-white">meters</strong>.
+                    {t("site.developers.conv.dimensionsBefore")}{" "}
+                    <strong className="text-white">
+                      {t("site.developers.conv.meters")}
+                    </strong>
+                    .
                   </span>
                 </li>
                 <li className="flex gap-2">
                   <ChevronRight className="w-4 h-4 text-ocean-400 shrink-0 mt-1" />
                   <span>
-                    Use{" "}
+                    {t("site.developers.conv.acceptBefore")}{" "}
                     <code className="text-sky-300 text-sm">
                       Accept: application/json
                     </code>{" "}
-                    on every request.
+                    {t("site.developers.conv.acceptAfter")}
                   </span>
                 </li>
               </ul>
               <h3 className="text-lg font-semibold text-white mt-8 mb-3">
-                Success envelope
+                {t("site.developers.successEnvelope")}
               </h3>
               <CodeBlock
                 code={`{
@@ -659,9 +658,11 @@ console.log(data.marinas, data.pagination);`;
 
             {/* Endpoints */}
             <section id="endpoints" className="scroll-mt-28">
-              <h2 className="text-2xl font-bold text-white mb-6">Endpoints</h2>
+              <h2 className="text-2xl font-bold text-white mb-6">
+                {t("site.developers.sections.endpoints")}
+              </h2>
               <div className="space-y-6">
-                {PARTNER_ENDPOINTS.map((ep) => (
+                {partnerEndpoints.map((ep) => (
                   <article
                     key={ep.path}
                     className="rounded-2xl border border-white/10 bg-navy-900/30 overflow-hidden"
@@ -681,7 +682,9 @@ console.log(data.marinas, data.pagination);`;
                             : "text-navy-300",
                         )}
                       >
-                        {ep.auth === "partner" ? "Partner token" : "No auth"}
+                        {ep.auth === "partner"
+                          ? t("site.developers.partnerToken")
+                          : t("site.developers.noAuth")}
                       </Badge>
                     </div>
                     <div className="p-5 space-y-4">
@@ -694,7 +697,7 @@ console.log(data.marinas, data.pagination);`;
                       {ep.pathParams && ep.pathParams.length > 0 && (
                         <div>
                           <p className="text-xs font-semibold text-navy-400 uppercase mb-2">
-                            Path parameters
+                            {t("site.developers.pathParameters")}
                           </p>
                           <ul className="text-sm space-y-1">
                             {ep.pathParams.map((p) => (
@@ -709,20 +712,20 @@ console.log(data.marinas, data.pagination);`;
                       {ep.query && ep.query.length > 0 && (
                         <div>
                           <p className="text-xs font-semibold text-navy-400 uppercase mb-2">
-                            Query parameters
+                            {t("site.developers.queryParameters")}
                           </p>
                           <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                               <thead>
                                 <tr className="text-left text-navy-400 border-b border-white/10">
                                   <th className="py-2 pr-4 font-medium">
-                                    Name
+                                    {t("site.developers.colName")}
                                   </th>
                                   <th className="py-2 pr-4 font-medium">
-                                    Required
+                                    {t("site.developers.colRequired")}
                                   </th>
                                   <th className="py-2 font-medium">
-                                    Description
+                                    {t("site.developers.colDescription")}
                                   </th>
                                 </tr>
                               </thead>
@@ -736,7 +739,9 @@ console.log(data.marinas, data.pagination);`;
                                       {q.name}
                                     </td>
                                     <td className="py-2 pr-4">
-                                      {q.required ? "Yes" : "No"}
+                                      {q.required
+                                        ? t("site.developers.yes")
+                                        : t("site.developers.no")}
                                     </td>
                                     <td className="py-2 text-navy-300">
                                       {q.description}
@@ -750,7 +755,7 @@ console.log(data.marinas, data.pagination);`;
                       )}
                       {ep.responseNote && (
                         <p className="text-xs text-navy-400">
-                          Response:{" "}
+                          {t("site.developers.response")}{" "}
                           <span className="text-navy-300">
                             {ep.responseNote}
                           </span>
@@ -764,23 +769,25 @@ console.log(data.marinas, data.pagination);`;
 
             {/* Examples */}
             <section id="examples" className="scroll-mt-28">
-              <h2 className="text-2xl font-bold text-white mb-6">Examples</h2>
+              <h2 className="text-2xl font-bold text-white mb-6">
+                {t("site.developers.sections.examples")}
+              </h2>
               <div className="space-y-8">
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-3">
-                    cURL — availability
+                    {t("site.developers.exampleCurl")}
                   </h3>
                   <CodeBlock label="bash" code={curlAvailability} />
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-3">
-                    JavaScript — marina search
+                    {t("site.developers.exampleJs")}
                   </h3>
                   <CodeBlock label="javascript" code={fetchSearch} />
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-3">
-                    Sample availability response
+                    {t("site.developers.exampleResponse")}
                   </h3>
                   <CodeBlock
                     code={`{
@@ -818,25 +825,27 @@ console.log(data.marinas, data.pagination);`;
             {/* Errors */}
             <section id="errors" className="scroll-mt-28">
               <h2 className="text-2xl font-bold text-white mb-4">
-                Errors &amp; Rate Limits
+                {t("site.developers.errorsTitle")}
               </h2>
               <div className="overflow-x-auto rounded-xl border border-white/10 mb-8">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-navy-900/80 text-navy-300 text-left">
                       <th className="px-4 py-3 font-medium">HTTP</th>
-                      <th className="px-4 py-3 font-medium">Meaning</th>
+                      <th className="px-4 py-3 font-medium">
+                        {t("site.developers.colMeaning")}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="text-navy-200">
                     {[
-                      ["200", "Success"],
-                      ["400", "Invalid or missing parameters"],
-                      ["401", "Missing, invalid, or revoked API token"],
-                      ["403", "Token valid but not authorized for this marina"],
-                      ["404", "Resource not found"],
-                      ["429", "Rate limit exceeded — back off and retry"],
-                      ["500", "Server error — retry with exponential backoff"],
+                      ["200", t("site.developers.httpCodes.c200")],
+                      ["400", t("site.developers.httpCodes.c400")],
+                      ["401", t("site.developers.httpCodes.c401")],
+                      ["403", t("site.developers.httpCodes.c403")],
+                      ["404", t("site.developers.httpCodes.c404")],
+                      ["429", t("site.developers.httpCodes.c429")],
+                      ["500", t("site.developers.httpCodes.c500")],
                     ].map(([code, meaning]) => (
                       <tr key={code} className="border-t border-white/10">
                         <td className="px-4 py-3 font-mono text-sky-300">
@@ -849,24 +858,25 @@ console.log(data.marinas, data.pagination);`;
                 </table>
               </div>
               <p className="text-navy-300 text-sm leading-relaxed">
-                Production tokens are limited to{" "}
-                <strong className="text-white">120 requests per minute</strong>{" "}
-                per token by default. Sandbox tokens allow{" "}
-                <strong className="text-white">30 requests per minute</strong>.
-                Contact integrations if you need higher throughput for bulk sync
-                jobs.
+                {t("site.developers.rateBefore")}{" "}
+                <strong className="text-white">
+                  {t("site.developers.rateProd")}
+                </strong>{" "}
+                {t("site.developers.rateMiddle")}{" "}
+                <strong className="text-white">
+                  {t("site.developers.rateSandbox")}
+                </strong>
+                {t("site.developers.rateAfter")}
               </p>
             </section>
 
             {/* CTA */}
             <div className="rounded-2xl border border-white/10 bg-navy-900/50 p-8 text-center">
               <h2 className="text-xl font-bold text-white mb-2">
-                Ready to integrate?
+                {t("site.developers.ctaTitle")}
               </h2>
               <p className="text-navy-300 mb-6 max-w-lg mx-auto">
-                Email us to receive your sandbox token and marina ID mapping.
-                Our team helps marinas and CRM vendors go live on DockNow
-                availability.
+                {t("site.developers.ctaBody")}
               </p>
               <Button
                 asChild
@@ -875,7 +885,7 @@ console.log(data.marinas, data.pagination);`;
               >
                 <a href={mailtoRequest}>
                   <Mail className="w-4 h-4 mr-2" />
-                  Request API Token
+                  {t("site.developers.requestToken")}
                 </a>
               </Button>
             </div>

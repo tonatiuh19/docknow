@@ -1,6 +1,7 @@
 /** Fichas del directorio de marinas: reclamar (público), revisión (equipo DockNow), checklist para publicar (host). */
 export default {
   directory: {
+    seeOptions: "Contactar o reclamar",
     photosSoon: "Fotos disponibles cuando la marina se una a DockNow",
     notBookable: "Aún no se puede reservar en DockNow",
     notBookableBody: "Esta es una ficha pública. Por ahora, contacta a la marina directamente para reservar.",
@@ -49,6 +50,7 @@ export default {
     codeLength: "Ingresa el código de 6 dígitos",
   },
   review: {
+    platformOnly: "Se requiere acceso de administrador de la plataforma.",
     title: "Reclamos de marinas",
     subtitle: "Verifica a los dueños antes de que puedan recibir reservas",
     filters: { pending_review: "Por revisar", approved: "Aprobados", rejected: "Rechazados", email_pending: "Correo sin verificar", all: "Todos" },

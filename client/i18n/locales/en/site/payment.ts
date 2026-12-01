@@ -1,0 +1,20 @@
+/** Payment result screen (PaymentResult). */
+export default {
+  successTitle: "Booking Confirmed! 🎉",
+  successBody: "Your payment was successful and your booking is confirmed.",
+  bookingNumber: "Booking #{{id}}",
+  marina: "Marina",
+  slip: "Slip {{slip}}",
+  boat: "Boat",
+  dates: "Dates",
+  checkIn: "Check-in",
+  checkOut: "Check-out",
+  emailSent: "A confirmation email has been sent to you with all the details.",
+  viewBookings: "View My Bookings",
+  continueBrowsing: "Continue Browsing",
+  failedTitle: "Payment Failed",
+  failedBody: "We couldn't process your payment. Please try again.",
+  tryAgain: "Try Again",
+  cancel: "Cancel",
+  close: "Close",
+};

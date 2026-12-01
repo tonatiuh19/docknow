@@ -12,6 +12,7 @@ import {
   fetchUserNotifications,
   markUserNotificationsRead,
 } from "@/store/slices/notificationsSlice";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 export default function NotificationBell({
   isDark = false,
@@ -19,6 +20,7 @@ export default function NotificationBell({
   isDark?: boolean;
 }) {
   const dispatch = useAppDispatch();
+  const { t, appLocale } = useGuestLocale();
   const { isAuthenticated } = useAppSelector((state) => state.auth);
   const { inbox, unreadCount, inboxLoading } = useAppSelector(
     (state) => state.notifications,
@@ -43,7 +45,7 @@ export default function NotificationBell({
               ? "text-white/80 hover:bg-white/10 hover:text-white"
               : "text-navy-600 hover:bg-navy-50 hover:text-navy-900"
           }`}
-          aria-label="Notifications"
+          aria-label={t("site.shell.notifications.title")}
         >
           <Bell className="h-[18px] w-[18px]" />
           {unreadCount > 0 && (
@@ -59,7 +61,7 @@ export default function NotificationBell({
       >
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">
           <div className="text-sm font-semibold text-foreground">
-            Notifications
+            {t("site.shell.notifications.title")}
           </div>
           <button
             type="button"
@@ -71,7 +73,7 @@ export default function NotificationBell({
             className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-40"
           >
             <CheckCheck className="w-3.5 h-3.5" />
-            Mark all read
+            {t("site.shell.notifications.markAllRead")}
           </button>
         </div>
         <div className="max-h-80 overflow-y-auto">
@@ -79,7 +81,7 @@ export default function NotificationBell({
             <NotificationInboxSkeleton rows={4} />
           ) : inbox.length === 0 ? (
             <div className="px-3 py-8 text-center text-sm text-muted-foreground">
-              No notifications yet
+              {t("site.shell.notifications.empty")}
             </div>
           ) : (
             inbox.map((n) => {
@@ -101,7 +103,7 @@ export default function NotificationBell({
                     </div>
                   )}
                   <div className="text-[10px] text-muted-foreground mt-1">
-                    {new Date(n.created_at).toLocaleString()}
+                    {new Intl.DateTimeFormat(appLocale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(n.created_at))}
                   </div>
                 </div>
               );

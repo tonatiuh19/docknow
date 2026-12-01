@@ -32,6 +32,21 @@ import reservations from "./guest/reservations";
 import arrival from "./guest/arrival";
 import conversations from "./conversations";
 import claims from "./claims";
+import site_shell from "./site/shell";
+import site_auth from "./site/auth";
+import site_home from "./site/home";
+import site_forMarinas from "./site/forMarinas";
+import site_pricingPage from "./site/pricingPage";
+import site_discover from "./site/discover";
+import site_marina from "./site/marina";
+import site_calendar from "./site/calendar";
+import site_booking from "./site/booking";
+import site_payment from "./site/payment";
+import site_becomeHost from "./site/becomeHost";
+import site_help from "./site/help";
+import site_account from "./site/account";
+import site_fmm from "./site/fmm";
+import site_developers from "./site/developers";
 import { mergeDeep } from "../../mergeDeep";
 
 export default mergeDeep(
@@ -43,6 +58,25 @@ export default mergeDeep(
   { errors },
   { conversations },
   { claims },
+  {
+    site: {
+      shell: site_shell,
+      auth: site_auth,
+      home: site_home,
+      forMarinas: site_forMarinas,
+      pricingPage: site_pricingPage,
+      discover: site_discover,
+      marina: site_marina,
+      calendar: site_calendar,
+      booking: site_booking,
+      payment: site_payment,
+      becomeHost: site_becomeHost,
+      help: site_help,
+      account: site_account,
+      fmm: site_fmm,
+      developers: site_developers,
+    },
+  },
   {
     guest: mergeDeep({ reservations }, { arrival }),
   },

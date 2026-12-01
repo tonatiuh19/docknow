@@ -1,4 +1,9 @@
 export default {
+  uploadErrors: {
+    typeNotAllowed: "El tipo de archivo .{{ext}} no está permitido. Tipos permitidos: {{allowed}}",
+    tooLarge: "El archivo ({{size}} MB) supera el tamaño máximo permitido ({{max}} MB)",
+  },
+  selectCountry: "Selecciona un país…",
   save: "Guardar",
   cancel: "Cancelar",
   close: "Cerrar",

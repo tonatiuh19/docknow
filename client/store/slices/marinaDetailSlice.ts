@@ -7,6 +7,7 @@ import type {
   MarinaServiceTypePricing,
   Slip,
 } from "@shared/api";
+import { apiContentLang } from "@/lib/apiLang";
 
 // Use explicit API base URL when set (e.g. production when UI and API are on different origins)
 const apiBaseURL =
@@ -150,6 +151,7 @@ export const fetchMarinaDetail = createAsyncThunk(
   async (slug: string) => {
     const { data } = await axios.get<MarinaDetailsApiResponse>(
       `${apiBaseURL}/api/marinas/${slug}`,
+      { params: { lang: apiContentLang() } },
     );
 
     if (!data.success || !data.data) {

@@ -2,27 +2,29 @@ import { Link } from "react-router-dom";
 import { Mail, Phone, MapPin, Instagram, Twitter, Globe } from "lucide-react";
 import { FaTiktok } from "react-icons/fa6";
 import DockNowLogo from "@/components/DockNowLogo";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 const Footer = () => {
+  const { t, appLocale, setGuestLocale } = useGuestLocale();
   const platformLinks = [
-    { href: "/", label: "Home" },
-    { href: "/discover", label: "Discover Ports" },
-    { href: "/pricing", label: "Pricing" },
-    { href: "/for-marinas", label: "For Marinas & Ports" },
-    { href: "/become-a-member", label: "List Your Venue" },
-    { href: "/developers", label: "Partner API" },
+    { href: "/", label: t("site.shell.footer.home") },
+    { href: "/discover", label: t("site.shell.nav.discoverPorts") },
+    { href: "/pricing", label: t("site.shell.nav.pricing") },
+    { href: "/for-marinas", label: t("site.shell.footer.forMarinasPorts") },
+    { href: "/become-a-member", label: t("site.shell.nav.listYourVenue") },
+    { href: "/developers", label: t("site.shell.footer.partnerApi") },
   ];
 
   const accountLinks = [
-    { href: "/reservations", label: "My Reservations" },
-    { href: "/profile", label: "Profile Settings" },
+    { href: "/reservations", label: t("site.shell.nav.myReservations") },
+    { href: "/profile", label: t("site.shell.nav.profileSettings") },
   ];
 
   const legalLinks = [
-    { href: "/help", label: "Help Center" },
-    { href: "/terms", label: "Terms of Service" },
-    { href: "/privacy", label: "Privacy Policy" },
-    { href: "/host/login", label: "Marina Host Portal" },
+    { href: "/help", label: t("site.shell.nav.helpCenter") },
+    { href: "/terms", label: t("site.shell.footer.termsOfService") },
+    { href: "/privacy", label: t("site.shell.footer.privacyPolicy") },
+    { href: "/host/login", label: t("site.shell.footer.hostPortal") },
   ];
 
   const socialLinks = [
@@ -58,9 +60,7 @@ const Footer = () => {
               </div>
             </Link>
             <p className="text-navy-300 mb-6 max-w-sm">
-              The world's leading platform for discovering and reserving boat
-              docking spaces. Trusted by boat owners and marina operators
-              worldwide.
+              {t("site.shell.footer.tagline")}
             </p>
             <div className="space-y-3">
               <div className="flex items-center space-x-3 text-navy-300">
@@ -88,7 +88,7 @@ const Footer = () => {
 
           {/* Platform Links */}
           <div>
-            <h3 className="text-lg font-semibold mb-4">Platform</h3>
+            <h3 className="text-lg font-semibold mb-4">{t("site.shell.footer.platform")}</h3>
             <ul className="space-y-3">
               {platformLinks.map((link) => (
                 <li key={link.href}>
@@ -105,7 +105,7 @@ const Footer = () => {
 
           {/* Account Links */}
           <div>
-            <h3 className="text-lg font-semibold mb-4">Account</h3>
+            <h3 className="text-lg font-semibold mb-4">{t("site.shell.footer.account")}</h3>
             <ul className="space-y-3">
               {accountLinks.map((link) => (
                 <li key={link.href}>
@@ -122,7 +122,7 @@ const Footer = () => {
 
           {/* Legal & Host Links */}
           <div>
-            <h3 className="text-lg font-semibold mb-4">Legal & Host</h3>
+            <h3 className="text-lg font-semibold mb-4">{t("site.shell.footer.legalHost")}</h3>
             <ul className="space-y-3">
               {legalLinks.map((link) => (
                 <li key={link.href}>
@@ -139,13 +139,19 @@ const Footer = () => {
 
           {/* Language & Newsletter */}
           <div>
-            <h3 className="text-lg font-semibold mb-4">Stay Connected</h3>
+            <h3 className="text-lg font-semibold mb-4">{t("site.shell.footer.stayConnected")}</h3>
 
             {/* Language Selector */}
             <div className="mb-6">
-              <button className="flex items-center space-x-2 bg-navy-900 hover:bg-navy-800 px-4 py-2 rounded-lg transition-colors duration-200">
+              {/* Toggles EN ⇄ ES (same as the navigation switcher). */}
+              <button
+                type="button"
+                onClick={() => void setGuestLocale(appLocale === "es" ? "en" : "es")}
+                aria-label={appLocale === "es" ? t("common.english") : t("common.spanish")}
+                className="flex items-center space-x-2 bg-navy-900 hover:bg-navy-800 px-4 py-2 rounded-lg transition-colors duration-200"
+              >
                 <Globe className="w-4 h-4" />
-                <span>English (US)</span>
+                <span>{appLocale === "es" ? t("common.spanish") : t("common.english")}</span>
               </button>
             </div>
 
@@ -171,7 +177,7 @@ const Footer = () => {
         <div className="border-t border-navy-800 mt-12 pt-8">
           <div className="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0">
             <div className="text-navy-400 text-sm">
-              © {new Date().getFullYear()} DockNow, LLC. All rights reserved.
+              {t("site.shell.footer.copyright", { year: new Date().getFullYear() })}
             </div>
             <div className="flex items-center space-x-6 text-sm">
               <Link
@@ -184,20 +190,20 @@ const Footer = () => {
                 to="/privacy"
                 className="text-navy-400 hover:text-white transition-colors duration-200"
               >
-                Privacy
+                {t("site.shell.footer.privacy")}
               </Link>
               <Link
                 to="/terms"
                 className="text-navy-400 hover:text-white transition-colors duration-200"
               >
-                Terms
+                {t("site.shell.footer.terms")}
               </Link>
               <Link
                 to="/account/delete"
                 className="text-navy-900 hover:text-navy-600 transition-colors duration-300 text-xs"
-                title="Delete account"
+                title={t("site.shell.footer.deleteAccount")}
               >
-                Delete Account
+                {t("site.shell.footer.deleteAccount")}
               </Link>
             </div>
           </div>

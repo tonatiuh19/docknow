@@ -1,4 +1,17 @@
 export default {
+  codes: {
+    blocked: "Esta marina no está aceptando mensajes tuyos.",
+    rate_limited: "Vas un poco rápido. Inténtalo de nuevo en un minuto.",
+    inquiry_limit: "Llegaste al límite de consultas nuevas de hoy. Inténtalo mañana.",
+    not_claimable: "Esta marina ya se administra en DockNow.",
+    invalid_code: "Ese código no es correcto. Revisa el correo e inténtalo de nuevo.",
+    expired: "Este código venció. Solicita uno nuevo.",
+    too_many_attempts: "Demasiados intentos. Solicita un código nuevo.",
+    cooldown: "Espera un minuto antes de pedir otro código.",
+    not_verified: "Primero deben verificarse el correo y el teléfono.",
+    invalid_locale: "El idioma debe ser inglés o español.",
+  },
+  generic: "Algo salió mal. Inténtalo de nuevo.",
   hostNotFound: "Anfitrión no encontrado",
   fetchHostFailed: "No se pudo cargar su perfil",
   updateLocaleFailed: "No se pudo guardar el idioma",

@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 /**
  * File Upload Utilities for Pre-checkout Steps
  * Handles file validation and type detection for different upload APIs
@@ -30,7 +31,7 @@ export function validateFile(
   if (!fileExtension || !config.allowedTypes.includes(fileExtension)) {
     return {
       isValid: false,
-      error: `File type .${fileExtension} is not allowed. Allowed types: ${config.allowedTypes.join(", ")}`,
+      error: i18n.t("common.uploadErrors.typeNotAllowed", { ext: fileExtension ?? "", allowed: config.allowedTypes.join(", ") }),
     };
   }
 
@@ -38,7 +39,7 @@ export function validateFile(
   if (fileSizeInMB > config.maxFileSize) {
     return {
       isValid: false,
-      error: `File size (${fileSizeInMB.toFixed(1)}MB) exceeds maximum allowed size (${config.maxFileSize}MB)`,
+      error: i18n.t("common.uploadErrors.tooLarge", { size: fileSizeInMB.toFixed(1), max: config.maxFileSize }),
     };
   }
 

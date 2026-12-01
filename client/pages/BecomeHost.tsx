@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import Layout from "@/components/Layout";
 import { uploadCdnImages } from "@/lib/cdnUpload";
 import {
@@ -88,58 +89,62 @@ const BUSINESS_TYPES = [
   {
     id: 1,
     label: "Full Service Marina",
-    description: "Wet slips, fuel dock, full facilities and amenities",
+    labelKey: "businessTypes.fullService.label",
+    descriptionKey: "businessTypes.fullService.description",
     icon: Anchor,
     gradient: "from-ocean-500 to-ocean-700",
   },
   {
     id: 2,
     label: "Dry Storage Marina",
-    description: "Secure land-based boat storage with launch services",
+    labelKey: "businessTypes.dryStorage.label",
+    descriptionKey: "businessTypes.dryStorage.description",
     icon: Warehouse,
     gradient: "from-purple-500 to-purple-700",
   },
   {
     id: 3,
     label: "Private Port",
-    description: "Exclusive private docking facility or berths",
+    labelKey: "businessTypes.privatePort.label",
+    descriptionKey: "businessTypes.privatePort.description",
     icon: Lock,
     gradient: "from-emerald-500 to-emerald-700",
   },
   {
     id: 4,
     label: "Yacht Club",
-    description: "Members-only club with premium marina facilities",
+    labelKey: "businessTypes.yachtClub.label",
+    descriptionKey: "businessTypes.yachtClub.description",
     icon: Star,
     gradient: "from-amber-500 to-amber-700",
   },
   {
     id: 5,
     label: "Harbor",
-    description:
-      "Protected harbor with moorings and anchorages — coves are sub-locations within or near the harbor",
+    labelKey: "businessTypes.harbor.label",
+    descriptionKey: "businessTypes.harbor.description",
     icon: Sailboat,
     gradient: "from-teal-500 to-cyan-700",
   },
 ];
 
 const AMENITIES = [
-  { id: 1, label: "Electricity", icon: Zap },
-  { id: 2, label: "Water", icon: Droplets },
-  { id: 3, label: "WiFi", icon: Wifi },
-  { id: 4, label: "Fuel", icon: Fuel },
-  { id: 5, label: "Restrooms", icon: Building },
-  { id: 6, label: "Showers", icon: ShowerHead },
-  { id: 7, label: "Security", icon: Shield },
-  { id: 8, label: "Restaurant", icon: UtensilsCrossed },
-  { id: 9, label: "Laundry", icon: WashingMachine },
-  { id: 10, label: "Parking", icon: ParkingCircle },
+  { id: 1, labelKey: "amenities.electricity", icon: Zap },
+  { id: 2, labelKey: "amenities.water", icon: Droplets },
+  { id: 3, labelKey: "amenities.wifi", icon: Wifi },
+  { id: 4, labelKey: "amenities.fuel", icon: Fuel },
+  { id: 5, labelKey: "amenities.restrooms", icon: Building },
+  { id: 6, labelKey: "amenities.showers", icon: ShowerHead },
+  { id: 7, labelKey: "amenities.security", icon: Shield },
+  { id: 8, labelKey: "amenities.restaurant", icon: UtensilsCrossed },
+  { id: 9, labelKey: "amenities.laundry", icon: WashingMachine },
+  { id: 10, labelKey: "amenities.parking", icon: ParkingCircle },
 ];
 
 const SEABED_TYPES = [
   {
     id: 1,
-    label: "Sand",
+    labelKey: "seabedTypes.sand",
     icon: Sun,
     iconColor: "text-amber-400",
     holding: "good",
@@ -147,7 +152,7 @@ const SEABED_TYPES = [
   },
   {
     id: 2,
-    label: "Mud",
+    labelKey: "seabedTypes.mud",
     icon: Droplet,
     iconColor: "text-brown-400",
     holding: "excellent",
@@ -155,7 +160,7 @@ const SEABED_TYPES = [
   },
   {
     id: 3,
-    label: "Clay",
+    labelKey: "seabedTypes.clay",
     icon: Hexagon,
     iconColor: "text-orange-400",
     holding: "excellent",
@@ -163,7 +168,7 @@ const SEABED_TYPES = [
   },
   {
     id: 4,
-    label: "Rock",
+    labelKey: "seabedTypes.rock",
     icon: Mountain,
     iconColor: "text-slate-400",
     holding: "poor",
@@ -171,7 +176,7 @@ const SEABED_TYPES = [
   },
   {
     id: 5,
-    label: "Coral",
+    labelKey: "seabedTypes.coral",
     icon: Flower2,
     iconColor: "text-pink-400",
     holding: "poor",
@@ -179,7 +184,7 @@ const SEABED_TYPES = [
   },
   {
     id: 6,
-    label: "Gravel",
+    labelKey: "seabedTypes.gravel",
     icon: CircleDot,
     iconColor: "text-stone-400",
     holding: "moderate",
@@ -187,7 +192,7 @@ const SEABED_TYPES = [
   },
   {
     id: 7,
-    label: "Weed",
+    labelKey: "seabedTypes.weed",
     icon: Leaf,
     iconColor: "text-green-400",
     holding: "poor",
@@ -195,7 +200,7 @@ const SEABED_TYPES = [
   },
   {
     id: 8,
-    label: "Mixed",
+    labelKey: "seabedTypes.mixed",
     icon: Shuffle,
     iconColor: "text-purple-400",
     holding: "moderate",
@@ -204,27 +209,27 @@ const SEABED_TYPES = [
 ];
 
 const FEATURES = [
-  { key: "has_fuel_dock", label: "Fuel Dock" },
-  { key: "has_pump_out", label: "Pump-Out Station" },
-  { key: "has_haul_out", label: "Haul-Out Service" },
-  { key: "has_boat_ramp", label: "Boat Ramp" },
-  { key: "has_dry_storage", label: "Dry Storage" },
-  { key: "has_live_aboard", label: "Live-Aboard Allowed" },
-  { key: "accepts_transients", label: "Accepts Transients" },
-  { key: "accepts_megayachts", label: "Accepts Megayachts" },
+  { key: "has_fuel_dock" },
+  { key: "has_pump_out" },
+  { key: "has_haul_out" },
+  { key: "has_boat_ramp" },
+  { key: "has_dry_storage" },
+  { key: "has_live_aboard" },
+  { key: "accepts_transients" },
+  { key: "accepts_megayachts" },
 ] as const;
 
 const STEPS = [
-  { number: 1, title: "Venue Type" },
-  { number: 2, title: "Basic Info" },
-  { number: 3, title: "Location" },
-  { number: 4, title: "Seabed" },
-  { number: 5, title: "Facilities" },
-  { number: 6, title: "Amenities" },
-  { number: 7, title: "Gallery" },
-  { number: 8, title: "Contact" },
-  { number: 9, title: "Your Account" },
-  { number: 10, title: "Review" },
+  { number: 1, title: "Venue Type", titleKey: "steps.venueType" },
+  { number: 2, title: "Basic Info", titleKey: "steps.basicInfo" },
+  { number: 3, title: "Location", titleKey: "steps.location" },
+  { number: 4, title: "Seabed", titleKey: "steps.seabed" },
+  { number: 5, title: "Facilities", titleKey: "steps.facilities" },
+  { number: 6, title: "Amenities", titleKey: "steps.amenities" },
+  { number: 7, title: "Gallery", titleKey: "steps.gallery" },
+  { number: 8, title: "Contact", titleKey: "steps.contact" },
+  { number: 9, title: "Your Account", titleKey: "steps.account" },
+  { number: 10, title: "Review", titleKey: "steps.review" },
 ];
 
 // ─── Test data (localhost only) ──────────────────────────────────────────────
@@ -275,56 +280,61 @@ const TEST_DATA = {
 
 // ─── Yup schemas per step ─────────────────────────────────────────────────────
 
-const step2Schema = Yup.object({
-  name: Yup.string()
-    .min(3, "At least 3 characters")
-    .required("Name is required"),
-  description: Yup.string()
-    .min(20, "Please describe your venue (min 20 characters)")
-    .required("Description is required"),
-  price_per_day: Yup.number()
-    .typeError("Enter a valid number")
-    .positive("Must be positive")
-    .required("Price per day is required"),
-});
+const v = (t: TFunction, key: string) => t(`site.becomeHost.validation.${key}`);
 
-const step3Schema = Yup.object({
-  address: Yup.string().required("Address is required"),
-  city: Yup.string().required("City is required"),
-  country: Yup.string().required("Country is required"),
-  latitude: Yup.number()
-    .typeError("Enter valid latitude")
-    .min(-90)
-    .max(90)
-    .required("Latitude is required"),
-  longitude: Yup.number()
-    .typeError("Enter valid longitude")
-    .min(-180)
-    .max(180)
-    .required("Longitude is required"),
-});
+const makeStep2Schema = (t: TFunction) =>
+  Yup.object({
+    name: Yup.string().min(3, v(t, "minChars3")).required(v(t, "nameRequired")),
+    description: Yup.string()
+      .min(20, v(t, "descriptionMin"))
+      .required(v(t, "descriptionRequired")),
+    price_per_day: Yup.number()
+      .typeError(v(t, "validNumber"))
+      .positive(v(t, "positive"))
+      .required(v(t, "priceRequired")),
+  });
 
-const step5Schema = Yup.object({
-  total_slips: Yup.number()
-    .typeError("Enter a valid number")
-    .integer("Must be whole number")
-    .min(1)
-    .required("Total slips required"),
-});
+const makeStep3Schema = (t: TFunction) =>
+  Yup.object({
+    address: Yup.string().required(v(t, "addressRequired")),
+    city: Yup.string().required(v(t, "cityRequired")),
+    country: Yup.string().required(v(t, "countryRequired")),
+    latitude: Yup.number()
+      .typeError(v(t, "validLatitude"))
+      .min(-90, v(t, "latitudeRange"))
+      .max(90, v(t, "latitudeRange"))
+      .required(v(t, "latitudeRequired")),
+    longitude: Yup.number()
+      .typeError(v(t, "validLongitude"))
+      .min(-180, v(t, "longitudeRange"))
+      .max(180, v(t, "longitudeRange"))
+      .required(v(t, "longitudeRequired")),
+  });
 
-const step8Schema = Yup.object({
-  contact_name: Yup.string().required("Contact name is required"),
-  contact_email: Yup.string()
-    .email("Invalid email")
-    .required("Contact email is required"),
-});
+const makeStep5Schema = (t: TFunction) =>
+  Yup.object({
+    total_slips: Yup.number()
+      .typeError(v(t, "validNumber"))
+      .integer(v(t, "wholeNumber"))
+      .min(1, v(t, "minOne"))
+      .required(v(t, "totalSlipsRequired")),
+  });
 
-const step9Schema = Yup.object({
-  host_name: Yup.string().required("Your name is required"),
-  host_email: Yup.string()
-    .email("Invalid email")
-    .required("Your email is required"),
-});
+const makeStep8Schema = (t: TFunction) =>
+  Yup.object({
+    contact_name: Yup.string().required(v(t, "contactNameRequired")),
+    contact_email: Yup.string()
+      .email(v(t, "invalidEmail"))
+      .required(v(t, "contactEmailRequired")),
+  });
+
+const makeStep9Schema = (t: TFunction) =>
+  Yup.object({
+    host_name: Yup.string().required(v(t, "yourNameRequired")),
+    host_email: Yup.string()
+      .email(v(t, "invalidEmail"))
+      .required(v(t, "yourEmailRequired")),
+  });
 
 // ─── Wizard step animations ───────────────────────────────────────────────────
 
@@ -467,7 +477,7 @@ const BecomeHost = () => {
         setImageUploadError(
           error instanceof Error
             ? error.message
-            : "Marina image upload failed",
+            : t("site.becomeHost.errors.uploadFailed"),
         );
         return;
       }
@@ -485,8 +495,8 @@ const BecomeHost = () => {
       setImageUploadError(
         issues.includes("cover_image_unresolved") ||
           issues.includes("gallery_unresolved")
-          ? "Please wait for image uploads to finish, then try again."
-          : "Please complete all required fields (including a valid map location) before submitting.",
+          ? t("site.becomeHost.errors.waitForUploads")
+          : t("site.becomeHost.errors.completeRequired"),
       );
       return;
     }
@@ -510,8 +520,8 @@ const BecomeHost = () => {
     return (
       <Layout>
         <MetaHelmet
-          title="Welcome to DockNow - Application Received"
-          description="Your marina or private port application has been received."
+          title={t("site.becomeHost.success.metaTitle")}
+          description={t("site.becomeHost.success.metaDescription")}
           url={typeof window !== "undefined" ? window.location.href : ""}
         />
         <section className="min-h-screen bg-gradient-to-br from-navy-950 via-navy-900 to-ocean-950 flex items-center justify-center px-4 py-24">
@@ -540,7 +550,7 @@ const BecomeHost = () => {
               transition={{ delay: 0.3 }}
               className="text-4xl md:text-5xl font-bold text-white mb-4"
             >
-              Application Received!
+              {t("site.becomeHost.success.title")}
             </motion.h1>
 
             <motion.p
@@ -549,8 +559,7 @@ const BecomeHost = () => {
               transition={{ delay: 0.4 }}
               className="text-xl text-navy-300 mb-4 leading-relaxed"
             >
-              Welcome to DockNow! Your marina / private port has been submitted
-              for review.
+              {t("site.becomeHost.success.body")}
             </motion.p>
 
             <motion.p
@@ -559,12 +568,11 @@ const BecomeHost = () => {
               transition={{ delay: 0.5 }}
               className="text-navy-400 mb-10 leading-relaxed"
             >
-              Our team will review your listing within{" "}
+              {t("site.becomeHost.success.reviewBefore")}{" "}
               <span className="text-ocean-400 font-semibold">
-                1–2 business days
+                {t("site.becomeHost.success.businessDays")}
               </span>
-              . You'll receive a welcome email with next steps and your host
-              credentials.
+              {t("site.becomeHost.success.reviewAfter")}
             </motion.p>
 
             {/* Info cards */}
@@ -577,18 +585,18 @@ const BecomeHost = () => {
               {[
                 {
                   icon: Mail,
-                  label: "Check your inbox",
-                  sub: "Welcome email on its way",
+                  label: t("site.becomeHost.success.inboxTitle"),
+                  sub: t("site.becomeHost.success.inboxSub"),
                 },
                 {
                   icon: Shield,
-                  label: "Under review",
-                  sub: "1–2 business days",
+                  label: t("site.becomeHost.success.reviewTitle"),
+                  sub: t("site.becomeHost.success.businessDays"),
                 },
                 {
                   icon: CheckCircle2,
-                  label: "Go live!",
-                  sub: "Start accepting bookings",
+                  label: t("site.becomeHost.success.liveTitle"),
+                  sub: t("site.becomeHost.success.liveSub"),
                 },
               ].map((item, i) => (
                 <div
@@ -619,14 +627,17 @@ const BecomeHost = () => {
                 }}
                 className="bg-gradient-to-r from-ocean-500 to-ocean-600 hover:from-ocean-600 hover:to-ocean-700 text-white px-8 py-3 rounded-xl font-bold text-base border-none shadow-xl shadow-ocean-500/20 flex items-center gap-2"
               >
-                Back to Home <ArrowRight className="w-4 h-4" />
+                {t("site.becomeHost.success.backHome")}{" "}
+                <ArrowRight className="w-4 h-4" />
               </Button>
               <Button
                 variant="outline"
                 asChild
                 className="border-white/20 text-white hover:bg-white/10 px-8 py-3 rounded-xl font-bold text-primary"
               >
-                <Link to="/discover">Explore Marinas</Link>
+                <Link to="/discover">
+                  {t("site.becomeHost.success.explore")}
+                </Link>
               </Button>
             </motion.div>
           </motion.div>
@@ -638,8 +649,8 @@ const BecomeHost = () => {
   return (
     <Layout>
       <MetaHelmet
-        title="Become a Member - List Your Marina or Private Port | DockNow"
-        description="Join DockNow as a marina or private port host. List your facility and start accepting bookings from boaters worldwide."
+        title={t("site.becomeHost.metaTitle")}
+        description={t("site.becomeHost.metaDescription")}
         url={typeof window !== "undefined" ? window.location.href : ""}
       />
 
@@ -656,7 +667,7 @@ const BecomeHost = () => {
                 })}
               </p>
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -700,18 +711,17 @@ const BecomeHost = () => {
           >
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-ocean-500/10 border border-ocean-500/20 rounded-full text-ocean-400 font-semibold text-sm mb-6">
               <Anchor className="w-4 h-4" />
-              Marina & Private Port Membership
+              {t("site.becomeHost.heroBadge")}
             </div>
             <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">
-              List Your{" "}
+              {t("site.becomeHost.heroTitleBefore")}{" "}
               <span className="bg-gradient-to-r from-ocean-400 to-ocean-200 bg-clip-text text-transparent">
-                Venue
+                {t("site.becomeHost.heroTitleHighlight")}
               </span>{" "}
-              on DockNow
+              {t("site.becomeHost.heroTitleAfter")}
             </h1>
             <p className="text-lg text-navy-300 max-w-2xl mx-auto">
-              Join our global network of marinas and private ports. Reach
-              thousands of boaters and manage bookings effortlessly.
+              {t("site.becomeHost.heroSubtitle")}
             </p>
 
             {IS_LOCALHOST && (
@@ -727,7 +737,7 @@ const BecomeHost = () => {
                   className="inline-flex items-center gap-2 px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-400/60 text-amber-400 hover:text-amber-300 rounded-full text-xs font-bold uppercase tracking-wider transition-all duration-200"
                 >
                   <Zap className="w-3.5 h-3.5" />
-                  Fill Test Data
+                  {t("site.becomeHost.fillTestData")}
                 </button>
               </motion.div>
             )}
@@ -774,7 +784,9 @@ const BecomeHost = () => {
                             : "text-navy-500"
                       }`}
                     >
-                      {step.title}
+                      {t(`site.becomeHost.${step.titleKey}`, {
+                        defaultValue: step.title,
+                      })}
                     </span>
                   </div>
                 );
@@ -899,6 +911,7 @@ function StepHeader({
   icon: React.ComponentType<{ className?: string }>;
   optional?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="mb-8">
       <div className="flex items-center gap-3 mb-3">
@@ -908,7 +921,7 @@ function StepHeader({
         <h2 className="text-2xl md:text-3xl font-bold text-white">{title}</h2>
         {optional && (
           <span className="text-xs font-semibold text-navy-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full">
-            optional
+            {t("site.becomeHost.optional")}
           </span>
         )}
       </div>
@@ -921,7 +934,7 @@ function NavButtons({
   onBack,
   onNext,
   onSubmit,
-  nextLabel = "Continue",
+  nextLabel,
   nextDisabled = false,
   submitting = false,
   hideBack = false,
@@ -934,8 +947,9 @@ function NavButtons({
   submitting?: boolean;
   hideBack?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between mt-8 pt-6 border-t border-white/10">
+    <div className="flex flex-wrap items-center justify-between gap-3 mt-8 pt-6 border-t border-white/10">
       {!hideBack && onBack ? (
         <Button
           type="button"
@@ -943,7 +957,7 @@ function NavButtons({
           variant="ghost"
           className="text-navy-300 hover:text-white hover:bg-white/10 rounded-xl px-6 py-3 flex items-center gap-2"
         >
-          <ChevronLeft className="w-4 h-4" /> Back
+          <ChevronLeft className="w-4 h-4" /> {t("site.becomeHost.nav.back")}
         </Button>
       ) : (
         <span />
@@ -956,7 +970,8 @@ function NavButtons({
           disabled={nextDisabled}
           className="bg-gradient-to-r from-ocean-500 to-ocean-600 hover:from-ocean-600 hover:to-ocean-700 text-white px-8 py-3 rounded-xl font-bold border-none shadow-lg shadow-ocean-500/20 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {nextLabel} <ChevronRight className="w-4 h-4" />
+          {nextLabel ?? t("site.becomeHost.nav.continue")}{" "}
+          <ChevronRight className="w-4 h-4" />
         </Button>
       )}
 
@@ -973,11 +988,12 @@ function NavButtons({
                 transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                 className="w-4 h-4 border-2 border-white border-t-transparent rounded-full"
               />
-              Submitting…
+              {t("site.becomeHost.nav.submitting")}
             </>
           ) : (
             <>
-              Submit Application <CheckCircle2 className="w-4 h-4" />
+              {t("site.becomeHost.nav.submit")}{" "}
+              <CheckCircle2 className="w-4 h-4" />
             </>
           )}
         </Button>
@@ -996,12 +1012,13 @@ function Step1VenueType({
   onChange: (id: number) => void;
   onNext: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div>
       <StepHeader
         icon={Ship}
-        title="What kind of venue are you listing?"
-        subtitle="Select the type that best describes your facility."
+        title={t("site.becomeHost.step1.title")}
+        subtitle={t("site.becomeHost.step1.subtitle")}
       />
 
       <div className="grid sm:grid-cols-2 gap-4">
@@ -1034,14 +1051,20 @@ function Step1VenueType({
               >
                 <Icon className="w-6 h-6 text-white" />
               </div>
-              <h3 className="text-white font-bold text-lg mb-1">{bt.label}</h3>
-              <p className="text-navy-400 text-sm">{bt.description}</p>
+              <h3 className="text-white font-bold text-lg mb-1">
+                {t(`site.becomeHost.${bt.labelKey}`, {
+                  defaultValue: bt.label,
+                })}
+              </h3>
+              <p className="text-navy-400 text-sm">
+                {t(`site.becomeHost.${bt.descriptionKey}`)}
+              </p>
             </motion.button>
           );
         })}
       </div>
 
-      <NavButtons onNext={onNext} nextLabel="Continue" hideBack />
+      <NavButtons onNext={onNext} hideBack />
     </div>
   );
 }
@@ -1058,13 +1081,14 @@ function Step2BasicInfo({
   onNext: () => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   const formik = useFormik({
     initialValues: {
       name: data.name,
       description: data.description,
       price_per_day: data.price_per_day,
     },
-    validationSchema: step2Schema,
+    validationSchema: makeStep2Schema(t),
     onSubmit: (values) => {
       onChange(values);
       onNext();
@@ -1076,18 +1100,19 @@ function Step2BasicInfo({
     <form onSubmit={formik.handleSubmit}>
       <StepHeader
         icon={Building2}
-        title="Tell us about your venue"
-        subtitle="Give boaters a clear picture of what you offer."
+        title={t("site.becomeHost.step2.title")}
+        subtitle={t("site.becomeHost.step2.subtitle")}
       />
 
       <div className="space-y-6">
         <div>
           <label className="block text-sm font-semibold text-navy-200 mb-2">
-            Venue Name <span className="text-red-400">*</span>
+            {t("site.becomeHost.step2.nameLabel")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <Input
             name="name"
-            placeholder="e.g. Sunset Bay Marina"
+            placeholder={t("site.becomeHost.step2.namePlaceholder")}
             value={formik.values.name}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
@@ -1102,11 +1127,12 @@ function Step2BasicInfo({
 
         <div>
           <label className="block text-sm font-semibold text-navy-200 mb-2">
-            Description <span className="text-red-400">*</span>
+            {t("site.becomeHost.step2.descriptionLabel")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <Textarea
             name="description"
-            placeholder="Describe your venue — facilities, atmosphere, what makes it special…"
+            placeholder={t("site.becomeHost.step2.descriptionPlaceholder")}
             value={formik.values.description}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
@@ -1122,7 +1148,8 @@ function Step2BasicInfo({
 
         <div>
           <label className="block text-sm font-semibold text-navy-200 mb-2">
-            Base Price per Day (USD) <span className="text-red-400">*</span>
+            {t("site.becomeHost.step2.priceLabel")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <div className="relative">
             <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
@@ -1131,7 +1158,7 @@ function Step2BasicInfo({
               type="number"
               min="0"
               step="0.01"
-              placeholder="e.g. 150"
+              placeholder={t("site.becomeHost.step2.pricePlaceholder")}
               value={formik.values.price_per_day}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
@@ -1146,11 +1173,7 @@ function Step2BasicInfo({
         </div>
       </div>
 
-      <NavButtons
-        onBack={onBack}
-        onNext={() => formik.handleSubmit()}
-        nextLabel="Continue"
-      />
+      <NavButtons onBack={onBack} onNext={() => formik.handleSubmit()} />
     </form>
   );
 }
@@ -1169,6 +1192,7 @@ function Step3Location({
   onNext: () => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   const formik = useFormik({
     initialValues: {
       address: data.address,
@@ -1179,7 +1203,7 @@ function Step3Location({
       latitude: data.latitude,
       longitude: data.longitude,
     },
-    validationSchema: step3Schema,
+    validationSchema: makeStep3Schema(t),
     onSubmit: (values) => {
       onChange(values);
       onNext();
@@ -1190,18 +1214,19 @@ function Step3Location({
     <form onSubmit={formik.handleSubmit}>
       <StepHeader
         icon={MapPin}
-        title="Where is your venue located?"
-        subtitle="Accurate location helps boaters find and navigate to you."
+        title={t("site.becomeHost.step3.title")}
+        subtitle={t("site.becomeHost.step3.subtitle")}
       />
 
       <div className="space-y-5">
         <div>
           <label className="block text-sm font-semibold text-navy-200 mb-2">
-            Street Address <span className="text-red-400">*</span>
+            {t("site.becomeHost.step3.addressLabel")}{" "}
+            <span className="text-red-400">*</span>
           </label>
           <Input
             name="address"
-            placeholder="123 Marina Drive"
+            placeholder={t("site.becomeHost.step3.addressPlaceholder")}
             value={formik.values.address}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
@@ -1217,11 +1242,12 @@ function Step3Location({
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              City <span className="text-red-400">*</span>
+              {t("site.becomeHost.step3.cityLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <Input
               name="city"
-              placeholder="Miami"
+              placeholder={t("site.becomeHost.step3.cityPlaceholder")}
               value={formik.values.city}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
@@ -1236,11 +1262,11 @@ function Step3Location({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              State / Province
+              {t("site.becomeHost.step3.stateLabel")}
             </label>
             <Input
               name="state"
-              placeholder="Florida"
+              placeholder={t("site.becomeHost.step3.statePlaceholder")}
               value={formik.values.state}
               onChange={formik.handleChange}
               className="bg-white/5 border-white/20 text-white placeholder:text-navy-500 h-12 rounded-xl focus-visible:ring-ocean-500"
@@ -1251,11 +1277,12 @@ function Step3Location({
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Country <span className="text-red-400">*</span>
+              {t("site.becomeHost.step3.countryLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <Input
               name="country"
-              placeholder="United States"
+              placeholder={t("site.becomeHost.step3.countryPlaceholder")}
               value={formik.values.country}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
@@ -1270,7 +1297,7 @@ function Step3Location({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Postal Code
+              {t("site.becomeHost.step3.postalLabel")}
             </label>
             <Input
               name="postal_code"
@@ -1286,7 +1313,8 @@ function Step3Location({
         <div>
           <div className="flex items-center justify-between mb-2">
             <label className="text-sm font-semibold text-navy-200">
-              GPS Coordinates <span className="text-red-400">*</span>
+              {t("site.becomeHost.step3.coordsLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <button
               type="button"
@@ -1309,7 +1337,7 @@ function Step3Location({
               className="flex items-center gap-1.5 text-xs text-ocean-400 hover:text-ocean-300 font-semibold transition-colors"
             >
               <LocateFixed className="w-3.5 h-3.5" />
-              Use my location
+              {t("site.becomeHost.step3.useMyLocation")}
             </button>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -1322,7 +1350,9 @@ function Step3Location({
                 onBlur={formik.handleBlur}
                 className="bg-white/5 border-white/20 text-white placeholder:text-navy-500 h-12 rounded-xl focus-visible:ring-ocean-500"
               />
-              <p className="text-navy-500 text-xs mt-1">Latitude</p>
+              <p className="text-navy-500 text-xs mt-1">
+                {t("site.becomeHost.step3.latitude")}
+              </p>
               {formik.touched.latitude && formik.errors.latitude && (
                 <p className="text-red-400 text-xs">
                   {String(formik.errors.latitude)}
@@ -1338,7 +1368,9 @@ function Step3Location({
                 onBlur={formik.handleBlur}
                 className="bg-white/5 border-white/20 text-white placeholder:text-navy-500 h-12 rounded-xl focus-visible:ring-ocean-500"
               />
-              <p className="text-navy-500 text-xs mt-1">Longitude</p>
+              <p className="text-navy-500 text-xs mt-1">
+                {t("site.becomeHost.step3.longitude")}
+              </p>
               {formik.touched.longitude && formik.errors.longitude && (
                 <p className="text-red-400 text-xs">
                   {String(formik.errors.longitude)}
@@ -1347,7 +1379,7 @@ function Step3Location({
             </div>
           </div>
           <p className="text-navy-500 text-xs mt-2">
-            Find your coordinates on{" "}
+            {t("site.becomeHost.step3.coordsHintBefore")}{" "}
             <a
               href="https://maps.google.com"
               target="_blank"
@@ -1356,16 +1388,12 @@ function Step3Location({
             >
               Google Maps
             </a>{" "}
-            by right-clicking your location.
+            {t("site.becomeHost.step3.coordsHintAfter")}
           </p>
         </div>
       </div>
 
-      <NavButtons
-        onBack={onBack}
-        onNext={() => formik.handleSubmit()}
-        nextLabel="Continue"
-      />
+      <NavButtons onBack={onBack} onNext={() => formik.handleSubmit()} />
     </form>
   );
 }
@@ -1382,6 +1410,7 @@ function Step4Seabed({
   onNext: () => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   const selected = data.seabed_type_id as number;
   const hasSelection = selected > 0;
 
@@ -1393,8 +1422,8 @@ function Step4Seabed({
     <div>
       <StepHeader
         icon={Layers}
-        title="Seabed Type"
-        subtitle="What type of seabed does your marina sit on? Helps boaters choose the right anchor."
+        title={t("site.becomeHost.step4.title")}
+        subtitle={t("site.becomeHost.step4.subtitle")}
         optional
       />
 
@@ -1423,10 +1452,10 @@ function Step4Seabed({
               <span
                 className={`text-sm font-semibold ${isActive ? "text-white" : "text-navy-200"}`}
               >
-                {sb.label}
+                {t(`site.becomeHost.${sb.labelKey}`)}
               </span>
               <span className={`text-xs font-medium ${sb.holdingColor}`}>
-                {sb.holding} hold
+                {t(`site.becomeHost.holding.${sb.holding}`)}
               </span>
             </button>
           );
@@ -1446,13 +1475,13 @@ function Step4Seabed({
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-navy-200 mb-2">
-                    Depth (meters)
+                    {t("site.becomeHost.step4.depthLabel")}
                   </label>
                   <input
                     type="number"
                     step="0.1"
                     min="0"
-                    placeholder="e.g. 12.5"
+                    placeholder={t("site.becomeHost.step4.depthPlaceholder")}
                     value={data.seabed_depth_meters}
                     onChange={(e) =>
                       onChange({ seabed_depth_meters: e.target.value })
@@ -1462,11 +1491,13 @@ function Step4Seabed({
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-navy-200 mb-2">
-                    Description
+                    {t("site.becomeHost.step4.descriptionLabel")}
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Fine sandy seabed with good holding"
+                    placeholder={t(
+                      "site.becomeHost.step4.descriptionPlaceholder",
+                    )}
                     value={data.seabed_description}
                     onChange={(e) =>
                       onChange({ seabed_description: e.target.value })
@@ -1477,11 +1508,11 @@ function Step4Seabed({
               </div>
               <div>
                 <label className="block text-sm font-semibold text-navy-200 mb-2">
-                  Notes
+                  {t("site.becomeHost.step4.notesLabel")}
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Any additional notes about the seabed conditions..."
+                  placeholder={t("site.becomeHost.step4.notesPlaceholder")}
                   value={data.seabed_notes}
                   onChange={(e) => onChange({ seabed_notes: e.target.value })}
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-navy-400 focus:outline-none focus:border-ocean-400 focus:ring-1 focus:ring-ocean-400 transition-colors resize-none"
@@ -1492,7 +1523,7 @@ function Step4Seabed({
         )}
       </AnimatePresence>
 
-      <NavButtons onBack={onBack} onNext={onNext} nextLabel="Continue" />
+      <NavButtons onBack={onBack} onNext={onNext} />
     </div>
   );
 }
@@ -1509,13 +1540,14 @@ function Step5Facilities({
   onNext: () => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   const formik = useFormik({
     initialValues: {
       total_slips: data.total_slips,
       max_boat_length_meters: data.max_boat_length_meters,
       max_boat_draft_meters: data.max_boat_draft_meters,
     },
-    validationSchema: step5Schema,
+    validationSchema: makeStep5Schema(t),
     onSubmit: (values) => {
       onChange(values);
       onNext();
@@ -1537,8 +1569,8 @@ function Step5Facilities({
     <form onSubmit={formik.handleSubmit}>
       <StepHeader
         icon={Ruler}
-        title="Facilities & Specifications"
-        subtitle="Help boaters know if their vessel fits your marina."
+        title={t("site.becomeHost.step5.title")}
+        subtitle={t("site.becomeHost.step5.subtitle")}
       />
 
       <div className="space-y-6">
@@ -1546,13 +1578,14 @@ function Step5Facilities({
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Total Slips <span className="text-red-400">*</span>
+              {t("site.becomeHost.step5.totalSlipsLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <Input
               name="total_slips"
               type="number"
               min="1"
-              placeholder="e.g. 50"
+              placeholder={t("site.becomeHost.step5.totalSlipsPlaceholder")}
               value={formik.values.total_slips}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
@@ -1567,14 +1600,14 @@ function Step5Facilities({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Max Boat Length (m)
+              {t("site.becomeHost.step5.maxLengthLabel")}
             </label>
             <Input
               name="max_boat_length_meters"
               type="number"
               min="0"
               step="0.1"
-              placeholder="e.g. 30"
+              placeholder={t("site.becomeHost.step5.maxLengthPlaceholder")}
               value={formik.values.max_boat_length_meters}
               onChange={formik.handleChange}
               className="bg-white/5 border-white/20 text-white placeholder:text-navy-500 h-12 rounded-xl focus-visible:ring-ocean-500"
@@ -1583,14 +1616,14 @@ function Step5Facilities({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Max Draft (m)
+              {t("site.becomeHost.step5.maxDraftLabel")}
             </label>
             <Input
               name="max_boat_draft_meters"
               type="number"
               min="0"
               step="0.1"
-              placeholder="e.g. 3.5"
+              placeholder={t("site.becomeHost.step5.maxDraftPlaceholder")}
               value={formik.values.max_boat_draft_meters}
               onChange={formik.handleChange}
               className="bg-white/5 border-white/20 text-white placeholder:text-navy-500 h-12 rounded-xl focus-visible:ring-ocean-500"
@@ -1601,7 +1634,7 @@ function Step5Facilities({
         {/* Feature toggles */}
         <div>
           <label className="block text-sm font-semibold text-navy-200 mb-3">
-            Available Features
+            {t("site.becomeHost.step5.featuresLabel")}
           </label>
           <div className="grid sm:grid-cols-2 gap-3">
             {FEATURES.map((feat) => {
@@ -1626,7 +1659,9 @@ function Step5Facilities({
                   >
                     {active && <Check className="w-3 h-3 text-white" />}
                   </div>
-                  <span className="text-sm font-medium">{feat.label}</span>
+                  <span className="text-sm font-medium">
+                    {t(`site.becomeHost.features.${feat.key}`)}
+                  </span>
                 </button>
               );
             })}
@@ -1634,11 +1669,7 @@ function Step5Facilities({
         </div>
       </div>
 
-      <NavButtons
-        onBack={onBack}
-        onNext={() => formik.handleSubmit()}
-        nextLabel="Continue"
-      />
+      <NavButtons onBack={onBack} onNext={() => formik.handleSubmit()} />
     </form>
   );
 }
@@ -1655,12 +1686,13 @@ function Step6Amenities({
   onNext: () => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div>
       <StepHeader
         icon={Waves}
-        title="What amenities do you offer?"
-        subtitle="Select all that apply — the more detail, the better."
+        title={t("site.becomeHost.step6.title")}
+        subtitle={t("site.becomeHost.step6.subtitle")}
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -1696,7 +1728,7 @@ function Step6Amenities({
               <span
                 className={`text-xs font-semibold text-center ${selected ? "text-white" : "text-navy-300"}`}
               >
-                {amenity.label}
+                {t(`site.becomeHost.${amenity.labelKey}`)}
               </span>
             </motion.button>
           );
@@ -1704,11 +1736,10 @@ function Step6Amenities({
       </div>
 
       <p className="text-navy-500 text-xs mt-4 text-center">
-        {selectedIds.length} amenit{selectedIds.length === 1 ? "y" : "ies"}{" "}
-        selected
+        {t("site.becomeHost.step6.selected", { count: selectedIds.length })}
       </p>
 
-      <NavButtons onBack={onBack} onNext={onNext} nextLabel="Continue" />
+      <NavButtons onBack={onBack} onNext={onNext} />
     </div>
   );
 }
@@ -1725,6 +1756,7 @@ function Step7Gallery({
   onNext: () => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   const removeCover = () => {
     if (data.cover_image_url) {
       URL.revokeObjectURL(data.cover_image_url);
@@ -1781,27 +1813,28 @@ function Step7Gallery({
     <div>
       <StepHeader
         icon={ImageIcon}
-        title="Photo Gallery"
-        subtitle="Show off your marina with high-quality photos. A cover photo and gallery boost bookings."
+        title={t("site.becomeHost.step7.title")}
+        subtitle={t("site.becomeHost.step7.subtitle")}
         optional
       />
 
       {/* Cover Photo */}
       <div className="mb-8">
         <h3 className="text-sm font-semibold text-navy-200 mb-3 uppercase tracking-wide">
-          Cover Photo
+          {t("site.becomeHost.step7.coverPhoto")}
         </h3>
         {data.cover_image_url ? (
           <div className="relative w-full h-48 rounded-2xl overflow-hidden border border-white/10 group">
             <img
               src={data.cover_image_url}
-              alt="Cover"
+              alt={t("site.becomeHost.step7.coverAlt")}
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <button
                 type="button"
                 onClick={removeCover}
+                aria-label={t("site.becomeHost.step7.removeCover")}
                 className="p-2 bg-red-500/80 rounded-full text-white hover:bg-red-500"
               >
                 <X className="w-5 h-5" />
@@ -1813,10 +1846,10 @@ function Step7Gallery({
             <Upload className="w-8 h-8 text-navy-400" />
             <div className="text-center">
               <p className="text-sm font-semibold text-navy-200">
-                Select cover photo
+                {t("site.becomeHost.step7.selectCover")}
               </p>
               <p className="text-xs text-navy-400 mt-1">
-                JPG, PNG, WEBP — uploaded on submit
+                {t("site.becomeHost.step7.formatsHint")}
               </p>
             </div>
             <input
@@ -1834,7 +1867,10 @@ function Step7Gallery({
       {/* Gallery */}
       <div>
         <h3 className="text-sm font-semibold text-navy-200 mb-3 uppercase tracking-wide">
-          Gallery ({(data.gallery_image_urls ?? []).length}/10)
+          {t("site.becomeHost.step7.galleryCount", {
+            count: (data.gallery_image_urls ?? []).length,
+            max: 10,
+          })}
         </h3>
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
           {(data.gallery_image_urls ?? []).map((url: string, idx: number) => (
@@ -1844,13 +1880,16 @@ function Step7Gallery({
             >
               <img
                 src={url}
-                alt={`Gallery ${idx + 1}`}
+                alt={t("site.becomeHost.step7.galleryAlt", { index: idx + 1 })}
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                 <button
                   type="button"
                   onClick={() => removeGalleryImage(idx)}
+                  aria-label={t("site.becomeHost.step7.removePhoto", {
+                    index: idx + 1,
+                  })}
                   className="p-1.5 bg-red-500/80 rounded-full text-white hover:bg-red-500"
                 >
                   <X className="w-4 h-4" />
@@ -1861,7 +1900,9 @@ function Step7Gallery({
           {(data.gallery_image_urls ?? []).length < 10 && (
             <label className="aspect-square rounded-xl border-2 border-dashed border-white/20 flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:border-ocean-400 hover:bg-ocean-500/5 transition-all">
               <Upload className="w-6 h-6 text-navy-400" />
-              <span className="text-xs text-navy-400">Add photos</span>
+              <span className="text-xs text-navy-400">
+                {t("site.becomeHost.step7.addPhotos")}
+              </span>
               <input
                 type="file"
                 className="hidden"
@@ -1876,7 +1917,7 @@ function Step7Gallery({
         </div>
       </div>
 
-      <NavButtons onBack={onBack} onNext={onNext} nextLabel="Continue" />
+      <NavButtons onBack={onBack} onNext={onNext} />
     </div>
   );
 }
@@ -1893,6 +1934,7 @@ function Step8Contact({
   onNext: () => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   const formik = useFormik({
     initialValues: {
       contact_name: data.contact_name,
@@ -1900,7 +1942,7 @@ function Step8Contact({
       contact_phone: data.contact_phone,
       website_url: data.website_url,
     },
-    validationSchema: step8Schema,
+    validationSchema: makeStep8Schema(t),
     onSubmit: (values) => {
       onChange(values);
       onNext();
@@ -1911,21 +1953,22 @@ function Step8Contact({
     <form onSubmit={formik.handleSubmit}>
       <StepHeader
         icon={Phone}
-        title="Contact Information"
-        subtitle="How should boaters and our team reach you?"
+        title={t("site.becomeHost.step8.title")}
+        subtitle={t("site.becomeHost.step8.subtitle")}
       />
 
       <div className="space-y-5">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Contact Name <span className="text-red-400">*</span>
+              {t("site.becomeHost.step8.nameLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
               <Input
                 name="contact_name"
-                placeholder="Jane Smith"
+                placeholder={t("site.becomeHost.step8.namePlaceholder")}
                 value={formik.values.contact_name}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
@@ -1941,14 +1984,15 @@ function Step8Contact({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Contact Email <span className="text-red-400">*</span>
+              {t("site.becomeHost.step8.emailLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
               <Input
                 name="contact_email"
                 type="email"
-                placeholder="contact@marina.com"
+                placeholder={t("site.becomeHost.step8.emailPlaceholder")}
                 value={formik.values.contact_email}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
@@ -1966,7 +2010,7 @@ function Step8Contact({
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Contact Phone
+              {t("site.becomeHost.step8.phoneLabel")}
             </label>
             <div className="relative">
               <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
@@ -1982,13 +2026,13 @@ function Step8Contact({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Website
+              {t("site.becomeHost.step8.websiteLabel")}
             </label>
             <div className="relative">
               <Globe className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
               <Input
                 name="website_url"
-                placeholder="https://yourmarina.com"
+                placeholder={t("site.becomeHost.step8.websitePlaceholder")}
                 value={formik.values.website_url}
                 onChange={formik.handleChange}
                 className="pl-10 bg-white/5 border-white/20 text-white placeholder:text-navy-500 h-12 rounded-xl focus-visible:ring-ocean-500"
@@ -1998,11 +2042,7 @@ function Step8Contact({
         </div>
       </div>
 
-      <NavButtons
-        onBack={onBack}
-        onNext={() => formik.handleSubmit()}
-        nextLabel="Continue"
-      />
+      <NavButtons onBack={onBack} onNext={() => formik.handleSubmit()} />
     </form>
   );
 }
@@ -2019,6 +2059,7 @@ function Step9HostAccount({
   onBack: () => void;
   onNext: () => void;
 }) {
+  const { t } = useTranslation();
   const formik = useFormik({
     initialValues: {
       host_name: data.host_name,
@@ -2026,7 +2067,7 @@ function Step9HostAccount({
       host_phone: data.host_phone,
       company_name: data.company_name,
     },
-    validationSchema: step9Schema,
+    validationSchema: makeStep9Schema(t),
     onSubmit: (values) => {
       onChange(values);
       onNext();
@@ -2037,21 +2078,22 @@ function Step9HostAccount({
     <form onSubmit={formik.handleSubmit}>
       <StepHeader
         icon={User}
-        title="Your Host Account"
-        subtitle="We'll create your host account and send login details to your email."
+        title={t("site.becomeHost.step9.title")}
+        subtitle={t("site.becomeHost.step9.subtitle")}
       />
 
       <div className="space-y-5">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Full Name <span className="text-red-400">*</span>
+              {t("site.becomeHost.step9.nameLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
               <Input
                 name="host_name"
-                placeholder="Your full name"
+                placeholder={t("site.becomeHost.step9.namePlaceholder")}
                 value={formik.values.host_name}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
@@ -2067,14 +2109,15 @@ function Step9HostAccount({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Email Address <span className="text-red-400">*</span>
+              {t("site.becomeHost.step9.emailLabel")}{" "}
+              <span className="text-red-400">*</span>
             </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
               <Input
                 name="host_email"
                 type="email"
-                placeholder="you@example.com"
+                placeholder={t("site.becomeHost.step9.emailPlaceholder")}
                 value={formik.values.host_email}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
@@ -2092,7 +2135,7 @@ function Step9HostAccount({
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Phone
+              {t("site.becomeHost.step9.phoneLabel")}
             </label>
             <div className="relative">
               <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
@@ -2108,13 +2151,13 @@ function Step9HostAccount({
 
           <div>
             <label className="block text-sm font-semibold text-navy-200 mb-2">
-              Company / Organization
+              {t("site.becomeHost.step9.companyLabel")}
             </label>
             <div className="relative">
               <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400 w-4 h-4" />
               <Input
                 name="company_name"
-                placeholder="Acme Marina Group"
+                placeholder={t("site.becomeHost.step9.companyPlaceholder")}
                 value={formik.values.company_name}
                 onChange={formik.handleChange}
                 className="pl-10 bg-white/5 border-white/20 text-white placeholder:text-navy-500 h-12 rounded-xl focus-visible:ring-ocean-500"
@@ -2127,7 +2170,7 @@ function Step9HostAccount({
       <NavButtons
         onBack={onBack}
         onNext={() => formik.handleSubmit()}
-        nextLabel="Review & Submit →"
+        nextLabel={t("site.becomeHost.nav.reviewAndSubmit")}
       />
     </form>
   );
@@ -2147,9 +2190,36 @@ function Step10Review({
   submitting: boolean;
   error: string | null;
 }) {
-  const businessType =
-    BUSINESS_TYPES.find((b) => b.id === data.business_type_id)?.label ??
-    "Marina";
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const formatMeters = (value: string | number) => {
+    const n = Number(value);
+    return Number.isFinite(n)
+      ? new Intl.NumberFormat(locale, {
+          style: "unit",
+          unit: "meter",
+          maximumFractionDigits: 2,
+        }).format(n)
+      : `${value} m`;
+  };
+  const formatUsd = (value: string | number) => {
+    const n = Number(value);
+    return Number.isFinite(n)
+      ? new Intl.NumberFormat(locale, {
+          style: "currency",
+          currency: "USD",
+          maximumFractionDigits: 2,
+        }).format(n)
+      : `$${value}`;
+  };
+  const businessTypeEntry = BUSINESS_TYPES.find(
+    (b) => b.id === data.business_type_id,
+  );
+  const businessType = businessTypeEntry
+    ? t(`site.becomeHost.${businessTypeEntry.labelKey}`, {
+        defaultValue: businessTypeEntry.label,
+      })
+    : t("site.becomeHost.businessTypes.fallback");
   const seabedType =
     SEABED_TYPES.find((s) => s.id === data.seabed_type_id) ?? null;
   const enabledFeatures = FEATURES.filter(
@@ -2163,20 +2233,34 @@ function Step10Review({
     <div>
       <StepHeader
         icon={FileCheck}
-        title="Review Your Listing"
-        subtitle="Everything looks good? Submit and we'll review your application within 1–2 business days."
+        title={t("site.becomeHost.review.title")}
+        subtitle={t("site.becomeHost.review.subtitle")}
       />
 
       <div className="space-y-5">
         {/* Venue */}
-        <ReviewSection title="Venue" icon={Anchor}>
-          <ReviewRow label="Type" value={businessType} />
-          <ReviewRow label="Name" value={data.name} />
-          <ReviewRow label="Price" value={`$${data.price_per_day} / day`} />
-          <ReviewRow label="Total Slips" value={data.total_slips} />
+        <ReviewSection title={t("site.becomeHost.review.venue")} icon={Anchor}>
+          <ReviewRow
+            label={t("site.becomeHost.review.type")}
+            value={businessType}
+          />
+          <ReviewRow
+            label={t("site.becomeHost.review.name")}
+            value={data.name}
+          />
+          <ReviewRow
+            label={t("site.becomeHost.review.price")}
+            value={t("site.becomeHost.review.perDay", {
+              price: formatUsd(data.price_per_day),
+            })}
+          />
+          <ReviewRow
+            label={t("site.becomeHost.review.totalSlips")}
+            value={data.total_slips}
+          />
           <div>
             <p className="text-xs text-navy-400 mb-1 uppercase tracking-wide font-semibold">
-              Description
+              {t("site.becomeHost.review.description")}
             </p>
             <p className="text-sm text-navy-200 leading-relaxed">
               {data.description}
@@ -2185,41 +2269,55 @@ function Step10Review({
         </ReviewSection>
 
         {/* Location */}
-        <ReviewSection title="Location" icon={MapPin}>
-          {data.address && <ReviewRow label="Address" value={data.address} />}
+        <ReviewSection
+          title={t("site.becomeHost.review.location")}
+          icon={MapPin}
+        >
+          {data.address && (
+            <ReviewRow
+              label={t("site.becomeHost.review.address")}
+              value={data.address}
+            />
+          )}
           <ReviewRow
-            label="City"
+            label={t("site.becomeHost.review.city")}
             value={[data.city, data.state, data.country]
               .filter(Boolean)
               .join(", ")}
           />
           {data.postal_code && (
-            <ReviewRow label="Postal Code" value={data.postal_code} />
+            <ReviewRow
+              label={t("site.becomeHost.review.postalCode")}
+              value={data.postal_code}
+            />
           )}
           <ReviewRow
-            label="Coordinates"
+            label={t("site.becomeHost.review.coordinates")}
             value={`${data.latitude}, ${data.longitude}`}
           />
         </ReviewSection>
 
         {/* Facilities */}
-        <ReviewSection title="Facilities" icon={Warehouse}>
+        <ReviewSection
+          title={t("site.becomeHost.review.facilities")}
+          icon={Warehouse}
+        >
           {data.max_boat_length_meters && (
             <ReviewRow
-              label="Max Boat Length"
-              value={`${data.max_boat_length_meters} m`}
+              label={t("site.becomeHost.review.maxLength")}
+              value={formatMeters(data.max_boat_length_meters)}
             />
           )}
           {data.max_boat_draft_meters && (
             <ReviewRow
-              label="Max Draft"
-              value={`${data.max_boat_draft_meters} m`}
+              label={t("site.becomeHost.review.maxDraft")}
+              value={formatMeters(data.max_boat_draft_meters)}
             />
           )}
           {enabledFeatures.length > 0 && (
             <div>
               <p className="text-xs text-navy-400 mb-2 uppercase tracking-wide font-semibold">
-                Features
+                {t("site.becomeHost.review.features")}
               </p>
               <div className="flex flex-wrap gap-2">
                 {enabledFeatures.map((f) => (
@@ -2227,7 +2325,7 @@ function Step10Review({
                     key={f.key}
                     className="text-xs font-semibold bg-ocean-500/15 text-ocean-300 border border-ocean-500/20 rounded-full px-3 py-1"
                   >
-                    {f.label}
+                    {t(`site.becomeHost.features.${f.key}`)}
                   </span>
                 ))}
               </div>
@@ -2237,14 +2335,17 @@ function Step10Review({
 
         {/* Amenities */}
         {selectedAmenities.length > 0 && (
-          <ReviewSection title="Amenities" icon={Waves}>
+          <ReviewSection
+            title={t("site.becomeHost.review.amenities")}
+            icon={Waves}
+          >
             <div className="flex flex-wrap gap-2">
               {selectedAmenities.map((a) => (
                 <span
                   key={a.id}
                   className="text-xs font-semibold bg-white/5 text-navy-200 border border-white/10 rounded-full px-3 py-1"
                 >
-                  {a.label}
+                  {t(`site.becomeHost.${a.labelKey}`)}
                 </span>
               ))}
             </div>
@@ -2253,9 +2354,12 @@ function Step10Review({
 
         {/* Seabed */}
         {seabedType && (
-          <ReviewSection title="Seabed" icon={Layers}>
+          <ReviewSection
+            title={t("site.becomeHost.review.seabed")}
+            icon={Layers}
+          >
             <ReviewRow
-              label="Type"
+              label={t("site.becomeHost.review.type")}
               value={
                 <span className="flex items-center gap-2">
                   {(() => {
@@ -2264,39 +2368,48 @@ function Step10Review({
                       <SbIcon className={`w-4 h-4 ${seabedType.iconColor}`} />
                     );
                   })()}
-                  <span>{seabedType.label}</span>
+                  <span>{t(`site.becomeHost.${seabedType.labelKey}`)}</span>
                   <span className={`text-xs ${seabedType.holdingColor}`}>
-                    ({seabedType.holding} hold)
+                    ({t(`site.becomeHost.holding.${seabedType.holding}`)})
                   </span>
                 </span>
               }
             />
             {data.seabed_depth_meters && (
               <ReviewRow
-                label="Depth"
-                value={`${data.seabed_depth_meters} m`}
+                label={t("site.becomeHost.review.depth")}
+                value={formatMeters(data.seabed_depth_meters)}
               />
             )}
             {data.seabed_description && (
-              <ReviewRow label="Description" value={data.seabed_description} />
+              <ReviewRow
+                label={t("site.becomeHost.review.description")}
+                value={data.seabed_description}
+              />
             )}
             {data.seabed_notes && (
-              <ReviewRow label="Notes" value={data.seabed_notes} />
+              <ReviewRow
+                label={t("site.becomeHost.review.notes")}
+                value={data.seabed_notes}
+              />
             )}
           </ReviewSection>
         )}
 
         {/* Gallery */}
         {(data.cover_image_url || data.gallery_image_urls?.length > 0) && (
-          <ReviewSection title="Photos" icon={ImageIcon}>
+          <ReviewSection
+            title={t("site.becomeHost.review.photos")}
+            icon={ImageIcon}
+          >
             {data.cover_image_url && (
               <div className="mb-3">
                 <p className="text-xs text-navy-400 mb-2 uppercase tracking-wide font-semibold">
-                  Cover Photo
+                  {t("site.becomeHost.review.coverPhoto")}
                 </p>
                 <img
                   src={data.cover_image_url}
-                  alt="Cover"
+                  alt={t("site.becomeHost.step7.coverAlt")}
                   className="w-full h-40 object-cover rounded-xl border border-white/10"
                 />
               </div>
@@ -2304,15 +2417,18 @@ function Step10Review({
             {data.gallery_image_urls?.length > 0 && (
               <div>
                 <p className="text-xs text-navy-400 mb-2 uppercase tracking-wide font-semibold">
-                  Gallery ({data.gallery_image_urls.length} photo
-                  {data.gallery_image_urls.length !== 1 ? "s" : ""})
+                  {t("site.becomeHost.review.galleryPhotos", {
+                    count: data.gallery_image_urls.length,
+                  })}
                 </p>
                 <div className="grid grid-cols-4 gap-2">
                   {data.gallery_image_urls.map((url: string, i: number) => (
                     <img
                       key={i}
                       src={url}
-                      alt={`Gallery ${i + 1}`}
+                      alt={t("site.becomeHost.step7.galleryAlt", {
+                        index: i + 1,
+                      })}
                       className="aspect-square object-cover rounded-lg border border-white/10"
                     />
                   ))}
@@ -2323,26 +2439,50 @@ function Step10Review({
         )}
 
         {/* Contact */}
-        <ReviewSection title="Contact" icon={Phone}>
-          <ReviewRow label="Name" value={data.contact_name} />
-          <ReviewRow label="Email" value={data.contact_email} />
+        <ReviewSection title={t("site.becomeHost.review.contact")} icon={Phone}>
+          <ReviewRow
+            label={t("site.becomeHost.review.name")}
+            value={data.contact_name}
+          />
+          <ReviewRow
+            label={t("site.becomeHost.review.email")}
+            value={data.contact_email}
+          />
           {data.contact_phone && (
-            <ReviewRow label="Phone" value={data.contact_phone} />
+            <ReviewRow
+              label={t("site.becomeHost.review.phone")}
+              value={data.contact_phone}
+            />
           )}
           {data.website_url && (
-            <ReviewRow label="Website" value={data.website_url} />
+            <ReviewRow
+              label={t("site.becomeHost.review.website")}
+              value={data.website_url}
+            />
           )}
         </ReviewSection>
 
         {/* Host Account */}
-        <ReviewSection title="Your Account" icon={User}>
-          <ReviewRow label="Name" value={data.host_name} />
-          <ReviewRow label="Email" value={data.host_email} />
+        <ReviewSection title={t("site.becomeHost.review.account")} icon={User}>
+          <ReviewRow
+            label={t("site.becomeHost.review.name")}
+            value={data.host_name}
+          />
+          <ReviewRow
+            label={t("site.becomeHost.review.email")}
+            value={data.host_email}
+          />
           {data.host_phone && (
-            <ReviewRow label="Phone" value={data.host_phone} />
+            <ReviewRow
+              label={t("site.becomeHost.review.phone")}
+              value={data.host_phone}
+            />
           )}
           {data.company_name && (
-            <ReviewRow label="Company" value={data.company_name} />
+            <ReviewRow
+              label={t("site.becomeHost.review.company")}
+              value={data.company_name}
+            />
           )}
         </ReviewSection>
 
@@ -2351,11 +2491,10 @@ function Step10Review({
           <Shield className="w-6 h-6 text-ocean-400 shrink-0 mt-0.5" />
           <div>
             <p className="text-white font-semibold text-sm mb-1">
-              Your listing will be reviewed before going live
+              {t("site.becomeHost.review.noticeTitle")}
             </p>
             <p className="text-navy-300 text-sm leading-relaxed">
-              Once approved (usually 1–2 business days), you'll receive a
-              welcome email with your host portal credentials.
+              {t("site.becomeHost.review.noticeBody")}
             </p>
           </div>
         </div>

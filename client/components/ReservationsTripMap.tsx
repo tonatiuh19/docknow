@@ -5,6 +5,7 @@ import {
   resolveBasemapTileConfig,
 } from "@/lib/basemapTiles";
 import "leaflet/dist/leaflet.css";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface ReservationsTripMapProps {
   reservations: Reservation[];
@@ -24,6 +25,7 @@ const ReservationsTripMap: React.FC<ReservationsTripMapProps> = ({
   onSelect,
   className,
 }) => {
+  const { t } = useGuestLocale();
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersRef = useRef<Map<number, any>>(new Map());
@@ -157,11 +159,11 @@ const ReservationsTripMap: React.FC<ReservationsTripMapProps> = ({
       <div ref={mapRef} className="h-full w-full min-h-[220px]" />
       {withCoords === 0 && (
         <div className="absolute inset-0 flex items-center justify-center bg-navy-900/40 text-sm font-medium text-white backdrop-blur-[2px]">
-          Map unavailable for these trips
+          {t("site.shell.tripMap.unavailable")}
         </div>
       )}
       <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-white/90 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-navy-700 shadow-sm backdrop-blur">
-        {withCoords} location{withCoords === 1 ? "" : "s"}
+        {t("site.shell.tripMap.locations", { count: withCoords })}
       </div>
     </div>
   );

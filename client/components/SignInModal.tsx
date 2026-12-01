@@ -39,6 +39,7 @@ import {
   clearGuestIntentionalLogout,
   shouldSkipClerkGuestResume,
 } from "@/utils/guestSessionLogout";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface SignInModalProps {
   isOpen: boolean;
@@ -59,6 +60,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
 }) => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const { t, translateError } = useGuestLocale();
   // Safe without a Clerk key (no <ClerkProvider>): see lib/clerkHooks.ts.
   const clerk = useOptionalClerk();
   const { isLoaded: clerkLoaded, isSignedIn, getToken } = useOptionalAuth();
@@ -235,7 +237,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
   // Validate age (must be 18+)
   const validateAge = (dateOfBirth: string): boolean => {
     if (!dateOfBirth) {
-      setDobError("Date of birth is required");
+      setDobError(t("site.auth.signIn.errors.dobRequired"));
       return false;
     }
 
@@ -252,7 +254,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
     }
 
     if (age < 18) {
-      setDobError("You must be at least 18 years old");
+      setDobError(t("site.auth.signIn.errors.mustBe18"));
       return false;
     }
 
@@ -263,20 +265,20 @@ const SignInModal: React.FC<SignInModalProps> = ({
   // Validate phone number
   const validatePhone = (phone: string): boolean => {
     if (!phone) {
-      setPhoneError("Phone number is required");
+      setPhoneError(t("site.auth.signIn.errors.phoneRequired"));
       return false;
     }
 
     try {
       const phoneNumber = parsePhoneNumber(phone);
       if (!phoneNumber || !phoneNumber.isValid()) {
-        setPhoneError("Please enter a valid phone number");
+        setPhoneError(t("site.auth.signIn.errors.phoneInvalid"));
         return false;
       }
       setPhoneError("");
       return true;
     } catch {
-      setPhoneError("Please enter a valid phone number");
+      setPhoneError(t("site.auth.signIn.errors.phoneInvalid"));
       return false;
     }
   };
@@ -375,6 +377,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
               {!forceOpen ? (
                 <button
                   onClick={onClose}
+                  aria-label={t("site.auth.signIn.close")}
                   className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors"
                 >
                   <X className="h-6 w-6" />
@@ -389,14 +392,14 @@ const SignInModal: React.FC<SignInModalProps> = ({
                 </div>
                 <div>
                   <h2 className="text-2xl font-bold">
-                    {step === "email" && "Sign in to continue"}
-                    {step === "verify" && "Verify your email"}
-                    {step === "register" && "Complete your profile"}
+                    {step === "email" && t("site.auth.signIn.titles.email")}
+                    {step === "verify" && t("site.auth.signIn.titles.verify")}
+                    {step === "register" && t("site.auth.signIn.titles.register")}
                   </h2>
                   <p className="text-white/80 text-sm">
-                    {step === "email" && "Book your slip in seconds"}
-                    {step === "verify" && "Enter the code we sent you"}
-                    {step === "register" && "Just a few more details"}
+                    {step === "email" && t("site.auth.signIn.subtitles.email")}
+                    {step === "verify" && t("site.auth.signIn.subtitles.verify")}
+                    {step === "register" && t("site.auth.signIn.subtitles.register")}
                   </p>
                 </div>
               </div>
@@ -420,7 +423,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         htmlFor="email"
                         className="text-gray-700 font-medium"
                       >
-                        Email address
+                        {t("site.auth.signIn.emailLabel")}
                       </Label>
                       <Input
                         id="email"
@@ -430,7 +433,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                           setEmail(e.target.value);
                           if (socialHint) setSocialHint(false);
                         }}
-                        placeholder="you@example.com"
+                        placeholder={t("site.auth.signIn.emailPlaceholder")}
                         className="mt-2 h-12"
                         required
                         autoFocus
@@ -439,13 +442,13 @@ const SignInModal: React.FC<SignInModalProps> = ({
 
                     {(socialHint || hasSocialLogin) && googleSignInAvailable ? (
                       <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm text-primary">
-                        This account uses Google sign-in. Continue with Google below.
+                        {t("site.auth.signIn.googleHint")}
                       </div>
                     ) : null}
 
                     {error && (
                       <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-                        {error}
+                        {translateError(error)}
                       </div>
                     )}
 
@@ -457,10 +460,10 @@ const SignInModal: React.FC<SignInModalProps> = ({
                       {isLoading ? (
                         <>
                           <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-                          Sending code...
+                          {t("site.auth.signIn.sendingCode")}
                         </>
                       ) : (
-                        <>Continue with email</>
+                        <>{t("site.auth.signIn.continueWithEmail")}</>
                       )}
                     </Button>
 
@@ -472,7 +475,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                           </div>
                           <div className="relative flex justify-center text-xs uppercase">
                             <span className="bg-white px-3 text-gray-400 tracking-wide">
-                              or continue with
+                              {t("site.auth.signIn.orContinueWith")}
                             </span>
                           </div>
                         </div>
@@ -487,16 +490,14 @@ const SignInModal: React.FC<SignInModalProps> = ({
                     <div className="p-3 bg-ocean-50 border border-ocean-200 rounded-lg">
                       <p className="text-xs text-gray-700 leading-relaxed">
                         <strong className="text-ocean-700">
-                          Why a one-time code?
+                          {t("site.auth.signIn.whyCodeTitle")}
                         </strong>{" "}
-                        We use passwordless authentication for your security and
-                        convenience. No passwords to remember or manage – just
-                        enter your email and we'll send you a secure code.
+                        {t("site.auth.signIn.whyCodeBody")}
                       </p>
                     </div>
 
                     <p className="text-center text-sm text-gray-500">
-                      We'll send you a verification code
+                      {t("site.auth.signIn.willSendCode")}
                     </p>
                   </motion.form>
                 )}
@@ -513,7 +514,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                   >
                     <div>
                       <p className="text-gray-600 text-sm mb-4">
-                        We sent a 6-digit code to <strong>{email}</strong>
+                        {t("site.auth.signIn.codeSentTo")} <strong>{email}</strong>
                       </p>
 
                       <div className="flex gap-2 justify-center">
@@ -531,6 +532,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                             onPaste={handlePaste}
                             className="w-12 h-14 text-center text-2xl font-bold border-2 border-gray-200 rounded-lg focus:border-ocean-500 focus:ring-2 focus:ring-ocean-200 transition-all"
                             autoFocus={index === 0}
+                            aria-label={t("site.auth.signIn.digitLabel", { index: index + 1 })}
                           />
                         ))}
                       </div>
@@ -538,7 +540,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
 
                     {error && (
                       <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-                        {error}
+                        {translateError(error)}
                       </div>
                     )}
 
@@ -550,10 +552,10 @@ const SignInModal: React.FC<SignInModalProps> = ({
                       {isLoading ? (
                         <>
                           <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-                          Verifying...
+                          {t("site.auth.signIn.verifying")}
                         </>
                       ) : (
-                        <>Verify code</>
+                        <>{t("site.auth.signIn.verifyCode")}</>
                       )}
                     </Button>
 
@@ -562,7 +564,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                       onClick={handleReset}
                       className="w-full text-sm text-ocean-600 hover:text-ocean-700 font-medium"
                     >
-                      Use different email
+                      {t("site.auth.signIn.useDifferentEmail")}
                     </button>
                   </motion.form>
                 )}
@@ -579,7 +581,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                   >
                     <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center gap-2 text-blue-700 text-sm">
                       <User className="h-5 w-5" />
-                      <span>Welcome! Let's create your account.</span>
+                      <span>{t("site.auth.signIn.welcome")}</span>
                     </div>
 
                     <div>
@@ -587,7 +589,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         htmlFor="name"
                         className="text-gray-700 font-medium"
                       >
-                        Full name
+                        {t("site.auth.signIn.fullName")}
                       </Label>
                       <Input
                         id="name"
@@ -596,7 +598,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         onChange={(e) =>
                           setUserInfo({ ...userInfo, name: e.target.value })
                         }
-                        placeholder="John Doe"
+                        placeholder={t("site.auth.signIn.fullNamePlaceholder")}
                         className="mt-2 h-12"
                         required
                         autoFocus
@@ -608,9 +610,9 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         htmlFor="dateOfBirth"
                         className="text-gray-700 font-medium"
                       >
-                        Date of birth
+                        {t("site.auth.signIn.dateOfBirth")}
                         <span className="text-xs text-gray-500 ml-2">
-                          (Must be 18 or older)
+                          {t("site.auth.signIn.mustBe18Hint")}
                         </span>
                       </Label>
                       <DateOfBirthInput
@@ -628,7 +630,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         htmlFor="country"
                         className="text-gray-700 font-medium"
                       >
-                        Country
+                        {t("site.auth.signIn.country")}
                       </Label>
                       <CountrySelector
                         value={userInfo.countryCode}
@@ -644,7 +646,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                         htmlFor="phone"
                         className="text-gray-700 font-medium"
                       >
-                        Phone number
+                        {t("site.auth.signIn.phone")}
                       </Label>
                       <CustomPhoneInput
                         value={userInfo.phone}
@@ -652,7 +654,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
                           setUserInfo({ ...userInfo, phone: value || "" });
                           if (phoneError) setPhoneError("");
                         }}
-                        placeholder="Enter your phone number"
+                        placeholder={t("site.auth.signIn.phonePlaceholder")}
                         defaultCountry={userInfo.countryCode as any}
                         className="mt-2"
                       />
@@ -665,7 +667,7 @@ const SignInModal: React.FC<SignInModalProps> = ({
 
                     {error && (
                       <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-                        {error}
+                        {translateError(error)}
                       </div>
                     )}
 
@@ -685,10 +687,10 @@ const SignInModal: React.FC<SignInModalProps> = ({
                       {isLoading ? (
                         <>
                           <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-                          Creating account...
+                          {t("site.auth.signIn.creatingAccount")}
                         </>
                       ) : (
-                        <>Complete signup</>
+                        <>{t("site.auth.signIn.completeSignup")}</>
                       )}
                     </Button>
                   </motion.form>

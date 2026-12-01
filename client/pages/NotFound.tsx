@@ -3,13 +3,15 @@ import MetaHelmet from "@/components/MetaHelmet";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { Home, Search, Anchor } from "lucide-react";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 const NotFound = () => {
+  const { t } = useGuestLocale();
   return (
     <Layout>
       <MetaHelmet
-        title="Page Not Found - DockNow"
-        description="The page you're looking for doesn't exist. Return to DockNow to discover and book marina slips worldwide."
+        title={t("site.shell.notFound.metaTitle")}
+        description={t("site.shell.notFound.metaDescription")}
         noindex={true}
       />
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -22,11 +24,10 @@ const NotFound = () => {
             404
           </h1>
 
-          <h2 className="text-2xl font-semibold mb-4">Lost at Sea?</h2>
+          <h2 className="text-2xl font-semibold mb-4">{t("site.shell.notFound.title")}</h2>
 
           <p className="text-muted-foreground mb-8">
-            The page you're looking for seems to have drifted away. Let's get
-            you back to safe harbor.
+            {t("site.shell.notFound.body")}
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -36,7 +37,7 @@ const NotFound = () => {
             >
               <Link to="/">
                 <Home className="w-4 h-4 mr-2" />
-                Back to Home
+                {t("site.shell.notFound.backHome")}
               </Link>
             </Button>
 
@@ -47,7 +48,7 @@ const NotFound = () => {
             >
               <Link to="/discover">
                 <Search className="w-4 h-4 mr-2" />
-                Discover Ports
+                {t("site.shell.nav.discoverPorts")}
               </Link>
             </Button>
           </div>

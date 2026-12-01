@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAppDispatch } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { performGuestLogout } from "@/utils/guestSessionLogout";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 export default function GuestSignOutButton({
   className,
@@ -16,6 +17,7 @@ export default function GuestSignOutButton({
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const clerk = useOptionalClerk();
+  const { t } = useGuestLocale();
 
   return (
     <Button
@@ -34,7 +36,7 @@ export default function GuestSignOutButton({
       }}
     >
       <LogOut className="w-4 h-4 mr-3" />
-      Sign Out
+      {t("site.shell.nav.signOut")}
     </Button>
   );
 }

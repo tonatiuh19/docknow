@@ -1280,6 +1280,24 @@ paths:
   # ════════════════════════════════════════════════════════
   # USER PROFILE
   # ════════════════════════════════════════════════════════
+  /profile/me/locale:
+    put:
+      tags: [Users]
+      summary: "Save the guest's site language {locale: en|es} (users.preferred_locale) — picks the language of guest emails"
+      operationId: updateGuestLocale
+      security:
+        - UserAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { locale: { type: string, enum: [en, es] } } }
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: "invalid_locale"
+        "401":
+          description: Not signed in
   /profile/me:
     get:
       tags: [User Profile]
@@ -2523,6 +2541,11 @@ paths:
           schema: { type: boolean }
           description: "Include directory listings (is_directory_only=1, not bookable yet). Default false: only bookable marinas, so clients that don't render directory listings (the shipped mobile app) keep their pre-Nov-2026 results. The website passes true."
         - in: query
+          name: lang
+          required: false
+          schema: { type: string, enum: [en, es] }
+          description: "es returns a Spanish business_type_name (English fallback). The comma-separated amenities string stays English. Default en (the mobile app)."
+        - in: query
           name: city
           schema: { type: string }
         - in: query
@@ -2656,6 +2679,11 @@ paths:
           required: false
           schema: { type: boolean }
           description: "Include directory listings in locations / locationTree (is_directory_only=1, not bookable yet). Default false: only bookable marinas, so clients that don't render directory listings (the shipped mobile app) keep their pre-Nov-2026 results. The website passes true."
+        - in: query
+          name: lang
+          required: false
+          schema: { type: string, enum: [en, es] }
+          description: "es returns Spanish amenityTypes[].name, businessTypes[].name / description and seabedTypes[].name / description (English fallback). Default en (the mobile app)."
       responses:
         "200":
           description: Filter options
@@ -2770,6 +2798,11 @@ paths:
           name: slug
           required: true
           schema: { type: string }
+        - in: query
+          name: lang
+          required: false
+          schema: { type: string, enum: [en, es] }
+          description: "es returns Spanish business_type_name and amenities[].name (English fallback when a translation is missing). Default en (the mobile app)."
       responses:
         "200":
           description: Marina details
@@ -3044,6 +3077,12 @@ paths:
       tags: [FAQ]
       summary: Get all active FAQ categories with question counts
       operationId: getFAQCategories
+      parameters:
+        - in: query
+          name: lang
+          required: false
+          schema: { type: string, enum: [en, es] }
+          description: "es returns Spanish text in the same fields (English fallback when a translation is missing). Default en (the mobile app)."
       responses:
         "200":
           description: FAQ categories
@@ -3063,6 +3102,11 @@ paths:
       summary: Get FAQ questions with optional filters
       operationId: getFAQQuestions
       parameters:
+        - in: query
+          name: lang
+          required: false
+          schema: { type: string, enum: [en, es] }
+          description: "es returns Spanish text in the same fields (English fallback when a translation is missing). Default en (the mobile app)."
         - in: query
           name: category
           schema: { type: string }
@@ -3092,6 +3136,11 @@ paths:
       summary: Get a single FAQ question by slug (also increments view count)
       operationId: getFAQQuestion
       parameters:
+        - in: query
+          name: lang
+          required: false
+          schema: { type: string, enum: [en, es] }
+          description: "es returns Spanish text in the same fields (English fallback when a translation is missing). Default en (the mobile app)."
         - in: path
           name: slug
           required: true

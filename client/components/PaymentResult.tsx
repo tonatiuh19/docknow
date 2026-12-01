@@ -3,11 +3,14 @@ import { motion } from "framer-motion";
 import { CheckCircle, XCircle, Anchor, Calendar, Ship } from "lucide-react";
 import Confetti from "react-confetti";
 import { Button } from "@/components/ui/button";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface PaymentResultProps {
   status: "success" | "failure";
   bookingId?: number;
   totalAmount?: number;
+  /** ISO 4217 code of totalAmount; defaults to USD (booking charges are USD). */
+  currencyCode?: string;
   marina?: any;
   slip?: any;
   boat?: any;
@@ -22,6 +25,7 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
   status,
   bookingId,
   totalAmount,
+  currencyCode,
   marina,
   slip,
   boat,
@@ -31,6 +35,7 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
   onClose,
   onRetry,
 }) => {
+  const { t, appLocale, formatDashboardCurrencyPrecise } = useGuestLocale();
   const [showConfetti, setShowConfetti] = React.useState(false);
   const [windowSize, setWindowSize] = React.useState({
     width: window.innerWidth,
@@ -62,7 +67,7 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
 
   const formatDate = (date: Date | undefined) => {
     if (!date) return "--";
-    return date.toLocaleDateString("en-US", {
+    return date.toLocaleDateString(appLocale === "es" ? "es-MX" : "en-US", {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -112,10 +117,10 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
             transition={{ delay: 0.4 }}
           >
             <h3 className="text-2xl font-bold text-gray-900 mb-2">
-              Booking Confirmed! 🎉
+              {t("site.payment.successTitle")}
             </h3>
             <p className="text-gray-600">
-              Your payment was successful and your booking is confirmed.
+              {t("site.payment.successBody")}
             </p>
           </motion.div>
 
@@ -128,10 +133,15 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
           >
             <div className="flex items-center justify-between">
               <h4 className="font-semibold text-gray-900">
-                Booking #{bookingId}
+                {t("site.payment.bookingNumber", { id: bookingId })}
               </h4>
               <div className="text-lg font-bold text-green-600">
-                ${totalAmount?.toFixed(2)}
+                {totalAmount != null
+                  ? formatDashboardCurrencyPrecise(
+                      totalAmount,
+                      currencyCode ?? "USD",
+                    )
+                  : null}
               </div>
             </div>
 
@@ -140,11 +150,11 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
                 <div className="flex items-start gap-2">
                   <Anchor className="h-4 w-4 text-ocean-600 mt-0.5 flex-shrink-0" />
                   <div>
-                    <p className="text-gray-600">Marina</p>
+                    <p className="text-gray-600">{t("site.payment.marina")}</p>
                     <p className="font-medium text-gray-900">{marina.name}</p>
                     {slip && (
                       <p className="text-xs text-gray-500">
-                        Slip {slip.slipNumber}
+                        {t("site.payment.slip", { slip: slip.slipNumber })}
                       </p>
                     )}
                   </div>
@@ -155,7 +165,7 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
                 <div className="flex items-start gap-2">
                   <Ship className="h-4 w-4 text-ocean-600 mt-0.5 flex-shrink-0" />
                   <div>
-                    <p className="text-gray-600">Boat</p>
+                    <p className="text-gray-600">{t("site.payment.boat")}</p>
                     <p className="font-medium text-gray-900">
                       {boat.boat_name}
                     </p>
@@ -167,16 +177,20 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
               <div className="flex items-start gap-2 col-span-2">
                 <Calendar className="h-4 w-4 text-ocean-600 mt-0.5 flex-shrink-0" />
                 <div className="flex-1">
-                  <p className="text-gray-600">Dates</p>
+                  <p className="text-gray-600">{t("site.payment.dates")}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <p className="text-xs text-gray-500">Check-in</p>
+                      <p className="text-xs text-gray-500">
+                        {t("site.payment.checkIn")}
+                      </p>
                       <p className="font-medium text-gray-900">
                         {formatDate(checkInDate)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500">Check-out</p>
+                      <p className="text-xs text-gray-500">
+                        {t("site.payment.checkOut")}
+                      </p>
                       <p className="font-medium text-gray-900">
                         {formatDate(checkOutDate)}
                       </p>
@@ -194,17 +208,21 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
             className="space-y-3"
           >
             <p className="text-sm text-gray-600">
-              A confirmation email has been sent to you with all the details.
+              {t("site.payment.emailSent")}
             </p>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button
                 onClick={() => (window.location.href = "/reservations")}
-                className="flex-1 bg-gradient-to-r from-ocean-600 to-ocean-700 hover:from-ocean-700 hover:to-ocean-800"
+                className="flex-1 basis-[9.5rem] min-w-0 whitespace-normal h-auto min-h-10 bg-gradient-to-r from-ocean-600 to-ocean-700 hover:from-ocean-700 hover:to-ocean-800"
               >
-                View My Bookings
+                {t("site.payment.viewBookings")}
               </Button>
-              <Button variant="outline" onClick={onClose} className="flex-1">
-                Continue Browsing
+              <Button
+                variant="outline"
+                onClick={onClose}
+                className="flex-1 basis-[9.5rem] min-w-0 whitespace-normal h-auto min-h-10"
+              >
+                {t("site.payment.continueBrowsing")}
               </Button>
             </div>
           </motion.div>
@@ -237,10 +255,10 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
         transition={{ delay: 0.4 }}
       >
         <h3 className="text-2xl font-bold text-gray-900 mb-2">
-          Payment Failed
+          {t("site.payment.failedTitle")}
         </h3>
         <p className="text-gray-600 mb-4">
-          We couldn't process your payment. Please try again.
+          {t("site.payment.failedBody")}
         </p>
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <p className="text-sm text-red-700">{error}</p>
@@ -251,18 +269,22 @@ const PaymentResult: React.FC<PaymentResultProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.6 }}
-        className="flex gap-3"
+        className="flex flex-wrap gap-3"
       >
         {onRetry && (
           <Button
             onClick={onRetry}
-            className="flex-1 bg-gradient-to-r from-ocean-600 to-ocean-700 hover:from-ocean-700 hover:to-ocean-800"
+            className="flex-1 basis-[9.5rem] min-w-0 whitespace-normal h-auto min-h-10 bg-gradient-to-r from-ocean-600 to-ocean-700 hover:from-ocean-700 hover:to-ocean-800"
           >
-            Try Again
+            {t("site.payment.tryAgain")}
           </Button>
         )}
-        <Button variant="outline" onClick={onClose} className="flex-1">
-          {onRetry ? "Cancel" : "Close"}
+        <Button
+          variant="outline"
+          onClick={onClose}
+          className="flex-1 basis-[9.5rem] min-w-0 whitespace-normal h-auto min-h-10"
+        >
+          {onRetry ? t("site.payment.cancel") : t("site.payment.close")}
         </Button>
       </motion.div>
     </motion.div>

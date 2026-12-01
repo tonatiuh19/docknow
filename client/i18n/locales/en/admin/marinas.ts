@@ -1,4 +1,5 @@
 export default {
+  setPrimary: "Set primary",
   metaTitle: "Admin Marina Management",
   metaDescription:
     "Manage slips, features, amenities, anchorages, seabeds, moorings, and points for your marinas in DockNow admin.",

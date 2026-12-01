@@ -22,11 +22,24 @@ describe("translateApiError", () => {
     expect(translateApiError("Missing session token", t)).toBe("Unauthorized");
   });
 
-  it("falls back to generic error for unknown messages", () => {
+  it("never hides an unknown error: English shows it as is, Spanish adds a localized sentence + the detail", async () => {
     const t = i18n.getFixedT("en");
-    expect(translateApiError("Some unexpected server failure", t)).toBe(
-      "Something went wrong. Please try again.",
+    await i18n.changeLanguage("en");
+    expect(translateApiError("Some unexpected server failure", t)).toBe("Some unexpected server failure");
+    await i18n.changeLanguage("es");
+    expect(translateApiError("Some unexpected server failure", i18n.getFixedT("es"))).toBe(
+      "Algo salió mal. Inténtalo de nuevo. (Some unexpected server failure)",
     );
+    await i18n.changeLanguage("en");
+  });
+
+  it("translates stable API error codes", async () => {
+    const { localizeApiError } = await import("@/lib/translateApiError");
+    await i18n.changeLanguage("es");
+    expect(localizeApiError("Too many attempts. Request a new code.", "too_many_attempts")).toBe("Demasiados intentos. Solicita un código nuevo.");
+    expect(localizeApiError("anything", "unknown_code_xyz")).toBe("Algo salió mal. Inténtalo de nuevo. (anything)");
+    await i18n.changeLanguage("en");
+    expect(localizeApiError("That code isn't right", "invalid_code")).toBe("That code isn't right. Check the email and try again.");
   });
 
   it("returns null for empty input", () => {

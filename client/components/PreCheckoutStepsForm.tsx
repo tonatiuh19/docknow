@@ -32,6 +32,7 @@ import {
   validateFile,
 } from "@/lib/fileUpload";
 import { parseSelectOptions } from "@/lib/utils";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface PreCheckoutStepsFormProps {
   steps: PreCheckoutStep[];
@@ -43,6 +44,7 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
   onError,
 }) => {
   const dispatch = useAppDispatch();
+  const { t } = useGuestLocale();
   const { preCheckoutResponses, fileUploads } = useAppSelector(
     (state) => state.booking,
   );
@@ -65,7 +67,7 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
         maxFiles,
       });
       if (!validation.isValid) {
-        onError?.(validation.error || "This file cannot be uploaded.");
+        onError?.(validation.error || t("site.shell.preCheckout.fileRejected"));
         continue;
       }
       if (isImageFile(file.name)) {
@@ -86,7 +88,7 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
         onError?.(null);
       } catch (err: unknown) {
         onError?.(
-          typeof err === "string" ? err : "File upload failed. Please try again.",
+          typeof err === "string" ? err : t("site.shell.preCheckout.uploadFailed"),
         );
       }
     }
@@ -110,11 +112,11 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
             </div>
             {step.allow_later ? (
               <Badge className="bg-amber-50 text-amber-800 border-amber-200 shrink-0">
-                Before arrival
+                {t("site.shell.preCheckout.beforeArrival")}
               </Badge>
             ) : step.is_required ? (
               <Badge className="bg-ocean-50 text-ocean-700 border-ocean-200 shrink-0">
-                Required
+                {t("site.shell.preCheckout.required")}
               </Badge>
             ) : null}
           </div>
@@ -189,7 +191,7 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
                       {fileUploads[field.id]?.uploading && (
                         <div className="flex items-center gap-2 text-sm text-ocean-600">
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          Uploading…
+                          {t("site.shell.preCheckout.uploading")}
                         </div>
                       )}
                       {(fileUploads[field.id]?.files ?? []).length > 0 && (
@@ -240,6 +242,7 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
                                     }),
                                   )
                                 }
+                                aria-label={t("site.shell.preCheckout.removeFile")}
                                 className="text-red-400 hover:text-red-600 transition p-1 rounded"
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -268,7 +271,7 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
                         }
                       >
                         <SelectTrigger className="rounded-xl border-gray-200">
-                          <SelectValue placeholder="Select an option" />
+                          <SelectValue placeholder={t("site.shell.preCheckout.selectOption")} />
                         </SelectTrigger>
                         <SelectContent>
                           {parseSelectOptions(field.options).map((option) => (
@@ -298,7 +301,7 @@ const PreCheckoutStepsForm: React.FC<PreCheckoutStepsFormProps> = ({
                   }),
                 )
               }
-              placeholder="Type your response here…"
+              placeholder={t("site.shell.preCheckout.responsePlaceholder")}
               className="resize-none rounded-xl border-gray-200"
             />
           )}

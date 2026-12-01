@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import Layout from "@/components/Layout";
 import MetaHelmet from "@/components/MetaHelmet";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 import { Button } from "@/components/ui/button";
 import {
   Anchor,
@@ -29,107 +30,81 @@ const stagger = {
   visible: { transition: { staggerChildren: 0.1 } },
 };
 
-const GUEST_FEATURES = [
-  "No subscription or account fees",
-  "Transparent service fee shown at checkout",
-  "Secure Stripe payments — no card stored without consent",
-  "Instant booking confirmation & email receipt",
-  "Free cancellation within booking policy window",
-  "24/7 customer support",
-];
+const GUEST_FEATURE_KEYS = [
+  "noFees",
+  "transparentFee",
+  "securePayments",
+  "instantConfirmation",
+  "freeCancellation",
+  "support",
+] as const;
 
 const MARINA_TIERS = [
   {
-    name: "Starter",
-    tagline: "For smaller venues just getting started",
-    price: "Free",
-    period: "to list",
+    id: "starter",
     highlight: false,
-    features: [
-      "List up to 10 slips",
-      "Basic booking calendar",
-      "Standard guest messaging",
-      "5% transaction fee per booking",
-      "Email support",
-    ],
-    cta: "Get Started Free",
+    featureKeys: ["slips", "calendar", "messaging", "fee", "support"],
     ctaLink: "/become-a-member",
   },
   {
-    name: "Professional",
-    tagline: "For marinas ready to scale",
-    price: "Contact Us",
-    period: "for pricing",
+    id: "professional",
     highlight: true,
-    features: [
-      "Unlimited slip listings",
-      "Advanced calendar & price rules",
-      "Pre-check-in custom flows",
-      "Guest Identity Verification",
-      "Reduced transaction fee",
-      "Analytics & revenue reports",
-      "Priority support",
+    featureKeys: [
+      "slips",
+      "calendar",
+      "precheckin",
+      "identity",
+      "fee",
+      "analytics",
+      "support",
     ],
-    cta: "Talk to Sales",
     ctaLink: "mailto:sales@docknow.app",
   },
   {
-    name: "Enterprise",
-    tagline: "For large multi-marina operators",
-    price: "Custom",
-    period: "negotiated",
+    id: "enterprise",
     highlight: false,
-    features: [
-      "Everything in Professional",
-      "Multi-marina dashboard",
-      "Dedicated account manager",
-      "API access & integrations",
-      "Custom branding options",
-      "Volume-based fee discounts",
-      "SLA-backed uptime guarantee",
+    featureKeys: [
+      "everything",
+      "dashboard",
+      "manager",
+      "api",
+      "branding",
+      "discounts",
+      "sla",
     ],
-    cta: "Contact Sales",
     ctaLink: "mailto:sales@docknow.app",
   },
-];
+] as const;
 
-const FAQS = [
-  {
-    question: "How does DockNow make money?",
-    answer:
-      "DockNow charges a small service fee to guests at checkout, plus a per-transaction fee to marina operators. There are no monthly subscription fees on the Starter plan.",
-  },
-  {
-    question: "When do marinas receive their payouts?",
-    answer:
-      "Payments are processed via Stripe. Funds are released to the marina after the guest checks in, typically within 2–5 business days depending on your bank.",
-  },
-  {
-    question: "Are there any hidden fees for guests?",
-    answer:
-      "Never. The full price — including the service fee — is shown clearly before you confirm a booking. No surprises at checkout.",
-  },
-  {
-    question: "Can I cancel my listing at any time?",
-    answer:
-      "Yes. Marina operators can deactivate their listings at any time from the host dashboard. There are no long-term contracts on the Starter plan.",
-  },
-  {
-    question: "What happens if a guest cancels?",
-    answer:
-      "Refund policies are set per marina. DockNow processes the refund automatically in accordance with the marina's stated policy at the time of booking.",
-  },
-];
+const FAQ_KEYS = [
+  "money",
+  "payouts",
+  "hidden",
+  "cancelListing",
+  "guestCancels",
+] as const;
+
+const EXAMPLE_NIGHTS = 3;
+const EXAMPLE_RATE = 85;
 
 export default function Pricing() {
   const [activeTab, setActiveTab] = useState<"guests" | "marinas">("guests");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const { t, appLocale } = useGuestLocale();
+  const k = (key: string) => t(`site.pricingPage.${key}`);
+  const money = (value: number, fractionDigits = 0) =>
+    new Intl.NumberFormat(appLocale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    }).format(value);
 
   return (
     <Layout>
       <MetaHelmet
-        title="Pricing — DockNow"
-        description="Transparent pricing for boaters and marina operators. See exactly what you pay — no surprises."
+        title={k("metaTitle")}
+        description={k("metaDescription")}
       />
 
       {/* Hero */}
@@ -146,21 +121,21 @@ export default function Pricing() {
           <motion.div variants={fadeUp}>
             <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 text-sm font-medium mb-6">
               <DollarSign className="w-4 h-4" />
-              Simple, Transparent Pricing
+              {k("badge")}
             </span>
           </motion.div>
           <motion.h1
             variants={fadeUp}
             className="text-5xl md:text-6xl font-bold text-white mb-6"
           >
-            No Surprises. <span className="text-sky-400">Ever.</span>
+            {k("heroTitle")}{" "}
+            <span className="text-sky-400">{k("heroTitleAccent")}</span>
           </motion.h1>
           <motion.p
             variants={fadeUp}
             className="text-xl text-slate-400 max-w-2xl mx-auto"
           >
-            Whether you're booking a slip or listing a marina, our pricing is
-            straightforward, fair, and shown upfront — every time.
+            {k("heroSubtitle")}
           </motion.p>
 
           {/* Tab switcher */}
@@ -176,7 +151,7 @@ export default function Pricing() {
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              For Boaters & Guests
+              {k("tabGuests")}
             </button>
             <button
               onClick={() => setActiveTab("marinas")}
@@ -186,7 +161,7 @@ export default function Pricing() {
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              For Marinas & Ports
+              {k("tabMarinas")}
             </button>
           </motion.div>
         </motion.div>
@@ -207,12 +182,10 @@ export default function Pricing() {
               {/* Left: pricing explainer */}
               <div>
                 <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-                  No Subscription Needed
+                  {k("guestTitle")}
                 </h2>
                 <p className="text-slate-400 leading-relaxed mb-8">
-                  Creating a DockNow account is completely free. You only pay
-                  when you book — and the total price, including a small service
-                  fee, is shown transparently before you confirm.
+                  {k("guestBody")}
                 </p>
 
                 <div className="space-y-4">
@@ -222,12 +195,10 @@ export default function Pricing() {
                     </div>
                     <div>
                       <div className="font-semibold text-white mb-1">
-                        Service Fee
+                        {k("serviceFeeTitle")}
                       </div>
                       <div className="text-slate-400 text-sm">
-                        A small percentage of the booking total, displayed
-                        clearly on the checkout screen. This covers platform
-                        costs, payment processing, and 24/7 support.
+                        {k("serviceFeeBody")}
                       </div>
                     </div>
                   </div>
@@ -238,12 +209,10 @@ export default function Pricing() {
                     </div>
                     <div>
                       <div className="font-semibold text-white mb-1">
-                        Secure Checkout
+                        {k("secureCheckoutTitle")}
                       </div>
                       <div className="text-slate-400 text-sm">
-                        Payments are handled by Stripe. Your card details are
-                        never stored on DockNow servers, and every transaction
-                        is encrypted end-to-end.
+                        {k("secureCheckoutBody")}
                       </div>
                     </div>
                   </div>
@@ -255,20 +224,22 @@ export default function Pricing() {
                 <div className="flex items-center gap-3 mb-6">
                   <Anchor className="w-7 h-7 text-sky-400" />
                   <h3 className="text-xl font-bold text-white">
-                    Guest Account
+                    {k("guestAccount")}
                   </h3>
                   <span className="ml-auto text-2xl font-black text-sky-400">
-                    Free
+                    {k("free")}
                   </span>
                 </div>
                 <ul className="space-y-3">
-                  {GUEST_FEATURES.map((feature) => (
+                  {GUEST_FEATURE_KEYS.map((featureKey) => (
                     <li
-                      key={feature}
+                      key={featureKey}
                       className="flex items-center gap-3 text-slate-300"
                     >
                       <Check className="w-4 h-4 text-sky-400 flex-shrink-0" />
-                      <span className="text-sm">{feature}</span>
+                      <span className="text-sm">
+                        {k(`guestFeatures.${featureKey}`)}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -276,7 +247,7 @@ export default function Pricing() {
                   asChild
                   className="w-full mt-8 bg-sky-500 hover:bg-sky-400 text-white font-semibold rounded-xl"
                 >
-                  <Link to="/discover">Browse Available Slips</Link>
+                  <Link to="/discover">{k("browseSlips")}</Link>
                 </Button>
               </div>
             </div>
@@ -284,25 +255,35 @@ export default function Pricing() {
             {/* Price example */}
             <div className="p-8 rounded-2xl bg-slate-800/50 border border-slate-700 max-w-lg mx-auto text-center">
               <h3 className="text-lg font-semibold text-white mb-2">
-                Example Booking
+                {k("exampleTitle")}
               </h3>
               <p className="text-slate-400 text-sm mb-6">
-                A 3-night slip at $85/night
+                {t("site.pricingPage.exampleSubtitle", {
+                  nights: EXAMPLE_NIGHTS,
+                  rate: money(EXAMPLE_RATE),
+                })}
               </p>
               <div className="space-y-3 text-left">
                 <div className="flex justify-between text-slate-300">
-                  <span>3 nights × $85</span>
-                  <span className="font-medium">$255.00</span>
+                  <span>
+                    {t("site.pricingPage.exampleLine", {
+                      nights: EXAMPLE_NIGHTS,
+                      rate: money(EXAMPLE_RATE),
+                    })}
+                  </span>
+                  <span className="font-medium">
+                    {money(EXAMPLE_NIGHTS * EXAMPLE_RATE, 2)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-300">
-                  <span>Service fee</span>
+                  <span>{k("exampleServiceFee")}</span>
                   <span className="font-medium text-sky-400">
-                    shown at checkout
+                    {k("exampleShownAtCheckout")}
                   </span>
                 </div>
                 <div className="border-t border-slate-700 pt-3 flex justify-between text-white font-bold text-lg">
-                  <span>You see before paying</span>
-                  <span>Full total shown</span>
+                  <span>{k("exampleYouSee")}</span>
+                  <span>{k("exampleFullTotal")}</span>
                 </div>
               </div>
             </div>
@@ -323,18 +304,17 @@ export default function Pricing() {
           <div className="max-w-6xl mx-auto px-6">
             <div className="text-center mb-14">
               <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-                Start Free, Scale When You're Ready
+                {k("marinaTitle")}
               </h2>
               <p className="text-slate-400 max-w-xl mx-auto">
-                No upfront fees. List your venue, accept your first bookings,
-                and upgrade as your needs grow.
+                {k("marinaSubtitle")}
               </p>
             </div>
 
             <div className="grid md:grid-cols-3 gap-6 mb-16">
               {MARINA_TIERS.map((tier) => (
                 <motion.div
-                  key={tier.name}
+                  key={tier.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   className={`relative p-8 rounded-2xl border transition-all ${
@@ -347,36 +327,38 @@ export default function Pricing() {
                     <div className="absolute -top-4 left-1/2 -translate-x-1/2">
                       <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-sky-500 text-white text-xs font-bold shadow-lg">
                         <Star className="w-3 h-3 fill-white" />
-                        Most Popular
+                        {k("mostPopular")}
                       </span>
                     </div>
                   )}
 
                   <div className="mb-6">
                     <h3 className="text-xl font-bold text-white mb-1">
-                      {tier.name}
+                      {k(`tiers.${tier.id}.name`)}
                     </h3>
                     <p className="text-slate-400 text-sm mb-4">
-                      {tier.tagline}
+                      {k(`tiers.${tier.id}.tagline`)}
                     </p>
                     <div className="flex items-baseline gap-1">
                       <span className="text-4xl font-black text-white">
-                        {tier.price}
+                        {k(`tiers.${tier.id}.price`)}
                       </span>
                       <span className="text-slate-400 text-sm">
-                        {tier.period}
+                        {k(`tiers.${tier.id}.period`)}
                       </span>
                     </div>
                   </div>
 
                   <ul className="space-y-3 mb-8">
-                    {tier.features.map((feature) => (
+                    {tier.featureKeys.map((featureKey) => (
                       <li
-                        key={feature}
+                        key={featureKey}
                         className="flex items-center gap-3 text-slate-300"
                       >
                         <CheckCircle2 className="w-4 h-4 text-sky-400 flex-shrink-0" />
-                        <span className="text-sm">{feature}</span>
+                        <span className="text-sm">
+                          {k(`tiers.${tier.id}.features.${featureKey}`)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -389,7 +371,7 @@ export default function Pricing() {
                         : "bg-slate-700 hover:bg-slate-600 text-white"
                     }`}
                   >
-                    <Link to={tier.ctaLink}>{tier.cta}</Link>
+                    <Link to={tier.ctaLink}>{k(`tiers.${tier.id}.cta`)}</Link>
                   </Button>
                 </motion.div>
               ))}
@@ -399,12 +381,10 @@ export default function Pricing() {
             <div className="text-center p-10 rounded-2xl bg-gradient-to-br from-sky-600/10 to-sky-900/20 border border-sky-500/20">
               <TrendingUp className="w-10 h-10 text-sky-400 mx-auto mb-4" />
               <h3 className="text-2xl font-bold text-white mb-3">
-                Need a Custom Enterprise Quote?
+                {k("enterpriseTitle")}
               </h3>
               <p className="text-slate-400 mb-6 max-w-lg mx-auto">
-                For large marina operators with 50+ slips, multi-venue
-                management, or API integration needs — we'll build a solution
-                around you.
+                {k("enterpriseBody")}
               </p>
               <Button
                 asChild
@@ -412,7 +392,7 @@ export default function Pricing() {
               >
                 <a href="mailto:sales@docknow.app">
                   <MessageSquare className="w-4 h-4 mr-2" />
-                  Contact Sales
+                  {k("contactSales")}
                 </a>
               </Button>
             </div>
@@ -437,12 +417,12 @@ export default function Pricing() {
               variants={fadeUp}
               className="text-3xl font-bold text-white mb-4"
             >
-              Frequently Asked Questions
+              {k("faqTitle")}
             </motion.h2>
           </motion.div>
 
           <div className="space-y-3">
-            {FAQS.map((faq, i) => (
+            {FAQ_KEYS.map((faqKey, i) => (
               <motion.div
                 key={i}
                 initial={{ opacity: 0, y: 10 }}
@@ -456,7 +436,7 @@ export default function Pricing() {
                   className="w-full text-left px-6 py-5 flex items-center justify-between gap-4 hover:bg-slate-800/50 transition-colors"
                 >
                   <span className="font-semibold text-white text-sm">
-                    {faq.question}
+                    {k(`faqs.${faqKey}.q`)}
                   </span>
                   <span
                     className={`text-sky-400 text-xl font-light transition-transform duration-200 ${openFaq === i ? "rotate-45" : ""}`}
@@ -472,7 +452,7 @@ export default function Pricing() {
                     className="px-6 pb-5"
                   >
                     <p className="text-slate-400 text-sm leading-relaxed">
-                      {faq.answer}
+                      {k(`faqs.${faqKey}.a`)}
                     </p>
                   </motion.div>
                 )}

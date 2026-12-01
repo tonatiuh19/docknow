@@ -11,9 +11,11 @@ import {
   shouldSkipClerkGuestResume,
 } from "@/utils/guestSessionLogout";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 export default function SignInPage() {
   const navigate = useNavigate();
+  const { t } = useGuestLocale();
   const dispatch = useAppDispatch();
   const [params] = useSearchParams();
   const returnTo = params.get("returnTo") || "/discover";
@@ -62,7 +64,7 @@ export default function SignInPage() {
 
   return (
     <Layout>
-      <MetaHelmet title="Sign in" noindex />
+      <MetaHelmet title={t("site.auth.signIn.metaTitle")} noindex />
       <div className="min-h-[60vh]" />
       <SignInModal
         isOpen

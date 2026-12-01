@@ -1,4 +1,5 @@
 export default {
+  setPrimary: "Hacer principal",
   metaTitle: "Gestión de marina | Admin",
   metaDescription:
     "Administre muelles, características, amenidades, fondeaderos, fondos marinos, amarraderos y puntos de sus marinas en DockNow.",

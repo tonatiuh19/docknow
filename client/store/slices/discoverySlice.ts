@@ -10,10 +10,13 @@ import type {
   PopularDestination,
   PopularDestinationsApiResponse,
 } from "@shared/api";
+import { apiContentLang } from "@/lib/apiLang";
 
 // Use explicit API base URL when set (e.g. production when UI and API are on different origins)
 /** The website renders directory listings (not bookable yet); the API only returns them on request. */
 const WEB_DIRECTORY = { includeDirectory: true } as const;
+/** Directory flag + site language (amenity / business type names come back translated). */
+const webParams = () => ({ ...WEB_DIRECTORY, lang: apiContentLang() });
 
 const apiBaseURL =
   typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL
@@ -29,7 +32,7 @@ export const fetchMarinas = createAsyncThunk(
       {
         params: {
           ...params,
-          ...WEB_DIRECTORY,
+          ...webParams(),
           limit: params.limit || 20,
           offset: params.offset || 0,
         },
@@ -49,7 +52,7 @@ export const fetchMarinaFilters = createAsyncThunk(
   async () => {
     const { data } = await axios.get<MarinaFiltersApiResponse>(
       `${apiBaseURL}/api/marinas/filters`,
-      { params: WEB_DIRECTORY },
+      { params: webParams() },
     );
 
     if (!data.success || !data.data) {
@@ -66,7 +69,7 @@ export const searchMarinas = createAsyncThunk(
     const { data } = await axios.get<MarinaSearchApiResponse>(
       `${apiBaseURL}/api/marinas/search`,
       {
-        params: { ...searchParams, ...WEB_DIRECTORY },
+        params: { ...searchParams, ...webParams() },
       },
     );
 
@@ -100,7 +103,7 @@ export const loadMoreMarinas = createAsyncThunk(
 
     const params = {
       ...searchParams,
-      ...WEB_DIRECTORY,
+      ...webParams(),
       offset: pagination.offset + pagination.limit,
     };
 

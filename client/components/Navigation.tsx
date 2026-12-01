@@ -106,6 +106,7 @@ const Navigation = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { user, isAuthenticated } = useAppSelector((state) => state.auth);
+  const { t } = useGuestLocale();
   const showGuestLanguageSwitcher =
     !location.pathname.startsWith("/admin") &&
     !location.pathname.startsWith("/host");
@@ -142,14 +143,14 @@ const Navigation = () => {
   }, []);
 
   const navItems = [
-    { href: "/discover", label: "Discover Ports", icon: Search },
-    { href: "/pricing", label: "Pricing", icon: Tag },
-    { href: "/for-marinas", label: "For Marinas", icon: Building2 },
-    { href: "/become-a-member", label: "List Your Venue", icon: PlusCircle },
+    { href: "/discover", label: t("site.shell.nav.discoverPorts"), icon: Search },
+    { href: "/pricing", label: t("site.shell.nav.pricing"), icon: Tag },
+    { href: "/for-marinas", label: t("site.shell.nav.forMarinas"), icon: Building2 },
+    { href: "/become-a-member", label: t("site.shell.nav.listYourVenue"), icon: PlusCircle },
     ...(isAuthenticated && user
       ? [
-          { href: "/reservations", label: "My Reservations", icon: Calendar },
-          { href: "/messages", label: "Messages", icon: MessagesSquare },
+          { href: "/reservations", label: t("site.shell.nav.myReservations"), icon: Calendar },
+          { href: "/messages", label: t("site.shell.nav.messages"), icon: MessagesSquare },
         ]
       : []),
   ];
@@ -244,7 +245,7 @@ const Navigation = () => {
                       className="flex items-center text-navy-100 hover:text-white hover:bg-white/5"
                     >
                       <Calendar className="w-4 h-4 mr-2" />
-                      My Reservations
+                      {t("site.shell.nav.myReservations")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild className="cursor-pointer">
@@ -253,7 +254,7 @@ const Navigation = () => {
                       className="flex items-center text-navy-100 hover:text-white hover:bg-white/5"
                     >
                       <User className="w-4 h-4 mr-2" />
-                      Profile Settings
+                      {t("site.shell.nav.profileSettings")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild className="cursor-pointer">
@@ -262,7 +263,7 @@ const Navigation = () => {
                       className="flex items-center text-navy-100 hover:text-white hover:bg-white/5"
                     >
                       <LifeBuoy className="w-4 h-4 mr-2" />
-                      Help Center
+                      {t("site.shell.nav.helpCenter")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="bg-white/10" />
@@ -274,7 +275,7 @@ const Navigation = () => {
                       className="cursor-pointer text-red-400 hover:text-red-300 hover:bg-white/5"
                     >
                       <LogOut className="w-4 h-4 mr-2" />
-                      Sign Out
+                      {t("site.shell.nav.signOut")}
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
@@ -285,7 +286,7 @@ const Navigation = () => {
                 onClick={() => setShowSignInModal(true)}
                 className="bg-gradient-ocean hover:shadow-glow text-white border-none rounded-xl px-6 transition-all duration-300 hover:scale-105 active:scale-95"
               >
-                Sign In
+                {t("site.shell.nav.signIn")}
               </Button>
             )}
           </div>
@@ -297,6 +298,7 @@ const Navigation = () => {
               size="sm"
               onClick={() => setIsOpen(!isOpen)}
               className="p-2 text-white hover:bg-white/5 rounded-xl"
+              aria-label={isOpen ? t("site.shell.nav.closeMenu") : t("site.shell.nav.openMenu")}
             >
               {isOpen ? (
                 <X className="w-6 h-6" />
@@ -363,7 +365,7 @@ const Navigation = () => {
                           className="justify-start text-red-400 hover:text-red-300 hover:bg-white/5 rounded-xl"
                         >
                           <LogOut className="w-4 h-4 mr-3" />
-                          Sign Out
+                          {t("site.shell.nav.signOut")}
                         </Button>
                       )}
                     </>
@@ -375,7 +377,7 @@ const Navigation = () => {
                         className="flex items-center space-x-3 px-4 py-3 rounded-xl text-base font-medium text-navy-100 hover:text-white hover:bg-white/5"
                       >
                         <LifeBuoy className="w-5 h-5" />
-                        <span>Help Center</span>
+                        <span>{t("site.shell.nav.helpCenter")}</span>
                       </Link>
                       <Button
                         onClick={() => {
@@ -384,7 +386,7 @@ const Navigation = () => {
                         }}
                         className="bg-gradient-ocean text-white border-none rounded-xl py-6 mt-2"
                       >
-                        Sign In
+                        {t("site.shell.nav.signIn")}
                       </Button>
                     </>
                   )}

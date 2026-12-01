@@ -46,7 +46,6 @@ import {
 } from "@/store/slices/fmmConciergeSlice";
 import {
   BANJERCITO_MARITIME_URL,
-  FMM_ATTESTATION_TEXT,
   FMM_TRAVEL_PURPOSE_OPTIONS,
   FMM_WIZARD_STEPS,
   resolveInmPortForMarina,
@@ -59,6 +58,7 @@ import { isCrewMemberComplete, mergeOcrIntoCrewMember } from "@shared/fmmOcr";
 import { isFmmArrivalPacketReady } from "@shared/fmmHelpers";
 import { scrollElementIntoView, scrollToSelector } from "@/lib/utils";
 import FmmArrivalPacket from "@/components/FmmArrivalPacket";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface FmmConciergeWizardProps {
   marina: {
@@ -159,6 +159,7 @@ const FmmConciergeWizard = forwardRef<
   ref,
 ) {
   const dispatch = useAppDispatch();
+  const { t } = useGuestLocale();
   const {
     ports,
     session,
@@ -174,10 +175,7 @@ const FmmConciergeWizard = forwardRef<
     pdfFilename,
   } = useAppSelector((state) => state.fmmConcierge);
 
-  const defaultPort = useMemo(
-    () => resolveInmPortForMarina(marina),
-    [marina],
-  );
+  const defaultPort = useMemo(() => resolveInmPortForMarina(marina), [marina]);
 
   const [crew, setCrew] = useState<FmmCrewMember[]>([emptyCrewMember()]);
   const [vessel, setVessel] = useState<{
@@ -301,8 +299,7 @@ const FmmConciergeWizard = forwardRef<
     Boolean(vessel.travelPurpose);
 
   // 15A: all FMM fields complete + attestation. Banjercito optional.
-  const wizardReady =
-    allCrewComplete && vesselValid && attestationAccepted;
+  const wizardReady = allCrewComplete && vesselValid && attestationAccepted;
 
   useEffect(() => {
     onReadyChange?.(wizardReady);
@@ -393,7 +390,11 @@ const FmmConciergeWizard = forwardRef<
     scrollElementIntoView(target);
   };
 
-  const goToStep = async (nextStep: number, canProceed: boolean, hint: string) => {
+  const goToStep = async (
+    nextStep: number,
+    canProceed: boolean,
+    hint: string,
+  ) => {
     setValidationHint(null);
     if (!canProceed) {
       setValidationHint(hint);
@@ -410,9 +411,7 @@ const FmmConciergeWizard = forwardRef<
 
   const handleDownloadOfficialFmm = async () => {
     if (!wizardReady) {
-      setValidationHint(
-        "Complete crew, vessel, and attestation before downloading.",
-      );
+      setValidationHint(t("site.fmm.download.incompleteHint"));
       scrollToFirstIncomplete();
       return;
     }
@@ -511,21 +510,21 @@ const FmmConciergeWizard = forwardRef<
       data-fmm-wizard-root
       className="space-y-5 rounded-2xl border border-amber-200 bg-amber-50/50 p-5"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h4 className="font-semibold text-gray-900 flex items-center gap-2">
             <Anchor className="h-4 w-4 text-amber-600" />
-            Mexico FMM Concierge
+            {t("site.fmm.wizardTitle")}
           </h4>
           <p className="text-sm text-gray-600 mt-1">
             {isEditing
-              ? "Update passport-accurate crew details, then regenerate and download fresh documents."
-              : "We\u2019ll fill your official Mexican FMM from your passport details. One form per person. You print, sign, and present it on arrival."}
+              ? t("site.fmm.introEditing")
+              : t("site.fmm.introDefault")}
           </p>
         </div>
         {officialPdfReady && (
           <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">
-            Official FMM ready
+            {t("site.fmm.officialReady")}
           </Badge>
         )}
       </div>
@@ -540,624 +539,632 @@ const FmmConciergeWizard = forwardRef<
       )}
 
       <div ref={stepPanelRef} data-fmm-step-panel className="space-y-5">
-
-      <div className="flex flex-wrap gap-2">
-        {FMM_WIZARD_STEPS.map((step, index) => (
-          <button
-            key={step.id}
-            type="button"
-            onClick={() => dispatch(setWizardStep(index))}
-            className={`text-xs px-3 py-1.5 rounded-full border transition ${
-              wizardStep === index
-                ? "bg-ocean-600 text-white border-ocean-600"
-                : index < wizardStep || officialPdfReady
-                  ? "bg-white text-ocean-700 border-ocean-200"
-                  : "bg-white text-gray-500 border-gray-200"
-            }`}
-          >
-            {step.label}
-          </button>
-        ))}
-      </div>
-
-      {ocrResult?.notes?.length ? (
-        <div className="text-xs text-amber-800 bg-amber-100/80 border border-amber-200 rounded-lg px-3 py-2 space-y-1">
-          {ocrResult.notes.map((note) => (
-            <p key={note}>{note}</p>
+        <div className="flex flex-wrap gap-2">
+          {FMM_WIZARD_STEPS.map((step, index) => (
+            <button
+              key={step.id}
+              type="button"
+              onClick={() => dispatch(setWizardStep(index))}
+              className={`text-xs px-3 py-1.5 rounded-full border transition ${
+                wizardStep === index
+                  ? "bg-ocean-600 text-white border-ocean-600"
+                  : index < wizardStep || officialPdfReady
+                    ? "bg-white text-ocean-700 border-ocean-200"
+                    : "bg-white text-gray-500 border-gray-200"
+              }`}
+            >
+              {t(`site.fmm.steps.${step.id}`)}
+            </button>
           ))}
         </div>
-      ) : null}
 
-      {/* 0 — Optional Smart Verify */}
-      {wizardStep === 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-sm font-medium text-gray-800">
-            <ScanLine className="h-4 w-4" />
-            Smart Verify (optional) — scan passport or completed FMM
+        {ocrResult?.notes?.length ? (
+          <div className="text-xs text-amber-800 bg-amber-100/80 border border-amber-200 rounded-lg px-3 py-2 space-y-1">
+            {ocrResult.notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
           </div>
-          <p className="text-sm text-gray-600">
-            Upload a text-based PDF or passport with MRZ visible. Blank FMM
-            templates cannot be parsed. You can skip and enter fields manually.
-          </p>
-          <Input
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
-            onChange={(e) => handleScanUpload(e.target.files?.[0] || null)}
-            className="rounded-xl"
-          />
-          {(scanUploading || parsingOcr) && (
-            <div className="flex items-center gap-2 text-sm text-ocean-600">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              {scanUploading ? "Uploading…" : "Extracting fields…"}
+        ) : null}
+
+        {/* 0 — Optional Smart Verify */}
+        {wizardStep === 0 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-gray-800">
+              <ScanLine className="h-4 w-4" />
+              {t("site.fmm.scan.heading")}
             </div>
-          )}
-          <button
-            type="button"
-            data-fmm-cta
-            onClick={() => {
-              dispatch(setWizardStep(1));
-              scrollElementIntoView(stepPanelRef.current, { block: "start" });
-            }}
-            className="text-sm text-ocean-600 hover:text-ocean-800"
-          >
-            Skip scan — enter crew manually
-          </button>
-        </div>
-      )}
-
-      {/* 1 — Official FMM crew fields */}
-      {wizardStep === 1 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-sm font-medium text-gray-800">
-            <Users className="h-4 w-4" />
-            FMM crew fields (as they appear on the passport)
-          </div>
-          {crew.map((member, index) => (
-            <div
-              key={index}
-              data-fmm-incomplete={
-                isCrewMemberComplete(member) ? undefined : "true"
-              }
-              className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-white bg-white p-4"
+            <p className="text-sm text-gray-600">{t("site.fmm.scan.body")}</p>
+            <Input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              aria-label={t("site.fmm.scan.fileLabel")}
+              onChange={(e) => handleScanUpload(e.target.files?.[0] || null)}
+              className="rounded-xl"
+            />
+            {(scanUploading || parsingOcr) && (
+              <div className="flex items-center gap-2 text-sm text-ocean-600">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {scanUploading
+                  ? t("site.fmm.scan.uploading")
+                  : t("site.fmm.scan.extracting")}
+              </div>
+            )}
+            <button
+              type="button"
+              data-fmm-cta
+              onClick={() => {
+                dispatch(setWizardStep(1));
+                scrollElementIntoView(stepPanelRef.current, { block: "start" });
+              }}
+              className="text-sm text-ocean-600 hover:text-ocean-800"
             >
+              {t("site.fmm.scan.skip")}
+            </button>
+          </div>
+        )}
+
+        {/* 1 — Official FMM crew fields */}
+        {wizardStep === 1 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-gray-800">
+              <Users className="h-4 w-4" />
+              {t("site.fmm.crew.heading")}
+            </div>
+            {crew.map((member, index) => (
+              <div
+                key={index}
+                data-fmm-incomplete={
+                  isCrewMemberComplete(member) ? undefined : "true"
+                }
+                className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-white bg-white p-4"
+              >
+                <div>
+                  <Label className="text-xs">
+                    {t("site.fmm.crew.firstName")}
+                  </Label>
+                  <Input
+                    value={member.first_name || ""}
+                    onChange={(e) =>
+                      updateCrewMember(index, "first_name", e.target.value)
+                    }
+                    className="rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">
+                    {t("site.fmm.crew.lastName")}
+                  </Label>
+                  <Input
+                    value={member.last_name || ""}
+                    onChange={(e) =>
+                      updateCrewMember(index, "last_name", e.target.value)
+                    }
+                    className="rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">
+                    {t("site.fmm.crew.nationality")}
+                  </Label>
+                  <Input
+                    value={member.nationality}
+                    onChange={(e) =>
+                      updateCrewMember(index, "nationality", e.target.value)
+                    }
+                    className="rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">
+                    {t("site.fmm.crew.dateOfBirth")}
+                  </Label>
+                  <Input
+                    type="date"
+                    value={member.date_of_birth || ""}
+                    onChange={(e) =>
+                      updateCrewMember(index, "date_of_birth", e.target.value)
+                    }
+                    className="rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">{t("site.fmm.crew.sex")}</Label>
+                  <Select
+                    value={member.sex || ""}
+                    onValueChange={(value) =>
+                      updateCrewMember(index, "sex", value as FmmCrewSex)
+                    }
+                  >
+                    <SelectTrigger className="rounded-lg mt-1">
+                      <SelectValue placeholder={t("site.fmm.crew.select")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">
+                        {t("site.fmm.crew.male")}
+                      </SelectItem>
+                      <SelectItem value="female">
+                        {t("site.fmm.crew.female")}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">
+                    {t("site.fmm.crew.passport")}
+                  </Label>
+                  <Input
+                    value={member.passport_number}
+                    onChange={(e) =>
+                      updateCrewMember(index, "passport_number", e.target.value)
+                    }
+                    className="rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">
+                    {t("site.fmm.crew.residence")}
+                  </Label>
+                  <Input
+                    value={member.country_of_residence || ""}
+                    onChange={(e) =>
+                      updateCrewMember(
+                        index,
+                        "country_of_residence",
+                        e.target.value,
+                      )
+                    }
+                    className="rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">{t("site.fmm.crew.role")}</Label>
+                  <Select
+                    value={member.role}
+                    onValueChange={(value) =>
+                      updateCrewMember(index, "role", value as FmmCrewRole)
+                    }
+                  >
+                    <SelectTrigger className="rounded-lg mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="captain">
+                        {t("site.fmm.crew.roles.captain")}
+                      </SelectItem>
+                      <SelectItem value="crew">
+                        {t("site.fmm.crew.roles.crew")}
+                      </SelectItem>
+                      <SelectItem value="passenger">
+                        {t("site.fmm.crew.roles.passenger")}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="md:col-span-2 space-y-2 rounded-lg border border-gray-100 bg-gray-50 p-3">
+                  <label className="flex items-start gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={Boolean(member.has_mexican_immigration_document)}
+                      onChange={(e) =>
+                        updateCrewMember(
+                          index,
+                          "has_mexican_immigration_document",
+                          e.target.checked,
+                        )
+                      }
+                    />
+                    <span>{t("site.fmm.crew.hasImmigrationDoc")}</span>
+                  </label>
+                  {member.has_mexican_immigration_document && (
+                    <div>
+                      <Label className="text-xs">
+                        {t("site.fmm.crew.immigrationNumber")}
+                      </Label>
+                      <Input
+                        value={member.immigration_form_number || ""}
+                        onChange={(e) =>
+                          updateCrewMember(
+                            index,
+                            "immigration_form_number",
+                            e.target.value,
+                          )
+                        }
+                        className="rounded-lg mt-1 bg-white"
+                      />
+                    </div>
+                  )}
+                </div>
+                {crew.length > 1 && (
+                  <div className="flex items-end md:col-span-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCrew((prev) => prev.filter((_, i) => i !== index))
+                      }
+                      className="text-red-500 hover:text-red-700 text-sm flex items-center gap-1"
+                    >
+                      <Trash2 className="h-4 w-4" /> {t("site.fmm.crew.remove")}
+                    </button>
+                  </div>
+                )}
+                {isCrewMemberComplete(member) && (
+                  <p className="text-xs text-emerald-600 flex items-center gap-1 md:col-span-2">
+                    <Check className="h-3 w-3" /> {t("site.fmm.crew.complete")}
+                  </p>
+                )}
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setCrew((prev) => [...prev, emptyCrewMember()])}
+                className="text-sm text-ocean-600 hover:text-ocean-800 flex items-center gap-1"
+              >
+                <Plus className="h-4 w-4" /> {t("site.fmm.crew.add")}
+              </button>
+              {IS_DEV && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCrew(buildDevTestCrew());
+                    setVessel((v) => ({
+                      ...v,
+                      name: v.name || vesselName || "Sea Breeze",
+                      registration:
+                        v.registration || vesselRegistration || "MX-1234",
+                      arrivalDate: v.arrivalDate || arrivalDate,
+                      destinationCity:
+                        v.destinationCity || marina.city || "Cabo San Lucas",
+                      destinationState:
+                        v.destinationState ||
+                        marina.state ||
+                        "Baja California Sur",
+                      stayAddress:
+                        v.stayAddress ||
+                        [marina.name, marina.address]
+                          .filter(Boolean)
+                          .join(", ") ||
+                        "IGY Marina Cabo San Lucas",
+                      travelPurpose: v.travelPurpose || "tripulacion",
+                    }));
+                    setAttestationAccepted(true);
+                  }}
+                  className="text-sm text-amber-700 hover:text-amber-900 border border-amber-300 bg-amber-50 rounded-lg px-3 py-1.5 font-medium"
+                >
+                  {t("site.fmm.crew.fillTestData")}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              data-fmm-cta
+              disabled={saving}
+              onClick={() =>
+                goToStep(2, allCrewComplete, t("site.fmm.crew.incompleteHint"))
+              }
+              className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+              {t("site.fmm.crew.continue")}
+            </button>
+          </div>
+        )}
+
+        {/* 2 — Vessel & stay (fields 9–13 + travel purpose required) */}
+        {wizardStep === 2 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-gray-800">
+              <Ship className="h-4 w-4" />
+              {t("site.fmm.vessel.heading")}
+            </div>
+            <p className="text-xs text-gray-500">
+              {t("site.fmm.vessel.entryLocked")}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">{t("site.fmm.vessel.name")}</Label>
+                <Input
+                  value={vessel.name}
+                  onChange={(e) =>
+                    setVessel((v) => ({ ...v, name: e.target.value }))
+                  }
+                  className="rounded-lg mt-1"
+                />
+              </div>
               <div>
                 <Label className="text-xs">
-                  1. Nombre(s) / First (&amp; middle) name(s) *
+                  {t("site.fmm.vessel.registration")}
                 </Label>
                 <Input
-                  value={member.first_name || ""}
+                  value={vessel.registration}
                   onChange={(e) =>
-                    updateCrewMember(index, "first_name", e.target.value)
-                  }
-                  className="rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">2. Apellido(s) / Surname *</Label>
-                <Input
-                  value={member.last_name || ""}
-                  onChange={(e) =>
-                    updateCrewMember(index, "last_name", e.target.value)
+                    setVessel((v) => ({ ...v, registration: e.target.value }))
                   }
                   className="rounded-lg mt-1"
                 />
               </div>
               <div>
                 <Label className="text-xs">
-                  3. Nacionalidad / Nationality *
-                </Label>
-                <Input
-                  value={member.nationality}
-                  onChange={(e) =>
-                    updateCrewMember(index, "nationality", e.target.value)
-                  }
-                  className="rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">
-                  4. Fecha de Nacimiento / Date of birth *
+                  {t("site.fmm.vessel.arrivalDate")}
                 </Label>
                 <Input
                   type="date"
-                  value={member.date_of_birth || ""}
+                  value={vessel.arrivalDate}
                   onChange={(e) =>
-                    updateCrewMember(index, "date_of_birth", e.target.value)
-                  }
-                  className="rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">5. Sexo / Sex *</Label>
-                <Select
-                  value={member.sex || ""}
-                  onValueChange={(value) =>
-                    updateCrewMember(index, "sex", value as FmmCrewSex)
-                  }
-                >
-                  <SelectTrigger className="rounded-lg mt-1">
-                    <SelectValue placeholder="Select" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="male">Masculino / Male</SelectItem>
-                    <SelectItem value="female">Femenino / Female</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label className="text-xs">
-                  6. No. Pasaporte / Passport No. *
-                </Label>
-                <Input
-                  value={member.passport_number}
-                  onChange={(e) =>
-                    updateCrewMember(index, "passport_number", e.target.value)
+                    setVessel((v) => ({ ...v, arrivalDate: e.target.value }))
                   }
                   className="rounded-lg mt-1"
                 />
               </div>
               <div>
                 <Label className="text-xs">
-                  7. País de Residencia / Country of Residence *
+                  {t("site.fmm.vessel.portOfEntry")}
                 </Label>
-                <Input
-                  value={member.country_of_residence || ""}
-                  onChange={(e) =>
-                    updateCrewMember(
-                      index,
-                      "country_of_residence",
-                      e.target.value,
-                    )
-                  }
-                  className="rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Role aboard</Label>
                 <Select
-                  value={member.role}
+                  value={vessel.portCode}
                   onValueChange={(value) =>
-                    updateCrewMember(index, "role", value as FmmCrewRole)
+                    setVessel((v) => ({ ...v, portCode: value }))
                   }
                 >
                   <SelectTrigger className="rounded-lg mt-1">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="captain">Captain</SelectItem>
-                    <SelectItem value="crew">Crew</SelectItem>
-                    <SelectItem value="passenger">Passenger</SelectItem>
+                    {(ports.length ? ports : [defaultPort]).map((port) => (
+                      <SelectItem key={port.port_code} value={port.port_code}>
+                        {port.port_name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="md:col-span-2 space-y-2 rounded-lg border border-gray-100 bg-gray-50 p-3">
-                <label className="flex items-start gap-2 text-sm text-gray-700">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={Boolean(member.has_mexican_immigration_document)}
-                    onChange={(e) =>
-                      updateCrewMember(
-                        index,
-                        "has_mexican_immigration_document",
-                        e.target.checked,
-                      )
-                    }
-                  />
-                  <span>
-                    I hold a Mexican immigration card / form (field 8)
-                  </span>
-                </label>
-                {member.has_mexican_immigration_document && (
-                  <div>
-                    <Label className="text-xs">
-                      8. No. de Tarjeta o Forma Migratoria / Immigration Form
-                      or Card No. *
-                    </Label>
-                    <Input
-                      value={member.immigration_form_number || ""}
-                      onChange={(e) =>
-                        updateCrewMember(
-                          index,
-                          "immigration_form_number",
-                          e.target.value,
-                        )
-                      }
-                      className="rounded-lg mt-1 bg-white"
-                    />
-                  </div>
-                )}
+              <div>
+                <Label className="text-xs">
+                  {t("site.fmm.vessel.destinationCity")}
+                </Label>
+                <Input
+                  value={vessel.destinationCity}
+                  onChange={(e) =>
+                    setVessel((v) => ({
+                      ...v,
+                      destinationCity: e.target.value,
+                    }))
+                  }
+                  className="rounded-lg mt-1"
+                />
               </div>
-              {crew.length > 1 && (
-                <div className="flex items-end md:col-span-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCrew((prev) => prev.filter((_, i) => i !== index))
-                    }
-                    className="text-red-500 hover:text-red-700 text-sm flex items-center gap-1"
-                  >
-                    <Trash2 className="h-4 w-4" /> Remove crew member
-                  </button>
-                </div>
-              )}
-              {isCrewMemberComplete(member) && (
-                <p className="text-xs text-emerald-600 flex items-center gap-1 md:col-span-2">
-                  <Check className="h-3 w-3" /> Crew member complete
-                </p>
-              )}
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setCrew((prev) => [...prev, emptyCrewMember()])}
-              className="text-sm text-ocean-600 hover:text-ocean-800 flex items-center gap-1"
-            >
-              <Plus className="h-4 w-4" /> Add crew member
-            </button>
-            {IS_DEV && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCrew(buildDevTestCrew());
-                  setVessel((v) => ({
-                    ...v,
-                    name: v.name || vesselName || "Sea Breeze",
-                    registration:
-                      v.registration || vesselRegistration || "MX-1234",
-                    arrivalDate: v.arrivalDate || arrivalDate,
-                    destinationCity:
-                      v.destinationCity || marina.city || "Cabo San Lucas",
-                    destinationState:
-                      v.destinationState ||
-                      marina.state ||
-                      "Baja California Sur",
-                    stayAddress:
-                      v.stayAddress ||
-                      [marina.name, marina.address]
-                        .filter(Boolean)
-                        .join(", ") ||
-                      "IGY Marina Cabo San Lucas",
-                    travelPurpose: v.travelPurpose || "tripulacion",
-                  }));
-                  setAttestationAccepted(true);
-                }}
-                className="text-sm text-amber-700 hover:text-amber-900 border border-amber-300 bg-amber-50 rounded-lg px-3 py-1.5 font-medium"
+              <div>
+                <Label className="text-xs">
+                  {t("site.fmm.vessel.destinationState")}
+                </Label>
+                <Input
+                  value={vessel.destinationState}
+                  onChange={(e) =>
+                    setVessel((v) => ({
+                      ...v,
+                      destinationState: e.target.value,
+                    }))
+                  }
+                  className="rounded-lg mt-1"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <Label className="text-xs">
+                  {t("site.fmm.vessel.stayAddress")}
+                </Label>
+                <Input
+                  value={vessel.stayAddress}
+                  onChange={(e) =>
+                    setVessel((v) => ({ ...v, stayAddress: e.target.value }))
+                  }
+                  className="rounded-lg mt-1"
+                />
+              </div>
+              <div
+                className="md:col-span-2"
+                data-fmm-incomplete={vessel.travelPurpose ? undefined : "true"}
               >
-                Fill test data (dev)
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            data-fmm-cta
-            disabled={saving}
-            onClick={() =>
-              goToStep(
-                2,
-                allCrewComplete,
-                "Complete every required crew field (passport-accurate) before continuing.",
-              )
-            }
-            className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-          >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )}
-            Continue to vessel &amp; stay
-          </button>
-        </div>
-      )}
-
-      {/* 2 — Vessel & stay (fields 9–13 + travel purpose required) */}
-      {wizardStep === 2 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-sm font-medium text-gray-800">
-            <Ship className="h-4 w-4" />
-            Vessel &amp; Mexico stay (maritime entry)
-          </div>
-          <p className="text-xs text-gray-500">
-            9. Vía de internación locked to Marítima / Maritime for marina
-            arrivals.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <Label className="text-xs">
-                10. Nombre de la embarcación / Vessel name *
-              </Label>
-              <Input
-                value={vessel.name}
-                onChange={(e) =>
-                  setVessel((v) => ({ ...v, name: e.target.value }))
-                }
-                className="rounded-lg mt-1"
-              />
+                <Label className="text-xs">
+                  {t("site.fmm.vessel.travelPurpose")}
+                </Label>
+                <Select
+                  value={vessel.travelPurpose || undefined}
+                  onValueChange={(value) =>
+                    setVessel((v) => ({
+                      ...v,
+                      travelPurpose: value as FmmTravelPurpose,
+                    }))
+                  }
+                >
+                  <SelectTrigger className="rounded-lg mt-1">
+                    <SelectValue
+                      placeholder={t(
+                        "site.fmm.vessel.travelPurposePlaceholder",
+                      )}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FMM_TRAVEL_PURPOSE_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {t(`site.fmm.travelPurpose.${opt.value}`, {
+                          defaultValue: opt.label,
+                        })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div>
-              <Label className="text-xs">
-                11. Matrícula / Vessel registration *
-              </Label>
-              <Input
-                value={vessel.registration}
-                onChange={(e) =>
-                  setVessel((v) => ({ ...v, registration: e.target.value }))
-                }
-                className="rounded-lg mt-1"
-              />
-            </div>
-            <div>
-              <Label className="text-xs">Arrival date *</Label>
-              <Input
-                type="date"
-                value={vessel.arrivalDate}
-                onChange={(e) =>
-                  setVessel((v) => ({ ...v, arrivalDate: e.target.value }))
-                }
-                className="rounded-lg mt-1"
-              />
-            </div>
-            <div>
-              <Label className="text-xs">Port of entry</Label>
-              <Select
-                value={vessel.portCode}
-                onValueChange={(value) =>
-                  setVessel((v) => ({ ...v, portCode: value }))
-                }
-              >
-                <SelectTrigger className="rounded-lg mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(ports.length ? ports : [defaultPort]).map((port) => (
-                    <SelectItem key={port.port_code} value={port.port_code}>
-                      {port.port_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="text-xs">
-                12. Ciudad de destino / Destination city *
-              </Label>
-              <Input
-                value={vessel.destinationCity}
-                onChange={(e) =>
-                  setVessel((v) => ({ ...v, destinationCity: e.target.value }))
-                }
-                className="rounded-lg mt-1"
-              />
-            </div>
-            <div>
-              <Label className="text-xs">
-                12. Entidad Federativa / Destination state *
-              </Label>
-              <Input
-                value={vessel.destinationState}
-                onChange={(e) =>
-                  setVessel((v) => ({ ...v, destinationState: e.target.value }))
-                }
-                className="rounded-lg mt-1"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Label className="text-xs">
-                13. Domicilio en México / Address during stay *
-              </Label>
-              <Input
-                value={vessel.stayAddress}
-                onChange={(e) =>
-                  setVessel((v) => ({ ...v, stayAddress: e.target.value }))
-                }
-                className="rounded-lg mt-1"
-              />
-            </div>
-            <div
-              className="md:col-span-2"
-              data-fmm-incomplete={vessel.travelPurpose ? undefined : "true"}
-            >
-              <Label className="text-xs">Tipo de viaje / Travel purpose *</Label>
-              <Select
-                value={vessel.travelPurpose || undefined}
-                onValueChange={(value) =>
-                  setVessel((v) => ({
-                    ...v,
-                    travelPurpose: value as FmmTravelPurpose,
-                  }))
-                }
-              >
-                <SelectTrigger className="rounded-lg mt-1">
-                  <SelectValue placeholder="Select travel purpose" />
-                </SelectTrigger>
-                <SelectContent>
-                  {FMM_TRAVEL_PURPOSE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <button
-            type="button"
-            data-fmm-cta
-            disabled={saving}
-            onClick={() =>
-              goToStep(
-                3,
-                vesselValid,
-                "Fill vessel, destination, stay address, and travel purpose to continue.",
-              )
-            }
-            className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-          >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )}
-            Continue to attestation
-          </button>
-        </div>
-      )}
-
-      {/* 3 — Attestation */}
-      {wizardStep === 3 && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-white bg-white p-4 space-y-3">
-            <p className="text-sm font-medium text-gray-900">
-              Legal attestation
-            </p>
-            <p className="text-sm text-gray-700 leading-relaxed">
-              {FMM_ATTESTATION_TEXT}
-            </p>
-            <label
-              className="flex items-start gap-2 text-sm text-gray-800"
-              data-fmm-incomplete={attestationAccepted ? undefined : "true"}
-            >
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={attestationAccepted}
-                onChange={(e) => setAttestationAccepted(e.target.checked)}
-              />
-              <span>I agree and attest that the information is true.</span>
-            </label>
-            <p className="text-xs text-gray-500">
-              Privacy: passport and FMM data are stored for this booking
-              lifecycle, then removed or anonymized. See our{" "}
-              <a href="/privacy" className="text-ocean-600 underline">
-                Privacy Policy
-              </a>
-              .
-            </p>
-          </div>
-          <button
-            type="button"
-            data-fmm-cta
-            disabled={saving}
-            onClick={() =>
-              goToStep(
-                4,
-                attestationAccepted,
-                "Accept the legal attestation to continue to downloads.",
-              )
-            }
-            className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-          >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )}
-            Continue to download official FMM
-          </button>
-        </div>
-      )}
-
-      {/* 4 — Download official FMM */}
-      {wizardStep === 4 && (
-        <div className="space-y-4">
-          <p className="text-sm text-gray-700">
-            Download one multi-page official FMM PDF ({crew.length}{" "}
-            {crew.length === 1 ? "person" : "people"}). Signature line is left
-            blank — sign after printing. Stamp boxes stay empty for INM.
-          </p>
-          <button
-            type="button"
-            data-fmm-cta
-            disabled={generatingPdf || saving}
-            onClick={handleDownloadOfficialFmm}
-            className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-          >
-            {generatingPdf || saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            Download official FMM PDF
-          </button>
-          {pdfFilename && (
-            <p className="text-xs text-emerald-700 flex items-center gap-1">
-              <Check className="h-3 w-3" /> {pdfFilename}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* 5 — Optional kit */}
-      {wizardStep >= 5 && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-white bg-white p-4 space-y-3 text-sm">
-            <p className="font-medium text-gray-900">
-              Optional arrival kit (complete before arrival)
-            </p>
-            <a
-              href={BANJERCITO_MARITIME_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-ocean-700 hover:text-ocean-900"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Pay INM fee at Banjercito (optional)
-            </a>
-            <button
-              type="button"
-              disabled={generatingManifest || saving}
-              onClick={handleDownloadManifest}
-              className="inline-flex items-center gap-2 text-ocean-700 hover:text-ocean-900"
-            >
-              {generatingManifest ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <FileSearch className="h-4 w-4" />
-              )}
-              Download INM manifest (.xls)
-            </button>
-            {manifestFilename && (
-              <p className="text-xs text-emerald-700">
-                Manifest: {manifestFilename}
-              </p>
-            )}
-            <div className="pt-2 border-t border-gray-100 space-y-2">
-              <p className="font-medium text-gray-900 flex items-center gap-2">
-                <Mail className="h-4 w-4 text-ocean-600" />
-                Email kit to INM (you send; marina may assist)
-              </p>
-              <p className="text-gray-600">
-                Attach FMM PDF, optional manifest and Banjercito receipt. Send
-                to:
-              </p>
-              <p className="font-mono text-ocean-700 bg-ocean-50 rounded-lg px-3 py-2">
-                {selectedPort.inm_email}
-              </p>
-            </div>
-          </div>
-          <p className="text-sm text-emerald-700 flex items-center gap-1">
-            <Check className="h-4 w-4" />
-            Arrival documents are ready. Download anytime, or update crew to
-            regenerate.
-          </p>
-          {packetReady || officialPdfReady ? (
             <button
               type="button"
               data-fmm-cta
-              onClick={() => {
-                setIsEditing(false);
-                scrollToSelector("[data-fmm-arrival-packet]");
-              }}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2 text-sm font-semibold text-emerald-800"
+              disabled={saving}
+              onClick={() =>
+                goToStep(3, vesselValid, t("site.fmm.vessel.incompleteHint"))
+              }
+              className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
             >
-              <Check className="h-4 w-4" />
-              View download pack
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+              {t("site.fmm.vessel.continue")}
             </button>
-          ) : null}
-        </div>
-      )}
+          </div>
+        )}
+
+        {/* 3 — Attestation */}
+        {wizardStep === 3 && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-white bg-white p-4 space-y-3">
+              <p className="text-sm font-medium text-gray-900">
+                {t("site.fmm.attest.heading")}
+              </p>
+              <p className="text-sm text-gray-700 leading-relaxed">
+                {t("site.fmm.attest.text")}
+              </p>
+              <label
+                className="flex items-start gap-2 text-sm text-gray-800"
+                data-fmm-incomplete={attestationAccepted ? undefined : "true"}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={attestationAccepted}
+                  onChange={(e) => setAttestationAccepted(e.target.checked)}
+                />
+                <span>{t("site.fmm.attest.agree")}</span>
+              </label>
+              <p className="text-xs text-gray-500">
+                {t("site.fmm.attest.privacyBefore")}{" "}
+                <a href="/privacy" className="text-ocean-600 underline">
+                  {t("site.fmm.attest.privacyLink")}
+                </a>
+                .
+              </p>
+            </div>
+            <button
+              type="button"
+              data-fmm-cta
+              disabled={saving}
+              onClick={() =>
+                goToStep(
+                  4,
+                  attestationAccepted,
+                  t("site.fmm.attest.incompleteHint"),
+                )
+              }
+              className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+              {t("site.fmm.attest.continue")}
+            </button>
+          </div>
+        )}
+
+        {/* 4 — Download official FMM */}
+        {wizardStep === 4 && (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-700">
+              {t("site.fmm.download.body", { count: crew.length })}
+            </p>
+            <button
+              type="button"
+              data-fmm-cta
+              disabled={generatingPdf || saving}
+              onClick={handleDownloadOfficialFmm}
+              className="inline-flex items-center gap-2 rounded-xl bg-ocean-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+            >
+              {generatingPdf || saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              {t("site.fmm.downloadPdf")}
+            </button>
+            {pdfFilename && (
+              <p className="text-xs text-emerald-700 flex items-center gap-1">
+                <Check className="h-3 w-3" /> {pdfFilename}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* 5 — Optional kit */}
+        {wizardStep >= 5 && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-white bg-white p-4 space-y-3 text-sm">
+              <p className="font-medium text-gray-900">
+                {t("site.fmm.kit.heading")}
+              </p>
+              <a
+                href={BANJERCITO_MARITIME_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-ocean-700 hover:text-ocean-900"
+              >
+                <ExternalLink className="h-4 w-4" />
+                {t("site.fmm.payBanjercito")}
+              </a>
+              <button
+                type="button"
+                disabled={generatingManifest || saving}
+                onClick={handleDownloadManifest}
+                className="inline-flex items-center gap-2 text-ocean-700 hover:text-ocean-900"
+              >
+                {generatingManifest ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FileSearch className="h-4 w-4" />
+                )}
+                {t("site.fmm.downloadManifest")}
+              </button>
+              {manifestFilename && (
+                <p className="text-xs text-emerald-700">
+                  {t("site.fmm.manifestFile", { filename: manifestFilename })}
+                </p>
+              )}
+              <div className="pt-2 border-t border-gray-100 space-y-2">
+                <p className="font-medium text-gray-900 flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-ocean-600" />
+                  {t("site.fmm.kit.emailHeading")}
+                </p>
+                <p className="text-gray-600">{t("site.fmm.kit.emailBody")}</p>
+                <p className="font-mono text-ocean-700 bg-ocean-50 rounded-lg px-3 py-2">
+                  {selectedPort.inm_email}
+                </p>
+              </div>
+            </div>
+            <p className="text-sm text-emerald-700 flex items-center gap-1">
+              <Check className="h-4 w-4" />
+              {t("site.fmm.kit.ready")}
+            </p>
+            {packetReady || officialPdfReady ? (
+              <button
+                type="button"
+                data-fmm-cta
+                onClick={() => {
+                  setIsEditing(false);
+                  scrollToSelector("[data-fmm-arrival-packet]");
+                }}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2 text-sm font-semibold text-emerald-800"
+              >
+                <Check className="h-4 w-4" />
+                {t("site.fmm.kit.viewPack")}
+              </button>
+            ) : null}
+          </div>
+        )}
       </div>
     </div>
   );

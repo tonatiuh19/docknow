@@ -21,6 +21,7 @@ import { stashSsoReturnTo } from "@/utils/ssoReturnStorage";
 import { clearGuestIntentionalLogout } from "@/utils/guestSessionLogout";
 import { markSsoOAuthStarted } from "@/utils/guestSsoUx";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface ClerkOAuthButtonsProps {
   onSuccess?: () => void;
@@ -42,6 +43,7 @@ function OAuthButtonGrid({
   onSelect: (provider: ClerkOAuthProviderConfig) => void;
   compact?: boolean;
 }) {
+  const { t } = useGuestLocale();
   return (
     <div className={compact ? "grid grid-cols-1 gap-2" : "grid grid-cols-1 gap-2"}>
       {providers.map((provider) => {
@@ -59,7 +61,7 @@ function OAuthButtonGrid({
             ) : (
               <Icon className="h-4 w-4" />
             )}
-            Continue with {provider.label}
+            {t("site.auth.continueWith", { provider: provider.label })}
           </button>
         );
       })}

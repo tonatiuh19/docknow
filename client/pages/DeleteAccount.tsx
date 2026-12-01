@@ -21,22 +21,27 @@ import {
   ShieldOff,
   Trash2,
 } from "lucide-react";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 const PHRASE = "delete my docknow account";
+/** The confirmation phrase may be typed in English or in the site language (shown in the site language). */
+const PHRASE_ES = "eliminar mi cuenta de docknow";
+const isConfirmPhrase = (value: string) => [PHRASE, PHRASE_ES].includes(value.trim().toLowerCase());
 
 const DELETION_REASONS = [
-  "I no longer use DockNow",
-  "Too expensive",
-  "Found a better service",
-  "Privacy concerns",
-  "I have too many accounts",
-  "Technical issues",
-  "Other",
-];
+  "noLongerUse",
+  "tooExpensive",
+  "betterService",
+  "privacy",
+  "tooManyAccounts",
+  "technical",
+  "other",
+] as const;
 
 type Step = 1 | 2 | 3 | 4;
 
 export default function DeleteAccount() {
+  const { t, appLocale } = useGuestLocale();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { isRequestingDeactivation, isConfirmingDeactivation } = useAppSelector(
@@ -58,7 +63,7 @@ export default function DeleteAccount() {
     e.preventDefault();
     setError("");
     if (!email.trim()) {
-      setError("Please enter your email address.");
+      setError(t("site.account.deleteAccount.errors.emailRequired"));
       return;
     }
     const result = await dispatch(
@@ -68,7 +73,7 @@ export default function DeleteAccount() {
       setStep(2);
     } else {
       setError(
-        (result.payload as string) || "Something went wrong. Please try again.",
+        (result.payload as string) || t("site.account.deleteAccount.errors.generic"),
       );
     }
   };
@@ -78,11 +83,11 @@ export default function DeleteAccount() {
     e.preventDefault();
     setError("");
     if (!reason) {
-      setError("Please select a reason for leaving.");
+      setError(t("site.account.deleteAccount.errors.reasonRequired"));
       return;
     }
-    if (phrase.trim().toLowerCase() !== PHRASE) {
-      setError("The phrase you entered doesn't match. Please type it exactly.");
+    if (!isConfirmPhrase(phrase)) {
+      setError(t("site.account.deleteAccount.errors.phraseMismatch"));
       return;
     }
     setStep(3);
@@ -128,7 +133,7 @@ export default function DeleteAccount() {
     setError("");
     const codeStr = code.join("");
     if (codeStr.length < 6) {
-      setError("Please enter the full 6-digit code.");
+      setError(t("site.account.deleteAccount.errors.codeIncomplete"));
       return;
     }
     const result = await dispatch(
@@ -142,7 +147,7 @@ export default function DeleteAccount() {
     } else {
       setError(
         (result.payload as string) ||
-          "Invalid or expired code. Please try again.",
+          t("site.account.deleteAccount.errors.codeInvalid"),
       );
       setCode(["", "", "", "", "", ""]);
       codeRefs.current[0]?.focus();
@@ -160,8 +165,8 @@ export default function DeleteAccount() {
     return (
       <Layout>
         <MetaHelmet
-          title="Account Deleted — DockNow"
-          description="Your DockNow account has been deactivated."
+          title={t("site.account.deleteAccount.deletedMetaTitle")}
+          description={t("site.account.deleteAccount.deletedMetaDescription")}
         />
         <div className="min-h-screen bg-navy-950 flex items-center justify-center px-6">
           <motion.div
@@ -173,11 +178,10 @@ export default function DeleteAccount() {
               <CheckCircle2 className="w-10 h-10 text-red-400" />
             </div>
             <h1 className="text-3xl font-bold text-white mb-3">
-              Account Deactivated
+              {t("site.account.deleteAccount.deactivatedTitle")}
             </h1>
             <p className="text-slate-400 leading-relaxed mb-8">
-              Your DockNow account has been permanently deactivated. We're sorry
-              to see you go. Redirecting you to the homepage…
+              {t("site.account.deleteAccount.deactivatedBody")}
             </p>
             <div className="flex gap-2 justify-center">
               {[0, 150, 300].map((delay) => (
@@ -197,8 +201,8 @@ export default function DeleteAccount() {
   return (
     <Layout>
       <MetaHelmet
-        title="Delete Account — DockNow"
-        description="Permanently deactivate your DockNow account."
+        title={t("site.account.deleteAccount.metaTitle")}
+        description={t("site.account.deleteAccount.metaDescription")}
       />
       <div className="min-h-screen bg-navy-950 pt-24 pb-20 px-6">
         <div className="max-w-lg mx-auto">
@@ -212,10 +216,10 @@ export default function DeleteAccount() {
               <ShieldOff className="w-7 h-7 text-red-400" />
             </div>
             <h1 className="text-2xl font-bold text-white mb-1">
-              Delete Your Account
+              {t("site.account.deleteAccount.title")}
             </h1>
             <p className="text-slate-500 text-sm">
-              This action is permanent and cannot be undone.
+              {t("site.account.deleteAccount.subtitle")}
             </p>
           </motion.div>
 
@@ -271,14 +275,12 @@ export default function DeleteAccount() {
               >
                 <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-7">
                   <p className="text-slate-400 text-sm mb-6 leading-relaxed">
-                    Enter the email address associated with your DockNow
-                    account. We'll verify it exists and send you a confirmation
-                    code.
+                    {t("site.account.deleteAccount.emailIntro")}
                   </p>
                   <form onSubmit={handleRequestCode} className="space-y-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                        Account Email
+                        {t("site.account.deleteAccount.emailLabel")}
                       </label>
                       <div className="relative">
                         <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
@@ -286,7 +288,7 @@ export default function DeleteAccount() {
                           type="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@example.com"
+                          placeholder={t("site.account.deleteAccount.emailPlaceholder")}
                           className="pl-10 bg-slate-800 border-slate-700 text-slate-100 placeholder:text-slate-600 focus:border-red-500/50 focus:ring-red-500/20 rounded-xl"
                           required
                         />
@@ -300,11 +302,11 @@ export default function DeleteAccount() {
                       {isRequestingDeactivation ? (
                         <>
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Checking account…
+                          {t("site.account.deleteAccount.checking")}
                         </>
                       ) : (
                         <>
-                          Continue
+                          {t("site.account.deleteAccount.continue")}
                           <ChevronRight className="w-4 h-4 ml-1" />
                         </>
                       )}
@@ -328,7 +330,7 @@ export default function DeleteAccount() {
                     {/* Reason */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                        Why are you leaving?
+                        {t("site.account.deleteAccount.reasonLabel")}
                       </label>
                       <select
                         value={reason}
@@ -337,11 +339,11 @@ export default function DeleteAccount() {
                         required
                       >
                         <option value="" disabled>
-                          Select a reason…
+                          {t("site.account.deleteAccount.reasonPlaceholder")}
                         </option>
                         {DELETION_REASONS.map((r) => (
                           <option key={r} value={r}>
-                            {r}
+                            {t(`site.account.deleteAccount.reasons.${r}`)}
                           </option>
                         ))}
                       </select>
@@ -350,43 +352,44 @@ export default function DeleteAccount() {
                     {/* Confirmation phrase */}
                     <div>
                       <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                        Type the following phrase to confirm
+                        {t("site.account.deleteAccount.phraseLabel")}
                       </label>
                       <div className="p-3 rounded-lg bg-slate-800/80 border border-red-500/20 mb-3 text-center">
                         <span className="font-mono text-red-300 text-sm tracking-wide select-none">
-                          {PHRASE}
+                          {appLocale === "es" ? PHRASE_ES : PHRASE}
                         </span>
                       </div>
                       <Input
                         type="text"
                         value={phrase}
                         onChange={(e) => setPhrase(e.target.value)}
-                        placeholder="Type the phrase above…"
+                        placeholder={t("site.account.deleteAccount.phrasePlaceholder")}
                         autoComplete="off"
                         autoCorrect="off"
                         autoCapitalize="off"
                         spellCheck={false}
                         className={`bg-slate-800 border-slate-700 text-slate-100 placeholder:text-slate-600 font-mono rounded-xl tracking-wide transition-colors ${
-                          phrase && phrase.trim().toLowerCase() === PHRASE
+                          phrase && isConfirmPhrase(phrase)
                             ? "border-green-500/50 focus:border-green-500/70"
                             : phrase
                               ? "border-red-500/30"
                               : ""
                         }`}
                       />
-                      {phrase && phrase.trim().toLowerCase() === PHRASE && (
+                      {phrase && isConfirmPhrase(phrase) && (
                         <p className="text-green-400 text-xs mt-1.5 flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" /> Phrase confirmed
+                          <CheckCircle2 className="w-3 h-3" /> {t("site.account.deleteAccount.phraseConfirmed")}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex gap-3">
+                    <div className="flex flex-wrap gap-3">
                       <Button
                         type="button"
                         variant="outline"
                         onClick={() => setStep(1)}
                         className="border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl"
+                        aria-label={t("site.account.deleteAccount.back")}
                       >
                         <ArrowLeft className="w-4 h-4" />
                       </Button>
@@ -397,7 +400,7 @@ export default function DeleteAccount() {
                         }
                         className="flex-1 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-xl h-11 disabled:opacity-40 disabled:cursor-not-allowed"
                       >
-                        Send Verification Code
+                        {t("site.account.deleteAccount.sendCode")}
                         <Mail className="w-4 h-4 ml-2" />
                       </Button>
                     </div>
@@ -417,14 +420,14 @@ export default function DeleteAccount() {
               >
                 <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-7">
                   <p className="text-slate-400 text-sm mb-2 leading-relaxed">
-                    A 6-digit verification code was sent to
+                    {t("site.account.deleteAccount.codeSentTo")}
                   </p>
                   <p className="text-white font-semibold mb-6">{email}</p>
 
                   <form onSubmit={handleConfirm} className="space-y-6">
                     <div>
                       <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">
-                        Enter Verification Code
+                        {t("site.account.deleteAccount.codeLabel")}
                       </label>
                       <div
                         className="flex gap-2 justify-center"
@@ -440,6 +443,7 @@ export default function DeleteAccount() {
                             type="text"
                             inputMode="numeric"
                             maxLength={1}
+                            aria-label={t("site.account.deleteAccount.digitAria", { position: i + 1 })}
                             value={digit}
                             onChange={(e) =>
                               handleCodeChange(
@@ -454,7 +458,7 @@ export default function DeleteAccount() {
                       </div>
                     </div>
 
-                    <div className="flex gap-3">
+                    <div className="flex flex-wrap gap-3">
                       <Button
                         type="button"
                         variant="outline"
@@ -464,6 +468,7 @@ export default function DeleteAccount() {
                           setError("");
                         }}
                         className="border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl"
+                        aria-label={t("site.account.deleteAccount.back")}
                       >
                         <ArrowLeft className="w-4 h-4" />
                       </Button>
@@ -477,19 +482,19 @@ export default function DeleteAccount() {
                         {isConfirmingDeactivation ? (
                           <>
                             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                            Deactivating…
+                            {t("site.account.deleteAccount.deactivating")}
                           </>
                         ) : (
                           <>
                             <Trash2 className="w-4 h-4 mr-2" />
-                            Delete My Account
+                            {t("site.account.deleteAccount.deleteButton")}
                           </>
                         )}
                       </Button>
                     </div>
 
                     <p className="text-center text-xs text-slate-600">
-                      Didn't receive the code?{" "}
+                      {t("site.account.deleteAccount.noCode")}{" "}
                       <button
                         type="button"
                         onClick={() => {
@@ -501,7 +506,7 @@ export default function DeleteAccount() {
                         }}
                         className="text-slate-400 hover:text-slate-200 underline transition-colors"
                       >
-                        Resend
+                        {t("site.account.deleteAccount.resend")}
                       </button>
                     </p>
                   </form>

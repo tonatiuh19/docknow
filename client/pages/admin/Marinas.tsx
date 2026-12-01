@@ -1520,7 +1520,7 @@ export const SectionModalContent = ({
                         onRefresh();
                       }}
                     >
-                      Set Primary
+                      {t("admin.marinas.setPrimary")}
                     </Button>
                   )}
                   <Button
@@ -2254,7 +2254,7 @@ const AdminMarinas = () => {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-semibold text-foreground">
-                          Amenities ({marina.amenities.length})
+                          {t("admin.marinas.sections.amenities")} ({marina.amenities.length})
                         </p>
                         <Button
                           size="sm"
@@ -2267,7 +2267,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -2290,7 +2290,7 @@ const AdminMarinas = () => {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-semibold text-foreground">
-                          Images ({marina.images.length})
+                          {t("admin.marinas.sections.images")} ({marina.images.length})
                         </p>
                         <Button
                           size="sm"
@@ -2303,7 +2303,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
 
@@ -2334,7 +2334,7 @@ const AdminMarinas = () => {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-semibold text-foreground">
-                          Slips ({marina.slips.length})
+                          {t("admin.marinas.sections.slips")} ({marina.slips.length})
                         </p>
                         <Button
                           size="sm"
@@ -2347,7 +2347,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
                       {marina.slips.length > 0 ? (
@@ -2366,7 +2366,7 @@ const AdminMarinas = () => {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-semibold text-foreground">
-                          Anchorages ({marina.anchorages.length})
+                          {t("admin.marinas.sections.anchorages")} ({marina.anchorages.length})
                         </p>
                         <Button
                           size="sm"
@@ -2379,7 +2379,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
                       {marina.anchorages.length > 0 ? (
@@ -2398,7 +2398,7 @@ const AdminMarinas = () => {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-semibold text-foreground">
-                          Seabed ({marina.seabeds.length})
+                          {t("admin.marinas.sections.seabeds")} ({marina.seabeds.length})
                         </p>
                         <Button
                           size="sm"
@@ -2411,7 +2411,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
                       {marina.seabeds.length > 0 ? (
@@ -2430,7 +2430,7 @@ const AdminMarinas = () => {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-semibold text-foreground">
-                          Moorings ({marina.moorings.length})
+                          {t("admin.marinas.sections.moorings")} ({marina.moorings.length})
                         </p>
                         <Button
                           size="sm"
@@ -2443,7 +2443,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
                       {marina.moorings.length > 0 ? (
@@ -2489,7 +2489,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -2524,7 +2524,7 @@ const AdminMarinas = () => {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-sm font-semibold text-foreground">
-                          Points ({marina.points.length})
+                          {t("admin.marinas.sections.points")} ({marina.points.length})
                         </p>
                         <Button
                           size="sm"
@@ -2537,7 +2537,7 @@ const AdminMarinas = () => {
                             })
                           }
                         >
-                          Manage
+                          {t("admin.marinas.manage")}
                         </Button>
                       </div>
                       {marina.points.length > 0 ? (

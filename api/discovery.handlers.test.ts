@@ -95,3 +95,39 @@ describe("sitemap", () => {
     expect((xml.match(/<url>/g) || []).length).toBe(9 + 3);
   });
 });
+
+describe("discovery: lang=es returns Spanish catalogue names in the same fields", () => {
+  it("filters: English by default (mobile app), Spanish with English fallback on lang=es", async () => {
+    await api.request("GET", "/api/marinas/filters");
+    expect(db.find(/FROM amenity_types/)[0].sql).not.toMatch(/name_es/);
+    expect(db.find(/FROM marina_business_types/)[0].sql).not.toMatch(/_es/);
+
+    db.reset();
+    await api.request("GET", "/api/marinas/filters?lang=es");
+    expect(db.find(/FROM amenity_types/)[0].sql).toMatch(/COALESCE\(NULLIF\(name_es, ''\), name\) AS name/);
+    const bt = db.find(/FROM marina_business_types/)[0].sql;
+    expect(bt).toMatch(/COALESCE\(NULLIF\(name_es, ''\), name\) AS name/);
+    expect(bt).toMatch(/COALESCE\(NULLIF\(description_es, ''\), description\) AS description/);
+    const sb = db.find(/FROM seabed_types/)[0].sql;
+    expect(sb).toMatch(/COALESCE\(NULLIF\(name_es, ''\), name\) AS name/);
+    expect(sb).toMatch(/holding_quality/);
+  });
+
+  it("search localizes the business type but keeps amenity names English (card icons key on them)", async () => {
+    await api.request("GET", "/api/marinas/search?lang=es");
+    const search = db.find(/FROM marinas m/).find((c) => /LIMIT/.test(c.sql))!.sql;
+    expect(search).toMatch(/COALESCE\(NULLIF\(bt\.name_es, ''\), bt\.name\) as business_type_name/);
+    expect(search).toMatch(/GROUP_CONCAT\(at\.name\)/);
+  });
+
+  it("marina detail localizes business type and amenity names on lang=es only", async () => {
+    await api.request("GET", "/api/marinas/some-marina?lang=es");
+    const es = db.find(/WHERE m\.slug = \?/)[0].sql;
+    expect(es).toMatch(/GROUP_CONCAT\(COALESCE\(NULLIF\(at\.name_es, ''\), at\.name\)\)/);
+    expect(es).toMatch(/bt\.name_es/);
+
+    db.reset();
+    await api.request("GET", "/api/marinas/some-marina");
+    expect(db.find(/WHERE m\.slug = \?/)[0].sql).not.toMatch(/_es/);
+  });
+});

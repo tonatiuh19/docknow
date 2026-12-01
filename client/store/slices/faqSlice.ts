@@ -1,5 +1,9 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
+import { apiContentLang } from "@/lib/apiLang";
+
+/** FAQs are stored in English + Spanish; the API returns the site language (English fallback). */
+const faqLang = apiContentLang;
 import type {
   FaqCategory,
   FaqQuestion,
@@ -15,6 +19,7 @@ export const fetchFaqCategories = createAsyncThunk(
     try {
       const { data } = await axios.get<FaqCategoriesApiResponse>(
         "/api/faq/categories",
+        { params: { lang: faqLang() } },
       );
       if (!data.success || !data.data)
         throw new Error("Failed to load FAQ categories");
@@ -36,7 +41,7 @@ export const fetchFaqQuestions = createAsyncThunk(
     try {
       const { data } = await axios.get<FaqQuestionsApiResponse>(
         "/api/faq/questions",
-        { params },
+        { params: { ...params, lang: faqLang() } },
       );
       if (!data.success || !data.data)
         throw new Error("Failed to load FAQ questions");

@@ -27,4 +27,11 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+// <html lang> follows the site language (screen readers pronounce Spanish correctly; search engines index it right).
+const syncHtmlLang = (lng: string) => {
+  if (typeof document !== "undefined") document.documentElement.lang = String(lng || "en").startsWith("es") ? "es" : "en";
+};
+syncHtmlLang(i18n.language);
+i18n.on("languageChanged", syncHtmlLang);
+
 export default i18n;

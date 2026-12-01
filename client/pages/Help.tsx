@@ -43,22 +43,27 @@ import {
   clearSubmitState,
 } from "@/store/slices/supportSlice";
 import type { FaqQuestion } from "@shared/api";
+import type { TFunction } from "i18next";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 
-const ticketSchema = Yup.object({
-  name: Yup.string().required("Name is required"),
-  email: Yup.string().email("Invalid email").required("Email is required"),
-  phone: Yup.string(),
-  subject: Yup.string()
-    .min(5, "Subject too short")
-    .required("Subject is required"),
-  category: Yup.string().required("Category is required"),
-  priority: Yup.string().required("Priority is required"),
-  message: Yup.string()
-    .min(20, "Please describe your issue (min 20 chars)")
-    .required("Message is required"),
-});
+const buildTicketSchema = (t: TFunction) =>
+  Yup.object({
+    name: Yup.string().required(t("site.help.validation.nameRequired")),
+    email: Yup.string()
+      .email(t("site.help.validation.emailInvalid"))
+      .required(t("site.help.validation.emailRequired")),
+    phone: Yup.string(),
+    subject: Yup.string()
+      .min(5, t("site.help.validation.subjectShort"))
+      .required(t("site.help.validation.subjectRequired")),
+    category: Yup.string().required(t("site.help.validation.categoryRequired")),
+    priority: Yup.string().required(t("site.help.validation.priorityRequired")),
+    message: Yup.string()
+      .min(20, t("site.help.validation.messageShort"))
+      .required(t("site.help.validation.messageRequired")),
+  });
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -108,6 +113,8 @@ const FaqItem: React.FC<{ question: FaqQuestion; index: number }> = ({
 
 const Help: React.FC = () => {
   const dispatch = useAppDispatch();
+  const { t, appLocale } = useGuestLocale();
+  const ticketSchema = React.useMemo(() => buildTicketSchema(t), [t]);
   const {
     categories,
     questions,
@@ -127,10 +134,11 @@ const Help: React.FC = () => {
   const [activeTab, setActiveTab] = useState<"faq" | "contact">("faq");
 
   // Load FAQ data on mount
+  // …and again when the language changes (FAQs are stored in English + Spanish).
   useEffect(() => {
     dispatch(fetchFaqCategories());
     dispatch(fetchFaqQuestions({}));
-  }, [dispatch]);
+  }, [dispatch, appLocale]);
 
   // Filter questions when category/search changes
   useEffect(() => {
@@ -184,8 +192,8 @@ const Help: React.FC = () => {
   return (
     <Layout>
       <MetaHelmet
-        title="Help Center | DockNow"
-        description="Find answers to common questions and get support from the DockNow team."
+        title={t("site.help.metaTitle")}
+        description={t("site.help.metaDescription")}
       />
 
       {/* Hero */}
@@ -205,7 +213,7 @@ const Help: React.FC = () => {
             transition={{ delay: 0.1 }}
             className="text-4xl md:text-5xl font-bold text-white mb-4"
           >
-            Help Center
+            {t("site.help.heroTitle")}
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -213,7 +221,7 @@ const Help: React.FC = () => {
             transition={{ delay: 0.2 }}
             className="text-navy-200 text-lg mb-8"
           >
-            Find answers instantly or reach our support team.
+            {t("site.help.heroSubtitle")}
           </motion.p>
 
           {/* Tab switcher */}
@@ -232,7 +240,7 @@ const Help: React.FC = () => {
               }`}
             >
               <BookOpen className="w-4 h-4" />
-              FAQ
+              {t("site.help.tabFaq")}
             </button>
             <button
               onClick={() => setActiveTab("contact")}
@@ -243,7 +251,7 @@ const Help: React.FC = () => {
               }`}
             >
               <MessageSquare className="w-4 h-4" />
-              Contact Support
+              {t("site.help.tabContact")}
             </button>
           </motion.div>
         </div>
@@ -266,7 +274,7 @@ const Help: React.FC = () => {
                   <Input
                     value={searchTerm}
                     onChange={(e) => dispatch(setSearchTerm(e.target.value))}
-                    placeholder="Search questions…"
+                    placeholder={t("site.help.searchPlaceholder")}
                     className="pl-12 bg-navy-900/40 border-white/10 text-white placeholder:text-navy-400 rounded-2xl h-12 focus:ring-ocean-500"
                   />
                 </div>
@@ -282,7 +290,7 @@ const Help: React.FC = () => {
                           : "border-white/10 text-navy-200 hover:border-ocean-500/50 hover:text-white"
                       }`}
                     >
-                      All
+                      {t("site.help.allCategories")}
                     </button>
                     {categories.map((cat) => (
                       <button
@@ -310,7 +318,7 @@ const Help: React.FC = () => {
                     <div className="mb-10">
                       <h2 className="text-white text-lg font-semibold mb-4 flex items-center gap-2">
                         <span className="w-2 h-2 bg-ocean-400 rounded-full" />
-                        Popular Questions
+                        {t("site.help.popularQuestions")}
                       </h2>
                       <div className="space-y-3">
                         {featuredQuestions.map((q, i) => (
@@ -327,8 +335,9 @@ const Help: React.FC = () => {
                   <div>
                     {(activeCategory || searchTerm) && (
                       <h2 className="text-white text-lg font-semibold mb-4">
-                        {filteredQuestions.length} result
-                        {filteredQuestions.length !== 1 ? "s" : ""}
+                        {t("site.help.results", {
+                          count: filteredQuestions.length,
+                        })}
                       </h2>
                     )}
                     <div className="space-y-3">
@@ -341,17 +350,17 @@ const Help: React.FC = () => {
                   <div className="text-center py-20 text-navy-400">
                     <Search className="w-10 h-10 mx-auto mb-3 opacity-40" />
                     <p className="text-lg font-medium text-white">
-                      No results found
+                      {t("site.help.noResultsTitle")}
                     </p>
                     <p className="text-sm mt-1">
-                      Try a different keyword or browse all categories.
+                      {t("site.help.noResultsBody")}
                     </p>
                     <Button
                       variant="outline"
                       className="mt-6 border-ocean-500/50 text-ocean-400 hover:bg-ocean-500/10"
                       onClick={() => setActiveTab("contact")}
                     >
-                      Contact Support
+                      {t("site.help.contactSupport")}
                     </Button>
                   </div>
                 )}
@@ -377,16 +386,16 @@ const Help: React.FC = () => {
                       <CheckCircle className="w-10 h-10 text-green-400" />
                     </div>
                     <h2 className="text-2xl font-bold text-white mb-2">
-                      Ticket Submitted!
+                      {t("site.help.ticketSubmittedTitle")}
                     </h2>
                     <p className="text-navy-200 mb-4">
-                      We'll respond within 24 hours.
+                      {t("site.help.ticketSubmittedBody")}
                     </p>
                     <div className="inline-flex items-center gap-3 bg-navy-900/60 border border-white/10 rounded-2xl px-6 py-4 mb-8">
                       <Ticket className="w-5 h-5 text-ocean-400" />
                       <div className="text-left">
                         <div className="text-xs text-navy-400">
-                          Ticket Number
+                          {t("site.help.ticketNumber")}
                         </div>
                         <div className="text-lg font-bold text-white tracking-wider">
                           {createdTicket.ticketNumber}
@@ -394,7 +403,7 @@ const Help: React.FC = () => {
                       </div>
                     </div>
                     <p className="text-xs text-navy-400 mb-6">
-                      Save this number as your reference.
+                      {t("site.help.saveReference")}
                     </p>
                     <Button
                       onClick={() => {
@@ -402,7 +411,7 @@ const Help: React.FC = () => {
                       }}
                       className="bg-ocean-500 hover:bg-ocean-600 text-white rounded-xl"
                     >
-                      Submit Another Ticket
+                      {t("site.help.submitAnother")}
                     </Button>
                   </motion.div>
                 ) : (
@@ -410,11 +419,10 @@ const Help: React.FC = () => {
                     <CardHeader>
                       <CardTitle className="text-white flex items-center gap-2">
                         <MessageSquare className="w-5 h-5 text-ocean-400" />
-                        Contact Support
+                        {t("site.help.contactSupport")}
                       </CardTitle>
                       <p className="text-navy-300 text-sm mt-1">
-                        Fill out the form below and we'll get back to you within
-                        24 hours.
+                        {t("site.help.contactIntro")}
                       </p>
                     </CardHeader>
                     <CardContent>
@@ -431,14 +439,17 @@ const Help: React.FC = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <Label className="text-navy-200 text-sm mb-1.5">
-                              Full Name <span className="text-red-400">*</span>
+                              {t("site.help.form.fullName")}{" "}
+                              <span className="text-red-400">*</span>
                             </Label>
                             <Input
                               name="name"
                               value={formik.values.name}
                               onChange={formik.handleChange}
                               onBlur={formik.handleBlur}
-                              placeholder="John Doe"
+                              placeholder={t(
+                                "site.help.form.fullNamePlaceholder",
+                              )}
                               className="bg-navy-950/40 border-white/10 text-white placeholder:text-navy-500 rounded-xl"
                             />
                             {formik.touched.name && formik.errors.name && (
@@ -449,7 +460,8 @@ const Help: React.FC = () => {
                           </div>
                           <div>
                             <Label className="text-navy-200 text-sm mb-1.5">
-                              Email <span className="text-red-400">*</span>
+                              {t("site.help.form.email")}{" "}
+                              <span className="text-red-400">*</span>
                             </Label>
                             <Input
                               name="email"
@@ -457,7 +469,7 @@ const Help: React.FC = () => {
                               value={formik.values.email}
                               onChange={formik.handleChange}
                               onBlur={formik.handleBlur}
-                              placeholder="you@example.com"
+                              placeholder={t("site.help.form.emailPlaceholder")}
                               className="bg-navy-950/40 border-white/10 text-white placeholder:text-navy-500 rounded-xl"
                             />
                             {formik.touched.email && formik.errors.email && (
@@ -470,13 +482,13 @@ const Help: React.FC = () => {
 
                         <div>
                           <Label className="text-navy-200 text-sm mb-1.5">
-                            Phone (optional)
+                            {t("site.help.form.phoneOptional")}
                           </Label>
                           <Input
                             name="phone"
                             value={formik.values.phone}
                             onChange={formik.handleChange}
-                            placeholder="+1 (555) 000-0000"
+                            placeholder={t("site.help.form.phonePlaceholder")}
                             className="bg-navy-950/40 border-white/10 text-white placeholder:text-navy-500 rounded-xl"
                           />
                         </div>
@@ -484,7 +496,8 @@ const Help: React.FC = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <Label className="text-navy-200 text-sm mb-1.5">
-                              Category <span className="text-red-400">*</span>
+                              {t("site.help.form.category")}{" "}
+                              <span className="text-red-400">*</span>
                             </Label>
                             <Select
                               value={formik.values.category}
@@ -493,17 +506,31 @@ const Help: React.FC = () => {
                               }
                             >
                               <SelectTrigger className="bg-navy-950/40 border-white/10 text-white rounded-xl">
-                                <SelectValue placeholder="Select category" />
+                                <SelectValue
+                                  placeholder={t(
+                                    "site.help.form.categoryPlaceholder",
+                                  )}
+                                />
                               </SelectTrigger>
                               <SelectContent className="bg-navy-950 border-white/10 text-white">
-                                <SelectItem value="booking">Booking</SelectItem>
-                                <SelectItem value="payment">Payment</SelectItem>
-                                <SelectItem value="technical">
-                                  Technical
+                                <SelectItem value="booking">
+                                  {t("site.help.categories.booking")}
                                 </SelectItem>
-                                <SelectItem value="account">Account</SelectItem>
-                                <SelectItem value="marina">Marina</SelectItem>
-                                <SelectItem value="other">Other</SelectItem>
+                                <SelectItem value="payment">
+                                  {t("site.help.categories.payment")}
+                                </SelectItem>
+                                <SelectItem value="technical">
+                                  {t("site.help.categories.technical")}
+                                </SelectItem>
+                                <SelectItem value="account">
+                                  {t("site.help.categories.account")}
+                                </SelectItem>
+                                <SelectItem value="marina">
+                                  {t("site.help.categories.marina")}
+                                </SelectItem>
+                                <SelectItem value="other">
+                                  {t("site.help.categories.other")}
+                                </SelectItem>
                               </SelectContent>
                             </Select>
                             {formik.touched.category &&
@@ -515,7 +542,7 @@ const Help: React.FC = () => {
                           </div>
                           <div>
                             <Label className="text-navy-200 text-sm mb-1.5">
-                              Priority
+                              {t("site.help.form.priority")}
                             </Label>
                             <Select
                               value={formik.values.priority}
@@ -527,10 +554,18 @@ const Help: React.FC = () => {
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent className="bg-navy-950 border-white/10 text-white">
-                                <SelectItem value="low">Low</SelectItem>
-                                <SelectItem value="medium">Medium</SelectItem>
-                                <SelectItem value="high">High</SelectItem>
-                                <SelectItem value="urgent">Urgent</SelectItem>
+                                <SelectItem value="low">
+                                  {t("site.help.priorities.low")}
+                                </SelectItem>
+                                <SelectItem value="medium">
+                                  {t("site.help.priorities.medium")}
+                                </SelectItem>
+                                <SelectItem value="high">
+                                  {t("site.help.priorities.high")}
+                                </SelectItem>
+                                <SelectItem value="urgent">
+                                  {t("site.help.priorities.urgent")}
+                                </SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
@@ -538,14 +573,15 @@ const Help: React.FC = () => {
 
                         <div>
                           <Label className="text-navy-200 text-sm mb-1.5">
-                            Subject <span className="text-red-400">*</span>
+                            {t("site.help.form.subject")}{" "}
+                            <span className="text-red-400">*</span>
                           </Label>
                           <Input
                             name="subject"
                             value={formik.values.subject}
                             onChange={formik.handleChange}
                             onBlur={formik.handleBlur}
-                            placeholder="Brief description of your issue"
+                            placeholder={t("site.help.form.subjectPlaceholder")}
                             className="bg-navy-950/40 border-white/10 text-white placeholder:text-navy-500 rounded-xl"
                           />
                           {formik.touched.subject && formik.errors.subject && (
@@ -557,14 +593,15 @@ const Help: React.FC = () => {
 
                         <div>
                           <Label className="text-navy-200 text-sm mb-1.5">
-                            Message <span className="text-red-400">*</span>
+                            {t("site.help.form.message")}{" "}
+                            <span className="text-red-400">*</span>
                           </Label>
                           <Textarea
                             name="message"
                             value={formik.values.message}
                             onChange={formik.handleChange}
                             onBlur={formik.handleBlur}
-                            placeholder="Please describe your issue in detail…"
+                            placeholder={t("site.help.form.messagePlaceholder")}
                             rows={5}
                             className="bg-navy-950/40 border-white/10 text-white placeholder:text-navy-500 rounded-xl resize-none"
                           />
@@ -583,12 +620,12 @@ const Help: React.FC = () => {
                           {submitLoading ? (
                             <>
                               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                              Submitting…
+                              {t("site.help.form.submitting")}
                             </>
                           ) : (
                             <>
                               <Send className="w-4 h-4 mr-2" />
-                              Submit Ticket
+                              {t("site.help.form.submit")}
                             </>
                           )}
                         </Button>
@@ -601,14 +638,14 @@ const Help: React.FC = () => {
                 {isAuthenticated && (
                   <div className="mt-6 text-center">
                     <p className="text-navy-400 text-sm">
-                      Want to see your past tickets?{" "}
+                      {t("site.help.pastTicketsPrompt")}{" "}
                       <button
                         onClick={() =>
                           (window.location.href = "/profile?tab=tickets")
                         }
                         className="text-ocean-400 hover:text-ocean-300 underline"
                       >
-                        View in Profile
+                        {t("site.help.viewInProfile")}
                       </button>
                     </p>
                   </div>

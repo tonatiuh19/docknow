@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect } from "react";
+import { Trans } from "react-i18next";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 import MarinaMap from "@/components/MarinaMap";
 import DockNowLogo from "@/components/DockNowLogo";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -50,6 +52,12 @@ import {
 
 const Index = () => {
   const navigate = useNavigate();
+  const { t, appLocale } = useGuestLocale();
+  const numberFormat = new Intl.NumberFormat(appLocale);
+  const ratingFormat = new Intl.NumberFormat(appLocale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
   const dispatch = useAppDispatch();
   const { marinas, loading: marinasLoading } = useAppSelector(
     selectDiscoveryViewData,
@@ -70,7 +78,9 @@ const Index = () => {
   const [locationDismissed, setLocationDismissed] = useState(false);
 
   // Search form state
-  const [searchLocation, setSearchLocation] = useState("Bahamas");
+  const [searchLocation, setSearchLocation] = useState(() =>
+    t("site.home.defaultSearchLocation"),
+  );
 
   // Fetch featured marinas for the map
   useEffect(() => {
@@ -120,9 +130,9 @@ const Index = () => {
   return (
     <Layout>
       <MetaHelmet
-        title="DockNow - Find & Book Marina Slips Instantly"
-        description="Discover and book marina slips worldwide with DockNow. Real-time availability, instant booking, and secure payments for boat owners and marina operators."
-        keywords="marina booking, boat slip rental, yacht berth, marina reservation, dock rental, boat parking, marine slip, harbor booking, boat dock, marina management"
+        title={t("site.home.metaTitle")}
+        description={t("site.home.metaDescription")}
+        keywords={t("site.home.metaKeywords")}
         url={typeof window !== "undefined" ? window.location.href : ""}
         type="website"
       />
@@ -179,7 +189,7 @@ const Index = () => {
                   <div className="inline-flex items-center gap-2.5 bg-white/8 backdrop-blur-md border border-white/15 rounded-full px-5 py-2">
                     <span className="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_10px_rgba(74,222,128,1)] animate-pulse" />
                     <span className="text-sm font-medium text-white/80 tracking-wide">
-                      Real-time slip availability — now live
+                      {t("site.home.hero.badge")}
                     </span>
                   </div>
                 </motion.div>
@@ -190,7 +200,9 @@ const Index = () => {
                     className="font-black tracking-tighter leading-[0.92]"
                     style={{ fontSize: "clamp(3rem,7.5vw,5.5rem)" }}
                   >
-                    <span className="block text-white">Book Marina Slips</span>
+                    <span className="block text-white">
+                      {t("site.home.hero.titleLine1")}
+                    </span>
                     <motion.span
                       initial={{ backgroundPosition: "0% 50%" }}
                       animate={{
@@ -203,15 +215,14 @@ const Index = () => {
                       }}
                       className="block bg-gradient-to-r from-ocean-300 via-white to-ocean-200 bg-[length:220%_auto] bg-clip-text text-transparent"
                     >
-                      Worldwide
+                      {t("site.home.hero.titleAccent")}
                     </motion.span>
                     <span className="block text-white/70">
-                      — All in One Place.
+                      {t("site.home.hero.titleLine3")}
                     </span>
                   </h1>
                   <p className="text-lg text-white/50 max-w-md leading-relaxed pt-2">
-                    Find available berths, compare marinas, and reserve your
-                    docking space in minutes.
+                    {t("site.home.hero.subtitle")}
                   </p>
                 </motion.div>
 
@@ -222,7 +233,7 @@ const Index = () => {
                     className="inline-flex items-center gap-3 bg-gradient-ocean text-white font-bold text-lg rounded-2xl px-10 py-5 shadow-[0_20px_48px_rgba(3,105,161,0.45)] hover:opacity-90 hover:shadow-[0_24px_56px_rgba(3,105,161,0.55)] active:scale-95 transition-all duration-200"
                   >
                     <Search className="w-5 h-5" />
-                    Book a slip now
+                    {t("site.home.hero.cta")}
                     <ArrowRight className="w-5 h-5" />
                   </button>
                 </motion.div>
@@ -234,9 +245,15 @@ const Index = () => {
                 >
                   {(
                     [
-                      { icon: CheckCircle, label: "Instant confirmation" },
-                      { icon: Shield, label: "Secure checkout" },
-                      { icon: Globe, label: "Worldwide coverage" },
+                      {
+                        icon: CheckCircle,
+                        label: t("site.home.hero.trustInstant"),
+                      },
+                      { icon: Shield, label: t("site.home.hero.trustSecure") },
+                      {
+                        icon: Globe,
+                        label: t("site.home.hero.trustWorldwide"),
+                      },
                     ] as const
                   ).map(({ icon: Icon, label }) => (
                     <div
@@ -271,7 +288,7 @@ const Index = () => {
                       <div className="flex items-center gap-2">
                         <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse shadow-[0_0_6px_rgba(74,222,128,0.9)]" />
                         <span className="text-xs font-semibold text-white/60 tracking-wide">
-                          Live Marina Network
+                          {t("site.home.map.liveNetwork")}
                         </span>
                       </div>
                     </div>
@@ -279,7 +296,7 @@ const Index = () => {
                       to="/discover"
                       className="flex items-center gap-1 text-xs font-bold text-ocean-300/80 hover:text-ocean-200 transition-colors"
                     >
-                      View all <ArrowRight className="w-3 h-3" />
+                      {t("site.home.map.viewAll")} <ArrowRight className="w-3 h-3" />
                     </Link>
                   </div>
 
@@ -295,16 +312,17 @@ const Index = () => {
                       >
                         <Navigation className="w-3.5 h-3.5 text-ocean-400 shrink-0" />
                         <p className="text-xs text-ocean-200/70 flex-1">
-                          Show marinas near you?
+                          {t("site.home.map.locationPrompt")}
                         </p>
                         <button
                           onClick={handleRequestLocation}
                           className="text-xs font-bold text-ocean-300 hover:text-white transition-colors shrink-0"
                         >
-                          Use location
+                          {t("site.home.map.useLocation")}
                         </button>
                         <button
                           onClick={() => setLocationDismissed(true)}
+                          aria-label={t("site.home.map.dismiss")}
                           className="text-white/25 hover:text-white/60 transition-colors ml-1"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -329,7 +347,7 @@ const Index = () => {
                           <LocateFixed className="w-3.5 h-3.5 text-ocean-400" />
                         </motion.div>
                         <p className="text-xs text-ocean-200/70">
-                          Detecting location…
+                          {t("site.home.map.detecting")}
                         </p>
                       </motion.div>
                     )}
@@ -342,7 +360,7 @@ const Index = () => {
                       >
                         <CheckCircle className="w-3.5 h-3.5 text-green-400 shrink-0" />
                         <p className="text-xs text-green-300/70">
-                          Showing marinas near your location
+                          {t("site.home.map.nearYou")}
                         </p>
                       </motion.div>
                     )}
@@ -355,7 +373,7 @@ const Index = () => {
                       >
                         <MapPin className="w-3.5 h-3.5 text-red-400 shrink-0" />
                         <p className="text-xs text-red-300/70">
-                          Showing global marinas
+                          {t("site.home.map.global")}
                         </p>
                       </motion.div>
                     )}
@@ -373,7 +391,7 @@ const Index = () => {
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center bg-navy-900/60">
                         <p className="text-white/30 text-sm">
-                          No marinas found
+                          {t("site.home.map.noMarinas")}
                         </p>
                       </div>
                     )}
@@ -382,15 +400,19 @@ const Index = () => {
                   {/* Footer bar */}
                   <div className="flex items-center justify-between px-5 py-3 border-t border-white/8 bg-navy-950/50">
                     <span className="text-xs text-white/35">
-                      <span className="text-ocean-300 font-semibold">
-                        {marinas.length}
-                      </span>{" "}
-                      marinas active worldwide
+                      <Trans
+                        i18nKey="site.home.map.activeCount"
+                        count={marinas.length}
+                        values={{ count: marinas.length }}
+                        components={[
+                          <span className="text-ocean-300 font-semibold" />,
+                        ]}
+                      />
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 bg-green-400 rounded-full" />
                       <span className="text-[11px] text-white/30">
-                        Real-time data
+                        {t("site.home.map.realtime")}
                       </span>
                     </div>
                   </div>
@@ -412,18 +434,17 @@ const Index = () => {
           >
             <div className="text-left">
               <h2 className="text-4xl font-bold text-navy-900 mb-4">
-                Popular Destinations
+                {t("site.home.destinations.title")}
               </h2>
               <p className="text-xl text-navy-500 max-w-2xl">
-                Explore the most sought-after marinas and coastal gems chosen by
-                our community.
+                {t("site.home.destinations.subtitle")}
               </p>
             </div>
             <Button
               variant="outline"
               className="rounded-xl border-navy-200 hover:bg-navy-50 text-navy-900 h-12 px-8 flex items-center gap-2"
             >
-              View All <ArrowRight className="w-4 h-4" />
+              {t("site.home.destinations.viewAll")} <ArrowRight className="w-4 h-4" />
             </Button>
           </motion.div>
 
@@ -461,7 +482,7 @@ const Index = () => {
                         {dest.avg_rating !== null && (
                           <div className="flex items-center gap-2 text-white/90 text-sm font-medium mb-1">
                             <Star className="w-4 h-4 fill-orange-400 text-orange-400" />
-                            {dest.avg_rating.toFixed(1)}
+                            {ratingFormat.format(dest.avg_rating)}
                           </div>
                         )}
                         <h3 className="text-2xl font-bold text-white">
@@ -475,9 +496,9 @@ const Index = () => {
                     <div className="px-2">
                       <div className="text-navy-500 font-medium flex items-center gap-2">
                         <div className="w-1.5 h-1.5 bg-green-500 rounded-full" />
-                        {dest.marina_count}{" "}
-                        {dest.marina_count === 1 ? "Marina" : "Marinas"}{" "}
-                        Available
+                        {t("site.home.destinations.available", {
+                          count: dest.marina_count,
+                        })}
                       </div>
                     </div>
                   </motion.div>
@@ -498,14 +519,13 @@ const Index = () => {
           >
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-ocean-100 rounded-full text-ocean-700 font-bold text-sm mb-6">
               <Anchor className="w-4 h-4" />
-              Booking Services
+              {t("site.home.services.badge")}
             </div>
             <h2 className="text-4xl md:text-5xl font-bold text-navy-900 mb-4">
-              Every Way to Dock, Covered
+              {t("site.home.services.title")}
             </h2>
             <p className="text-xl text-navy-500 max-w-2xl mx-auto">
-              From wet slips to full shipyard services — book exactly what your
-              vessel needs, at marinas worldwide.
+              {t("site.home.services.subtitle")}
             </p>
           </motion.div>
 
@@ -514,28 +534,25 @@ const Index = () => {
               [
                 {
                   icon: Anchor,
-                  title: "Marina Slip",
-                  subtitle: "Wet berthing",
-                  description:
-                    "Secure berthing in a fully-equipped wet slip. Choose from thousands of marinas with electricity, water, WiFi, and fuel docks.",
+                  title: t("site.home.services.slip.title"),
+                  subtitle: t("site.home.services.slip.subtitle"),
+                  description: t("site.home.services.slip.description"),
                   gradient: "from-ocean-500 to-ocean-600",
-                  badge: "Most Popular",
+                  badge: t("site.home.services.mostPopular"),
                 },
                 {
                   icon: Layers,
-                  title: "Dry Stack Storage",
-                  subtitle: "Ashore storage",
-                  description:
-                    "Forklift-based dry storage for your vessel. Launched on demand whenever you're ready to hit the water — no hauling required.",
+                  title: t("site.home.services.dryStack.title"),
+                  subtitle: t("site.home.services.dryStack.subtitle"),
+                  description: t("site.home.services.dryStack.description"),
                   gradient: "from-navy-600 to-navy-800",
                   badge: null,
                 },
                 {
                   icon: Wrench,
-                  title: "Shipyard Services",
-                  subtitle: "Maintenance & haul-out",
-                  description:
-                    "Bottom paint, haul-outs, engine service, and full shipyard work — all bookable through DockNow at certified boatyards.",
+                  title: t("site.home.services.shipyard.title"),
+                  subtitle: t("site.home.services.shipyard.subtitle"),
+                  description: t("site.home.services.shipyard.description"),
                   gradient: "from-ocean-700 to-navy-900",
                   badge: null,
                 },
@@ -587,7 +604,7 @@ const Index = () => {
               asChild
             >
               <Link to="/for-marinas">
-                Explore Our Services
+                {t("site.home.services.explore")}
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </Button>
@@ -605,10 +622,10 @@ const Index = () => {
             className="text-center mb-20"
           >
             <h2 className="text-4xl md:text-5xl font-bold mb-6 text-navy-900">
-              Why Choose Dock Now?
+              {t("site.home.why.title")}
             </h2>
             <p className="text-xl text-navy-500 max-w-2xl mx-auto">
-              We provide the most comprehensive tools for boaters worldwide.
+              {t("site.home.why.subtitle")}
             </p>
           </motion.div>
 
@@ -616,23 +633,20 @@ const Index = () => {
             {[
               {
                 icon: MapPin,
-                title: "Interactive Map",
-                description:
-                  "Explore ports worldwide with our high-fidelity map. Filter by amenities and size.",
+                title: t("site.home.why.map.title"),
+                description: t("site.home.why.map.description"),
                 color: "from-ocean-400 to-ocean-600",
               },
               {
                 icon: Calendar,
-                title: "Easy Booking",
-                description:
-                  "One-click reservations with instant confirmation and secure escrow payments.",
+                title: t("site.home.why.booking.title"),
+                description: t("site.home.why.booking.description"),
                 color: "from-ocean-600 to-navy-700",
               },
               {
                 icon: Globe,
-                title: "Global Coverage",
-                description:
-                  "From the Mediterranean to the Caribbean, we have you covered globally.",
+                title: t("site.home.why.coverage.title"),
+                description: t("site.home.why.coverage.description"),
                 color: "from-navy-600 to-navy-800",
               },
             ].map((feature, index) => (
@@ -684,9 +698,11 @@ const Index = () => {
                       <DockNowLogo invert className="w-7 h-7" />
                     </div>
                     <div className="space-y-1">
-                      <p className="text-white font-bold">Dock Now App</p>
+                      <p className="text-white font-bold">
+                        {t("site.home.app.appName")}
+                      </p>
                       <p className="text-white/60 text-xs">
-                        Ready for adventure
+                        {t("site.home.app.appTagline")}
                       </p>
                     </div>
                   </div>
@@ -719,7 +735,9 @@ const Index = () => {
                   </div>
                   <div>
                     <p className="font-bold text-navy-900">100k+</p>
-                    <p className="text-xs text-navy-400">Downloads</p>
+                    <p className="text-xs text-navy-400">
+                      {t("site.home.app.downloads")}
+                    </p>
                   </div>
                 </div>
               </motion.div>
@@ -733,29 +751,27 @@ const Index = () => {
             >
               <div className="inline-flex items-center gap-2 px-4 py-2 bg-ocean-50 rounded-full text-ocean-700 font-bold text-sm mb-4">
                 <Smartphone className="w-4 h-4" />
-                Mobile First Experience
+                {t("site.home.app.badge")}
               </div>
               <h2 className="text-4xl md:text-5xl font-bold text-navy-900 leading-tight">
-                Docking at your{" "}
+                {t("site.home.app.titleStart")}{" "}
                 <span className="bg-gradient-to-r from-ocean-600 to-ocean-400 bg-clip-text text-transparent">
-                  fingertips.
+                  {t("site.home.app.titleAccent")}
                 </span>
               </h2>
               <p className="text-xl text-navy-500 leading-relaxed">
-                Take the power of Dock Now anywhere you sail. Our mobile app for
-                iOS and Android gives you real-time notifications, offline maps,
-                and one-tap booking.
+                {t("site.home.app.subtitle")}
               </p>
 
               <div className="grid md:grid-cols-2 gap-8 py-4">
                 {[
                   {
-                    title: "Real-time Alerts",
-                    desc: "Get notified when spots open up.",
+                    title: t("site.home.app.alerts.title"),
+                    desc: t("site.home.app.alerts.desc"),
                   },
                   {
-                    title: "Offline Maps",
-                    desc: "Navigate even without connection.",
+                    title: t("site.home.app.offline.title"),
+                    desc: t("site.home.app.offline.desc"),
                   },
                 ].map((f, i) => (
                   <div key={i} className="flex gap-4">
@@ -775,7 +791,7 @@ const Index = () => {
                   <Apple className="w-7 h-7" />
                   <div className="text-left">
                     <p className="text-[10px] uppercase font-bold text-navy-400">
-                      Download on the
+                      {t("site.home.app.downloadOn")}
                     </p>
                     <p className="text-lg font-bold">App Store</p>
                   </div>
@@ -784,7 +800,7 @@ const Index = () => {
                   <PlayCircle className="w-7 h-7" />
                   <div className="text-left">
                     <p className="text-[10px] uppercase font-bold text-navy-400">
-                      Get it on
+                      {t("site.home.app.getItOn")}
                     </p>
                     <p className="text-lg font-bold">Google Play</p>
                   </div>
@@ -812,36 +828,34 @@ const Index = () => {
             >
               <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/5 rounded-full text-ocean-400 font-bold text-sm mb-4 border border-white/10">
                 <LayoutDashboard className="w-4 h-4" />
-                For Marinas &amp; Private Ports
+                {t("site.home.crm.badge")}
               </div>
               <h2 className="text-4xl md:text-5xl font-bold text-white leading-tight">
-                The All-in-One Platform for{" "}
+                {t("site.home.crm.titleStart")}{" "}
                 <span className="text-ocean-400">
-                  Modern Marinas &amp; Private Ports.
+                  {t("site.home.crm.titleAccent")}
                 </span>
               </h2>
               <p className="text-xl text-navy-300 leading-relaxed">
-                Whether you run a full-service marina or a private port, DockNow
-                gives you the tools to manage occupancy, automate billing, and
-                delight every guest — all from one powerful dashboard.
+                {t("site.home.crm.subtitle")}
               </p>
 
               <div className="space-y-4 py-6">
                 {[
                   {
                     icon: BarChart3,
-                    title: "Real-time Analytics",
-                    desc: "Track revenue and occupancy trends at a glance.",
+                    title: t("site.home.crm.analytics.title"),
+                    desc: t("site.home.crm.analytics.desc"),
                   },
                   {
                     icon: Users2,
-                    title: "Guest Profiles",
-                    desc: "Deliver personalized service with detailed boat & owner profiles.",
+                    title: t("site.home.crm.profiles.title"),
+                    desc: t("site.home.crm.profiles.desc"),
                   },
                   {
                     icon: Settings,
-                    title: "Automated Billing",
-                    desc: "Eliminate manual paperwork with integrated payment systems.",
+                    title: t("site.home.crm.billing.title"),
+                    desc: t("site.home.crm.billing.desc"),
                   },
                 ].map((item, i) => (
                   <motion.div
@@ -870,7 +884,7 @@ const Index = () => {
               >
                 <Link to="/become-a-member">
                   <Lock className="w-5 h-5" />
-                  Become a Member
+                  {t("site.home.crm.becomeMember")}
                 </Link>
               </Button>
             </motion.div>
@@ -884,7 +898,7 @@ const Index = () => {
               <div className="relative rounded-[2.5rem] bg-navy-900 p-4 border border-white/10 shadow-[0_0_50px_rgba(2,132,199,0.2)] overflow-hidden">
                 <img
                   src="https://images.pexels.com/photos/6253568/pexels-photo-6253568.jpeg"
-                  alt="CRM Dashboard Mockup"
+                  alt={t("site.home.crm.mockupAlt")}
                   className="rounded-[2rem] w-full h-full object-cover opacity-80"
                 />
                 <div className="absolute inset-0 bg-gradient-to-tr from-navy-950 via-transparent to-ocean-500/20" />
@@ -896,7 +910,7 @@ const Index = () => {
                   className="absolute top-12 left-12 p-6 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl max-w-[200px]"
                 >
                   <p className="text-xs font-bold text-ocean-400 uppercase tracking-widest mb-4">
-                    Occupancy
+                    {t("site.home.crm.occupancy")}
                   </p>
                   <div className="h-24 w-full flex items-end gap-2">
                     {[40, 70, 50, 90, 60].map((h, i) => (
@@ -920,7 +934,9 @@ const Index = () => {
                       <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse" />
                     </div>
                     <div>
-                      <p className="text-white font-bold">New Booking</p>
+                      <p className="text-white font-bold">
+                        {t("site.home.crm.newBooking")}
+                      </p>
                       <p className="text-xs text-navy-400">Marina del Sol</p>
                     </div>
                   </div>
@@ -942,14 +958,13 @@ const Index = () => {
           >
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-ocean-100 rounded-full text-ocean-700 font-bold text-sm mb-6">
               <DollarSign className="w-4 h-4" />
-              Pricing for Marina Operators
+              {t("site.home.pricing.badge")}
             </div>
             <h2 className="text-4xl font-bold text-navy-900 mb-4">
-              Simple, Transparent Plans
+              {t("site.home.pricing.title")}
             </h2>
             <p className="text-lg text-navy-500 max-w-xl mx-auto">
-              No subscriptions for boaters. Clear transaction-based fees for
-              marina operators — start free, scale as you grow.
+              {t("site.home.pricing.subtitle")}
             </p>
           </motion.div>
 
@@ -957,38 +972,19 @@ const Index = () => {
             {(
               [
                 {
-                  name: "Starter",
-                  price: "Free",
-                  period: "to list",
+                  id: "starter",
                   highlight: false,
-                  features: [
-                    "Up to 10 slips",
-                    "Basic booking calendar",
-                    "5% transaction fee",
-                  ],
+                  features: ["slips", "calendar", "fee"],
                 },
                 {
-                  name: "Professional",
-                  price: "Contact Us",
-                  period: "for pricing",
+                  id: "professional",
                   highlight: true,
-                  features: [
-                    "Unlimited slip listings",
-                    "Advanced calendar & rules",
-                    "Reduced transaction fee",
-                    "Analytics & revenue reports",
-                  ],
+                  features: ["slips", "calendar", "fee", "analytics"],
                 },
                 {
-                  name: "Enterprise",
-                  price: "Custom",
-                  period: "negotiated",
+                  id: "enterprise",
                   highlight: false,
-                  features: [
-                    "Multi-marina dashboard",
-                    "API access & integrations",
-                    "Dedicated account manager",
-                  ],
+                  features: ["dashboard", "api", "manager"],
                 },
               ] as const
             ).map((tier, i) => (
@@ -1006,7 +1002,8 @@ const Index = () => {
               >
                 {tier.highlight && (
                   <div className="inline-flex items-center gap-1.5 bg-ocean-500/20 text-ocean-300 text-xs font-bold px-3 py-1 rounded-full mb-4">
-                    <Star className="w-3 h-3" /> Recommended
+                    <Star className="w-3 h-3" />{" "}
+                    {t("site.home.pricing.recommended")}
                   </div>
                 )}
                 <p
@@ -1014,7 +1011,7 @@ const Index = () => {
                     tier.highlight ? "text-ocean-400" : "text-navy-400"
                   }`}
                 >
-                  {tier.name}
+                  {t(`site.home.pricing.${tier.id}.name`)}
                 </p>
                 <div className="mb-6">
                   <span
@@ -1022,10 +1019,10 @@ const Index = () => {
                       tier.highlight ? "text-white" : "text-navy-900"
                     }`}
                   >
-                    {tier.price}
+                    {t(`site.home.pricing.${tier.id}.price`)}
                   </span>
                   <span className="text-sm ml-2 text-navy-400">
-                    {tier.period}
+                    {t(`site.home.pricing.${tier.id}.period`)}
                   </span>
                 </div>
                 <ul className="space-y-2.5">
@@ -1041,7 +1038,7 @@ const Index = () => {
                           tier.highlight ? "text-ocean-400" : "text-ocean-500"
                         }`}
                       />
-                      {f}
+                      {t(`site.home.pricing.${tier.id}.features.${f}`)}
                     </li>
                   ))}
                 </ul>
@@ -1059,7 +1056,7 @@ const Index = () => {
               to="/pricing"
               className="inline-flex items-center gap-2 text-navy-700 hover:text-ocean-600 font-bold transition-colors group"
             >
-              View full pricing details
+              {t("site.home.pricing.viewFull")}
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </Link>
           </motion.div>
@@ -1082,10 +1079,12 @@ const Index = () => {
             viewport={{ once: true }}
           >
             <h2 className="text-4xl md:text-6xl font-bold text-white mb-8">
-              Ready to Set Sail?
+              {t("site.home.cta.title")}
             </h2>
             <p className="text-2xl text-white/80 mb-12 max-w-2xl mx-auto font-medium">
-              Join 10,000+ captains who book their docking with confidence.
+              {t("site.home.cta.subtitle", {
+                captains: numberFormat.format(10000),
+              })}
             </p>
 
             <Button
@@ -1094,7 +1093,7 @@ const Index = () => {
               asChild
             >
               <Link to="/discover">
-                Get Started Now
+                {t("site.home.cta.button")}
                 <ArrowRight className="w-6 h-6 ml-3 group-hover:translate-x-2 transition-transform" />
               </Link>
             </Button>

@@ -19,6 +19,7 @@ import {
 import { resolveSsoReturnTo } from "@/utils/ssoReturnStorage";
 import { clearSsoOAuthStarted } from "@/utils/guestSsoUx";
 import { useAppDispatch } from "@/store/hooks";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 const CALLBACK_WAIT_MS = 25_000;
 
@@ -29,6 +30,7 @@ function SsoCallbackInner() {
     [params],
   );
   const navigate = useNavigate();
+  const { t, translateError } = useGuestLocale();
   const dispatch = useAppDispatch();
   const clerk = useClerk();
   const oauthCallbackParams = useMemo(() => clerkOAuthCallbackParams(), []);
@@ -42,7 +44,7 @@ function SsoCallbackInner() {
   const syncStartedRef = useRef(false);
   const [clerkCallbackReady, setClerkCallbackReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState("Completing sign-in…");
+  const [statusMessage, setStatusMessage] = useState(() => t("site.auth.sso.completing"));
 
   const hasClerkSession = Boolean(session?.id || isSignedIn || clerk.session?.id);
 
@@ -52,7 +54,7 @@ function SsoCallbackInner() {
     }
     callbackHandledRef.current = true;
 
-    setStatusMessage("Verifying Google sign-in…");
+    setStatusMessage(t("site.auth.sso.verifyingGoogle"));
 
     void (async () => {
       try {
@@ -134,7 +136,7 @@ function SsoCallbackInner() {
 
     void (async () => {
       try {
-        setStatusMessage("Syncing your DockNow account…");
+        setStatusMessage(t("site.auth.sso.syncing"));
         const resumed = await resumeClerkGuestSession({
           dispatch,
           getToken,
@@ -144,21 +146,21 @@ function SsoCallbackInner() {
           const path = clerkResumePath(resumed);
           if (!path) {
             clearSsoOAuthStarted();
-            setError("Sign-in failed. Please try again.");
+            setError(t("site.auth.sso.failed"));
             return;
           }
-          setStatusMessage("Almost there…");
+          setStatusMessage(t("site.auth.sso.almostThere"));
           await new Promise((r) => setTimeout(r, 250));
           clearSsoOAuthStarted();
           navigate(path, { replace: true });
           return;
         }
         clearSsoOAuthStarted();
-        setError(clerkResumeError(resumed) || "Sign-in failed. Please try again.");
+        setError(clerkResumeError(resumed) || t("site.auth.sso.failed"));
       } catch (err) {
         console.error("[sso-callback] sync failed", err);
         clearSsoOAuthStarted();
-        setError("Sign-in failed. Please try again.");
+        setError(t("site.auth.sso.failed"));
       }
     })();
   }, [
@@ -177,7 +179,7 @@ function SsoCallbackInner() {
     if (!isLoaded || hasClerkSession || error || !clerkCallbackReady) return;
     const timer = window.setTimeout(() => {
       if (!syncStartedRef.current) {
-        setError("Sign-in timed out. Please try again.");
+        setError(t("site.auth.sso.timedOut"));
       }
     }, CALLBACK_WAIT_MS);
     return () => window.clearTimeout(timer);
@@ -190,11 +192,11 @@ function SsoCallbackInner() {
         <DockNowLogo className="h-10 w-20" />
         <p className="max-w-sm text-sm text-destructive">
           {clerkMissing
-            ? "Google sign-in is temporarily unavailable. Please sign in with email instead."
-            : error}
+            ? t("site.auth.sso.googleUnavailable")
+            : translateError(error)}
         </p>
         <Link to="/sign-in" className="text-sm font-medium text-primary hover:underline">
-          Back to sign in
+          {t("site.auth.sso.backToSignIn")}
         </Link>
       </div>
     );

@@ -1,3 +1,5 @@
+import i18n from "@/i18n";
+import { localizeApiError } from "@/lib/translateApiError";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -57,8 +59,23 @@ export function parseLocalDate(value: string | null | undefined): Date {
   return new Date(text);
 }
 
-/** Normalize API/axios failures to a string safe to render in React. */
+/**
+ * Normalize API/axios failures to a string safe to render in React, localized to the site language
+ * (API `code` → errors.codes.*, known messages → errors.*, otherwise generic + original detail).
+ */
 export function toApiErrorMessage(error: unknown, fallback: string): string {
+  const data =
+    error && typeof error === "object" && "response" in error
+      ? (error as { response?: { data?: unknown } }).response?.data
+      : null;
+  const code =
+    data && typeof data === "object" && typeof (data as Record<string, unknown>).code === "string"
+      ? String((data as Record<string, unknown>).code)
+      : null;
+  return localizeApiError(rawApiErrorMessage(error, fallback), code);
+}
+
+function rawApiErrorMessage(error: unknown, fallback: string): string {
   if (typeof error === "string" && error.trim()) return error.trim();
 
   const data =
@@ -115,5 +132,15 @@ export function formatLocalDate(
   if (!value) return "—";
   const date = parseLocalDate(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("en-US", options);
+  return date.toLocaleDateString(currentUiLocale(), options);
+}
+
+/** BCP-47 tag of the current site language (falls back to en-US outside the browser/i18n). */
+function currentUiLocale(): string {
+  try {
+    const lng = String(i18n.language || "en");
+    return lng.startsWith("es") ? "es-MX" : "en-US";
+  } catch {
+    return "en-US";
+  }
 }

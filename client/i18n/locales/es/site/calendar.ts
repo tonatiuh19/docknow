@@ -1,0 +1,22 @@
+/** Calendario de reservas para huéspedes en el detalle de la marina. */
+export default {
+  selectDates: "Elige tus fechas",
+  checkIn: "Llegada",
+  checkOut: "Salida",
+  nights_one: "{{count}} noche",
+  nights_other: "{{count}} noches",
+  selectPrompt: "Elige tus fechas de llegada y salida",
+  prevMonth: "Mes anterior",
+  nextMonth: "Mes siguiente",
+  legend: { available: "Disponible", limited: "Limitado", full: "Lleno" },
+  chooseSlip: "Elige tu amarre",
+  availableCount_one: "{{count}} disponible",
+  availableCount_other: "{{count}} disponibles",
+  slip: "Amarre {{number}}",
+  dimensions: "{{length}} m × {{width}} m × {{depth}} m de profundidad",
+  perNight: "por noche",
+  nightsTimesPrice_one: "{{count}} noche × {{price}}",
+  nightsTimesPrice_other: "{{count}} noches × {{price}}",
+  noSlips: "No hay amarres disponibles",
+  noSlipsBody: "Prueba otras fechas o revisa nuestras otras marinas.",
+};

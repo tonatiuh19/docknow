@@ -1,0 +1,20 @@
+/** Pantalla de resultado del pago (PaymentResult). */
+export default {
+  successTitle: "¡Reserva confirmada! 🎉",
+  successBody: "Tu pago se realizó con éxito y tu reserva está confirmada.",
+  bookingNumber: "Reserva #{{id}}",
+  marina: "Marina",
+  slip: "Amarre {{slip}}",
+  boat: "Embarcación",
+  dates: "Fechas",
+  checkIn: "Llegada",
+  checkOut: "Salida",
+  emailSent: "Te enviamos un correo de confirmación con todos los detalles.",
+  viewBookings: "Ver mis reservas",
+  continueBrowsing: "Seguir explorando",
+  failedTitle: "El pago no se completó",
+  failedBody: "No pudimos procesar tu pago. Inténtalo de nuevo.",
+  tryAgain: "Intentar de nuevo",
+  cancel: "Cancelar",
+  close: "Cerrar",
+};

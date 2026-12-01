@@ -1,0 +1,22 @@
+/** Guest booking calendar on the marina detail page. */
+export default {
+  selectDates: "Select dates",
+  checkIn: "Check-in",
+  checkOut: "Check-out",
+  nights_one: "{{count}} night",
+  nights_other: "{{count}} nights",
+  selectPrompt: "Select your check-in and check-out dates",
+  prevMonth: "Previous month",
+  nextMonth: "Next month",
+  legend: { available: "Available", limited: "Limited", full: "Full" },
+  chooseSlip: "Choose your slip",
+  availableCount_one: "{{count}} available",
+  availableCount_other: "{{count}} available",
+  slip: "Slip {{number}}",
+  dimensions: "{{length}}m × {{width}}m × {{depth}}m depth",
+  perNight: "per night",
+  nightsTimesPrice_one: "{{count}} night × {{price}}",
+  nightsTimesPrice_other: "{{count}} nights × {{price}}",
+  noSlips: "No slips available",
+  noSlipsBody: "Try different dates or check our other marinas.",
+};

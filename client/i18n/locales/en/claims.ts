@@ -1,6 +1,7 @@
 /** Marina directory listings: claim flow (public), review queue (DockNow staff), go-live checklist (host). */
 export default {
   directory: {
+    seeOptions: "Contact or claim",
     photosSoon: "Photos coming once the marina joins DockNow",
     notBookable: "Not bookable on DockNow yet",
     notBookableBody: "This is a public listing. Contact the marina directly to reserve for now.",
@@ -49,6 +50,7 @@ export default {
     codeLength: "Enter the 6-digit code",
   },
   review: {
+    platformOnly: "Platform admin access required.",
     title: "Marina claims",
     subtitle: "Verify owners before they can take bookings",
     filters: { pending_review: "To review", approved: "Approved", rejected: "Rejected", email_pending: "Email not verified", all: "All" },

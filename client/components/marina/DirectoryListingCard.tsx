@@ -58,7 +58,7 @@ export default function DirectoryListingCard({
         animate={{ opacity: 1, y: 0 }}
         className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
       >
-        <div className="flex gap-3 bg-gradient-to-br from-primary/10 to-accent/10 p-5">
+        <div className="flex min-w-0 gap-3 bg-gradient-to-br from-primary/10 to-accent/10 p-5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             {claimed ? <Clock3 className="h-5 w-5" /> : <Info className="h-5 w-5" />}
           </span>
@@ -78,22 +78,23 @@ export default function DirectoryListingCard({
 
         <div className="space-y-2 p-5 pt-4">
           {phone && (
-            <Button asChild className="w-full">
+            <Button asChild className="h-auto min-h-10 w-full whitespace-normal py-2 text-center leading-tight">
               <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
                 <Phone className="mr-2 h-4 w-4" /> {t("claims.directory.call")}
               </a>
             </Button>
           )}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Wraps instead of overflowing: long (e.g. Spanish) labels stack on narrow sidebars and phones. */}
+          <div className="flex flex-wrap gap-2">
             {website && (
-              <Button asChild variant="outline" className={googleMapsUrl ? "" : "col-span-2"}>
+              <Button asChild variant="outline" className="h-auto min-h-10 min-w-0 flex-1 basis-[9.5rem] whitespace-normal py-2 text-center leading-tight">
                 <a href={website} target="_blank" rel="noopener noreferrer">
                   <Globe2 className="mr-2 h-4 w-4" /> {t("claims.directory.website")}
                 </a>
               </Button>
             )}
             {googleMapsUrl && (
-              <Button asChild variant="outline" className={website ? "" : "col-span-2"}>
+              <Button asChild variant="outline" className="h-auto min-h-10 min-w-0 flex-1 basis-[9.5rem] whitespace-normal py-2 text-center leading-tight">
                 <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer">
                   <MapPinned className="mr-2 h-4 w-4" /> {t("claims.directory.googleMaps")}
                 </a>
@@ -113,15 +114,15 @@ export default function DirectoryListingCard({
             ) : (
               <form onSubmit={notify.handleSubmit} className="mt-2 space-y-1.5">
                 <p className="text-xs text-muted-foreground">{t("claims.directory.notifyBody")}</p>
-                <div className="flex gap-2">
+                <div className="flex min-w-0 flex-wrap gap-2">
                   <Input
                     type="email"
                     autoComplete="email"
                     placeholder={t("claims.directory.notifyPlaceholder")}
-                    className="h-9"
+                    className="h-9 min-w-0 flex-1 basis-[11rem]"
                     {...notify.getFieldProps("email")}
                   />
-                  <Button type="submit" size="sm" variant="secondary" disabled={submitting} className="h-9 shrink-0">
+                  <Button type="submit" size="sm" variant="secondary" disabled={submitting} className="h-9 flex-1 basis-auto">
                     {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("claims.directory.notifyCta")}
                   </Button>
                 </div>

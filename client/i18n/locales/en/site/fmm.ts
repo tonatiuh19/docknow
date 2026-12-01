@@ -1,0 +1,131 @@
+export default {
+  wizardTitle: "Mexico FMM Concierge",
+  introEditing:
+    "Update passport-accurate crew details, then regenerate and download fresh documents.",
+  introDefault:
+    "We’ll fill your official Mexican FMM from your passport details. One form per person. You print, sign, and present it on arrival.",
+  officialReady: "Official FMM ready",
+  steps: {
+    scan: "Smart Verify (optional)",
+    crew: "FMM crew fields",
+    vessel: "Vessel & stay",
+    attest: "Attestation",
+    download: "Download official FMM",
+    kit: "Optional arrival kit",
+  },
+  status: {
+    draft: "In progress",
+    payment_pending: "Awaiting payment receipt",
+    manifest_ready: "Manifest ready",
+    submitted: "Submitted to INM",
+    authorized: "Authorization received",
+    fmm_ready: "FMM Ready",
+    expired: "Expired",
+  },
+  travelPurpose: {
+    turismo: "Turismo / Tourism",
+    tripulacion: "Tripulación / Crew",
+    negocios: "Negocios / Business",
+    transito: "Tránsito / Transit",
+    estudios: "Estudios / Studies",
+    otro: "Otro / Other",
+  },
+  scan: {
+    heading: "Smart Verify (optional) — scan passport or completed FMM",
+    body: "Upload a text-based PDF or passport with MRZ visible. Blank FMM templates cannot be parsed. You can skip and enter fields manually.",
+    fileLabel: "Passport or completed FMM file",
+    uploading: "Uploading…",
+    extracting: "Extracting fields…",
+    skip: "Skip scan — enter crew manually",
+  },
+  crew: {
+    heading: "FMM crew fields (as they appear on the passport)",
+    firstName: "1. Nombre(s) / First (& middle) name(s) *",
+    lastName: "2. Apellido(s) / Surname *",
+    nationality: "3. Nacionalidad / Nationality *",
+    dateOfBirth: "4. Fecha de Nacimiento / Date of birth *",
+    sex: "5. Sexo / Sex *",
+    select: "Select",
+    male: "Masculino / Male",
+    female: "Femenino / Female",
+    passport: "6. No. Pasaporte / Passport No. *",
+    residence: "7. País de Residencia / Country of Residence *",
+    role: "Role aboard",
+    roles: { captain: "Captain", crew: "Crew", passenger: "Passenger" },
+    hasImmigrationDoc: "I hold a Mexican immigration card / form (field 8)",
+    immigrationNumber:
+      "8. No. de Tarjeta o Forma Migratoria / Immigration Form or Card No. *",
+    remove: "Remove crew member",
+    complete: "Crew member complete",
+    add: "Add crew member",
+    fillTestData: "Fill test data (dev)",
+    incompleteHint:
+      "Complete every required crew field (passport-accurate) before continuing.",
+    continue: "Continue to vessel & stay",
+  },
+  vessel: {
+    heading: "Vessel & Mexico stay (maritime entry)",
+    entryLocked:
+      "9. Vía de internación locked to Marítima / Maritime for marina arrivals.",
+    name: "10. Nombre de la embarcación / Vessel name *",
+    registration: "11. Matrícula / Vessel registration *",
+    arrivalDate: "Arrival date *",
+    portOfEntry: "Port of entry",
+    destinationCity: "12. Ciudad de destino / Destination city *",
+    destinationState: "12. Entidad Federativa / Destination state *",
+    stayAddress: "13. Domicilio en México / Address during stay *",
+    travelPurpose: "Tipo de viaje / Travel purpose *",
+    travelPurposePlaceholder: "Select travel purpose",
+    incompleteHint:
+      "Fill vessel, destination, stay address, and travel purpose to continue.",
+    continue: "Continue to attestation",
+  },
+  attest: {
+    heading: "Legal attestation",
+    text: "I declare under penalty of perjury that all information I have provided here is correct and complete, and I am aware of the consequences of making false declarations to the authorities. I authorize DockNow to pre-fill the official Mexican FMM using this information for my use. I understand DockNow does not replace INM, and stamps/stay decisions are made only by Mexican immigration authorities.",
+    agree: "I agree and attest that the information is true.",
+    privacyBefore:
+      "Privacy: passport and FMM data are stored for this booking lifecycle, then removed or anonymized. See our",
+    privacyLink: "Privacy Policy",
+    incompleteHint: "Accept the legal attestation to continue to downloads.",
+    continue: "Continue to download official FMM",
+  },
+  download: {
+    body_one:
+      "Download one multi-page official FMM PDF ({{count}} person). Signature line is left blank — sign after printing. Stamp boxes stay empty for INM.",
+    body_other:
+      "Download one multi-page official FMM PDF ({{count}} people). Signature line is left blank — sign after printing. Stamp boxes stay empty for INM.",
+    incompleteHint:
+      "Complete crew, vessel, and attestation before downloading.",
+  },
+  kit: {
+    heading: "Optional arrival kit (complete before arrival)",
+    emailHeading: "Email kit to INM (you send; marina may assist)",
+    emailBody:
+      "Attach FMM PDF, optional manifest and Banjercito receipt. Send to:",
+    ready:
+      "Arrival documents are ready. Download anytime, or update crew to regenerate.",
+    viewPack: "View download pack",
+  },
+  packet: {
+    title: "Arrival documents ready",
+    body: "Your FMM data is already on file. Download the forms, or update crew details to regenerate fresh documents.",
+    vessel: "Vessel",
+    noRegistration: "No registration",
+    crew: "Crew",
+    people_one: "{{count}} person",
+    people_other: "{{count}} people",
+    downloads: "Downloads",
+    pages_one: "{{count}} page",
+    pages_other: "{{count}} pages",
+    emailHeading: "Email kit to INM",
+    emailBody:
+      "Attach FMM PDF (and optional manifest / receipt). You send; marina may assist.",
+    backToReservations: "Back to reservations",
+    update: "Update crew details & regenerate",
+  },
+  downloadPdf: "Download official FMM PDF",
+  downloadManifest: "Download INM manifest (.xls)",
+  manifestFile: "Manifest: {{filename}}",
+  payBanjercito: "Pay INM fee at Banjercito (optional)",
+} as const;

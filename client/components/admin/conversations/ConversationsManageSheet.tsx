@@ -108,12 +108,12 @@ function TemplateForm({ marinaId, template, onDone }: { marinaId: number; templa
         </div>
       </div>
       <div className="space-y-1.5">
-        <Label>English</Label>
+        <Label>{t("common.english")}</Label>
         <Textarea name="bodyEn" rows={4} value={formik.values.bodyEn} onChange={formik.handleChange} onFocus={() => setFocus("bodyEn")} />
         {formik.touched.bodyEn && formik.errors.bodyEn && <p className="text-xs text-destructive">{formik.errors.bodyEn}</p>}
       </div>
       <div className="space-y-1.5">
-        <Label>Español</Label>
+        <Label>{t("common.spanish")}</Label>
         <Textarea name="bodyEs" rows={4} value={formik.values.bodyEs} onChange={formik.handleChange} onFocus={() => setFocus("bodyEs")} />
         {formik.errors.bodyEs && <p className="text-xs text-destructive">{formik.errors.bodyEs}</p>}
       </div>
@@ -278,16 +278,16 @@ function SettingsForm({ marinaId }: { marinaId: number }) {
           <p className="text-sm font-semibold">{t("admin.conv.manage.arrivalTitle")}</p>
           <p className="text-xs text-muted-foreground">{t("admin.conv.manage.arrivalHint")}</p>
         </div>
-        {field("arrivalInstructionsEn", "English")}
-        {field("arrivalInstructionsEs", "Español")}
+        {field("arrivalInstructionsEn", t("common.english"))}
+        {field("arrivalInstructionsEs", t("common.spanish"))}
       </div>
       <div className="space-y-3">
         <div>
           <p className="text-sm font-semibold">{t("admin.conv.manage.awayTitle")}</p>
           <p className="text-xs text-muted-foreground">{t("admin.conv.manage.awayHint")}</p>
         </div>
-        {field("awayMessageEn", "English", 3)}
-        {field("awayMessageEs", "Español", 3)}
+        {field("awayMessageEn", t("common.english"), 3)}
+        {field("awayMessageEs", t("common.spanish"), 3)}
       </div>
       <div className="flex justify-end">
         <Button type="submit" disabled={saving}>

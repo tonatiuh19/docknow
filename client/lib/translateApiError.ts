@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import i18n from "@/i18n";
 
 /** Maps exact English API/thunk messages to errors.* locale slugs. */
 const ERROR_SLUG_BY_MESSAGE: Record<string, string> = {
@@ -108,5 +109,24 @@ export function translateApiError(
     return t(`errors.${slug}`);
   }
 
-  return t("common.errorGeneric");
+  // Thunk errors are already localized by toApiErrorMessage → localizeApiError: show them as they are
+  // (replacing them with a bare generic message would hide the reason).
+  return localizeApiError(trimmed);
+}
+
+/**
+ * Localize an API/thunk error for display, without needing a component `t`:
+ *  1. a stable API `code` with a translation (errors.codes.<code>),
+ *  2. a known English message (ERROR_SLUG_BY_MESSAGE),
+ *  3. in English: the message as is; in other languages: a generic localized sentence + the original
+ *     detail in parentheses (never an English-only message, never a lost detail).
+ */
+export function localizeApiError(message: string, code?: string | null): string {
+  const trimmed = String(message || "").trim();
+  if (code && i18n.exists(`errors.codes.${code}`)) return i18n.t(`errors.codes.${code}`);
+  const slug = ERROR_SLUG_BY_MESSAGE[trimmed];
+  if (slug && i18n.exists(`errors.${slug}`)) return i18n.t(`errors.${slug}`);
+  if (/session token/i.test(trimmed)) return i18n.t("errors.unauthorized");
+  if (!String(i18n.language || "en").startsWith("es")) return trimmed;
+  return trimmed ? `${i18n.t("errors.generic")} (${trimmed})` : i18n.t("errors.generic");
 }

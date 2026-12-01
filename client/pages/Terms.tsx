@@ -5,9 +5,11 @@ import Layout from "@/components/Layout";
 import MetaHelmet from "@/components/MetaHelmet";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchContentPage } from "@/store/slices/contentSlice";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 const Terms = () => {
   const dispatch = useAppDispatch();
+  const { t, appLocale } = useGuestLocale();
   const { pages, loading, error } = useAppSelector((state) => state.content);
   const page = pages["terms-of-service"];
 
@@ -17,11 +19,15 @@ const Terms = () => {
     }
   }, [dispatch, page]);
 
+  const isEs = appLocale === "es";
+  const pageTitle = (isEs && page?.title_es) || page?.title_en;
+  const pageContent = (isEs && page?.content_es) || page?.content_en || "";
+
   return (
     <Layout>
       <MetaHelmet
-        title="Terms of Service – DockNow"
-        description="Read DockNow's Terms of Service to understand the rules and guidelines for using our marina booking platform."
+        title={t("site.shell.legal.terms.metaTitle")}
+        description={t("site.shell.legal.terms.metaDescription")}
       />
 
       {/* Hero */}
@@ -37,16 +43,17 @@ const Terms = () => {
               <FileText className="w-7 h-7 text-primary" />
             </div>
             <h1 className="text-4xl font-bold text-foreground mb-3">
-              {page?.title_en ?? "Terms of Service"}
+              {pageTitle || t("site.shell.legal.terms.title")}
             </h1>
             {page?.updated_at && (
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <Clock className="w-4 h-4" />
-                Last updated:{" "}
-                {new Date(page.updated_at).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
+                {t("site.shell.legal.lastUpdated", {
+                  date: new Intl.DateTimeFormat(appLocale, {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                  }).format(new Date(page.updated_at)),
                 })}
               </p>
             )}
@@ -64,7 +71,7 @@ const Terms = () => {
 
         {error && !page && (
           <div className="text-center py-20 text-muted-foreground">
-            <p>Unable to load content. Please try again later.</p>
+            <p>{t("site.shell.legal.loadError")}</p>
           </div>
         )}
 
@@ -82,7 +89,7 @@ const Terms = () => {
               prose-li:text-muted-foreground
               prose-strong:text-foreground
               prose-a:text-primary hover:prose-a:underline"
-            dangerouslySetInnerHTML={{ __html: page.content_en }}
+            dangerouslySetInnerHTML={{ __html: pageContent }}
           />
         )}
       </section>

@@ -4,16 +4,32 @@ import { MapPin, Star, Anchor } from "lucide-react";
 import { Marina } from "@shared/api";
 import { displayRating, mapSnapshotAttribution, mapSnapshotsEnabled, snapshotTiles } from "@/lib/mapSnapshot";
 import "leaflet/dist/leaflet.css";
+import type { TFunction } from "i18next";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface MarinaMapProps {
   marinas: Marina[];
   userLocation?: [number, number] | null;
 }
 
-const generatePopupHTML = (marina: Marina): string => {
+const generatePopupHTML = (
+  marina: Marina,
+  t: TFunction,
+  appLocale: string,
+): string => {
   const shown = displayRating(marina);
-  const rating = shown ? `${shown.value}${shown.source === "google" ? " Google" : ""}` : "New";
-  const price = marina.price_per_day ?? "—";
+  const rating = shown
+    ? `${shown.value}${shown.source === "google" ? " Google" : ""}`
+    : t("site.discover.popup.new");
+  const price =
+    marina.price_per_day != null
+      ? new Intl.NumberFormat(appLocale, {
+          style: "currency",
+          currency: "USD",
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        }).format(Number(marina.price_per_day))
+      : "—";
   const isBookable = !marina.is_directory_only;
   const location = [marina.city, marina.state || marina.country]
     .filter(Boolean)
@@ -46,7 +62,7 @@ const generatePopupHTML = (marina: Marina): string => {
           isBookable
             ? `<!-- price badge -->
         <div style="position:absolute;top:10px;right:10px;background:rgba(2,6,23,0.72);backdrop-filter:blur(8px);color:#fff;font-size:12px;font-weight:700;padding:4px 9px;border-radius:20px;border:1px solid rgba(255,255,255,0.15)">
-          $${price}<span style="font-weight:400;opacity:0.7">/day</span>
+          ${price}<span style="font-weight:400;opacity:0.7">${t("site.discover.popup.perDay")}</span>
         </div>`
             : ""
         }
@@ -62,12 +78,12 @@ const generatePopupHTML = (marina: Marina): string => {
           <div style="display:flex;align-items:center;gap:5px">
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="#f97316"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
             <span style="font-size:13px;font-weight:600;color:#0f172a">${rating}</span>
-            <span style="font-size:12px;color:#94a3b8">${shown ? "rating" : ""}</span>
+            <span style="font-size:12px;color:#94a3b8">${shown ? t("site.discover.popup.rating") : ""}</span>
           </div>
-          <div style="font-size:12px;color:#64748b">${isBookable ? "Slip available" : "Directory listing"}</div>
+          <div style="font-size:12px;color:#64748b">${isBookable ? t("site.discover.popup.slipAvailable") : t("site.discover.popup.directoryListing")}</div>
         </div>
         <a href="/discover/${marina.slug}" style="display:block;background:linear-gradient(135deg,#0369a1,#0284c7);color:#fff;text-align:center;padding:10px 0;border-radius:9px;font-size:13px;font-weight:600;letter-spacing:0.01em;text-decoration:none;transition:opacity 0.15s">
-          Explore Marina &rarr;
+          ${t("site.discover.popup.explore")} &rarr;
         </a>
       </div>
     </div>
@@ -78,6 +94,12 @@ const MarinaMap: React.FC<MarinaMapProps> = ({ marinas, userLocation }) => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
+  const { t, appLocale } = useGuestLocale();
+  // Popups read the latest translator when opened, so a language switch applies without rebuilding markers.
+  const localeRef = useRef({ t, appLocale });
+  localeRef.current = { t, appLocale };
+  const popupFor = (marina: Marina) => () =>
+    generatePopupHTML(marina, localeRef.current.t, localeRef.current.appLocale);
 
   const getMapCenter = (): [number, number] => {
     if (marinas.length === 0) return [20.0, -100.0]; // Default to Gulf of Mexico
@@ -164,7 +186,7 @@ const MarinaMap: React.FC<MarinaMapProps> = ({ marinas, userLocation }) => {
             iconAnchor: [14, 14],
           });
           L.marker(userLocation, { icon: userIcon })
-            .bindPopup("<strong>You are here</strong>")
+            .bindPopup(() => `<strong>${localeRef.current.t("site.discover.popup.youAreHere")}</strong>`)
             .addTo(map);
         }
 
@@ -177,7 +199,7 @@ const MarinaMap: React.FC<MarinaMapProps> = ({ marinas, userLocation }) => {
               icon: marinaIcon,
             })
               .addTo(map)
-              .bindPopup(generatePopupHTML(marina), { maxWidth: 274 });
+              .bindPopup(popupFor(marina), { maxWidth: 274 });
 
             newMarkers.push(marker);
           });
@@ -249,7 +271,7 @@ const MarinaMap: React.FC<MarinaMapProps> = ({ marinas, userLocation }) => {
               icon: marinaIcon,
             })
               .addTo(mapInstanceRef.current)
-              .bindPopup(generatePopupHTML(marina), { maxWidth: 274 });
+              .bindPopup(popupFor(marina), { maxWidth: 274 });
 
             newMarkers.push(marker);
           });

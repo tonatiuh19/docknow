@@ -12,12 +12,14 @@ import { HelmetProvider } from "react-helmet-async";
 import { store } from "@/store";
 import AppRoutes from "./AppRoutes";
 import { isClerkEnabled } from "@/lib/clerk";
+import GuestLocaleSync from "@/components/GuestLocaleSync";
 import ClerkRouterProvider from "@/components/auth/ClerkRouterProvider";
 
 const queryClient = new QueryClient();
 
 const AppShell = () => (
   <BrowserRouter>
+    <GuestLocaleSync />
     {isClerkEnabled ? (
       <ClerkRouterProvider>
         <AppRoutes />

@@ -48,7 +48,7 @@ import SignInModal from "@/components/SignInModal";
 import MessageMarinaButton from "@/components/conversations/MessageMarinaButton";
 import DirectoryListingCard from "@/components/marina/DirectoryListingCard";
 import MapSnapshot from "@/components/marina/MapSnapshot";
-import { useAppLocale } from "@/i18n/useAppLocale";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 import BookingFlow from "@/components/BookingFlow";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -137,7 +137,21 @@ const FALLBACK_IMAGES = [
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const MarinaDetail: React.FC = () => {
-  const { t } = useAppLocale();
+  const { t, appLocale } = useGuestLocale();
+  /** Currency with a fixed number of decimals (mirrors the previous toFixed output). */
+  const money = (value: number, digits: 0 | 2) =>
+    new Intl.NumberFormat(appLocale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  const serviceLabel = (key: string, fallback?: string) =>
+    t(`site.marina.services.${key}.label`, { defaultValue: fallback ?? key });
+  const serviceDescription = (key: string, fallback?: string) =>
+    t(`site.marina.services.${key}.description`, {
+      defaultValue: fallback ?? "",
+    });
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -170,7 +184,8 @@ const MarinaDetail: React.FC = () => {
     return () => {
       dispatch(clearMarinaDetail());
     };
-  }, [slug, dispatch]);
+    // appLocale: refetch so amenity / business type names switch language.
+  }, [slug, dispatch, appLocale]);
 
   useEffect(() => {
     if (!marina?.id) return;
@@ -217,7 +232,7 @@ const MarinaDetail: React.FC = () => {
     if (navigator.share) {
       await navigator.share({
         title: marina?.name,
-        text: `Check out ${marina?.name} on DockNow`,
+        text: t("site.marina.shareText", { name: marina?.name }),
         url: window.location.href,
       });
     } else {
@@ -285,16 +300,16 @@ const MarinaDetail: React.FC = () => {
             <Anchor className="w-10 h-10 text-gray-400" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900 mb-2">
-            Marina not found
+            {t("site.marina.notFound.title")}
           </h1>
           <p className="text-gray-500 text-sm mb-6">
-            This marina doesn't exist or has been removed.
+            {t("site.marina.notFound.body")}
           </p>
           <button
             onClick={() => navigate("/discover")}
             className="px-6 py-3 rounded-xl bg-ocean-600 hover:bg-ocean-700 text-white font-semibold text-sm transition-colors"
           >
-            Browse Marinas
+            {t("site.marina.notFound.cta")}
           </button>
         </div>
       </div>
@@ -383,7 +398,9 @@ const MarinaDetail: React.FC = () => {
     : amenityList.slice(0, 10);
 
   const locationCity =
-    marina.city || (marina as any)?.location?.city || "Unknown city";
+    marina.city ||
+    (marina as any)?.location?.city ||
+    t("site.marina.unknownCity");
   const locationState = marina.state || (marina as any)?.location?.state || "";
   const locationCountry =
     marina.country || (marina as any)?.location?.country || "";
@@ -425,9 +442,14 @@ const MarinaDetail: React.FC = () => {
         title={`${marina.name} – ${locationSummary}`}
         description={
           marina.description ||
-          `Book at ${marina.name} in ${locationCity}. ${totalSlipsDisplay} slips from $${toNum(marina.price_per_day).toFixed(0)}/night.`
+          t("site.marina.meta.description", {
+            name: marina.name,
+            city: locationCity,
+            count: totalSlipsDisplay,
+            price: money(toNum(marina.price_per_day), 0),
+          })
         }
-        keywords={`${marina.name}, ${locationCity} marina, boat slip, dock rental`}
+        keywords={t("site.marina.meta.keywords", { name: marina.name, city: locationCity })}
         image={marinaImages[0]}
         url={typeof window !== "undefined" ? window.location.href : ""}
         type="website"
@@ -439,7 +461,7 @@ const MarinaDetail: React.FC = () => {
       <div className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link to="/" aria-label="DockNow home">
+            <Link to="/" aria-label={t("site.marina.nav.home")}>
               <DockNowLogo invert className="h-8 w-auto" />
             </Link>
 
@@ -449,7 +471,9 @@ const MarinaDetail: React.FC = () => {
             >
               <ArrowLeft className="h-4 w-4" />
               <span className="hidden sm:inline">
-                {showingFlow ? `Back to ${marina.name}` : "Back"}
+                {showingFlow
+                  ? t("site.marina.nav.backTo", { name: marina.name })
+                  : t("site.marina.nav.back")}
               </span>
             </button>
           </div>
@@ -462,7 +486,7 @@ const MarinaDetail: React.FC = () => {
               >
                 <Share2 className="h-4 w-4" />
                 <span className="hidden sm:inline underline hover:no-underline">
-                  Share
+                  {t("site.marina.nav.share")}
                 </span>
               </button>
               <button
@@ -473,7 +497,7 @@ const MarinaDetail: React.FC = () => {
                   className={`h-4 w-4 transition-colors ${isLiked ? "fill-red-500 text-red-500" : ""}`}
                 />
                 <span className="hidden sm:inline underline hover:no-underline">
-                  Save
+                  {t("site.marina.nav.save")}
                 </span>
               </button>
             </div>
@@ -500,7 +524,9 @@ const MarinaDetail: React.FC = () => {
                   ? selectedSlipDetails
                   : {
                       id: 0,
-                      slipNumber: hostAssignsSlip ? "Assigned by marina" : "N/A",
+                      slipNumber: hostAssignsSlip
+                        ? t("site.marina.booking.assignedByMarina")
+                        : t("site.marina.booking.notApplicable"),
                       length: 0,
                       width: 0,
                       depth: 0,
@@ -586,7 +612,7 @@ const MarinaDetail: React.FC = () => {
                           <div className="text-white text-center">
                             <Camera className="h-5 w-5 mx-auto mb-1" />
                             <span className="text-xs font-semibold">
-                              +{marinaImages.length - 5} more
+                              {t("site.marina.gallery.morePhotos", { count: marinaImages.length - 5 })}
                             </span>
                           </div>
                         </div>
@@ -604,7 +630,7 @@ const MarinaDetail: React.FC = () => {
               className="mt-3 flex items-center gap-2 text-xs font-semibold text-gray-700 border border-gray-300 rounded-lg px-4 py-2 hover:bg-gray-50 transition-colors"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              Show all photos
+              {t("site.marina.gallery.showAll")}
             </button>
             </>
             )}
@@ -614,7 +640,8 @@ const MarinaDetail: React.FC = () => {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-12 lg:gap-16">
               {/* ══════════════ LEFT column ══════════════ */}
-              <div className="lg:col-span-2 space-y-10">
+              {/* min-w-0: grid items otherwise grow to their widest content and push the page past the viewport. */}
+              <div className="min-w-0 lg:col-span-2 space-y-10">
                 {/* Title block */}
                 <motion.div
                   initial={{ opacity: 0, y: 16 }}
@@ -624,7 +651,7 @@ const MarinaDetail: React.FC = () => {
                   <div className="flex items-center gap-2 mb-3 flex-wrap">
                     {marina.is_featured && (
                       <Badge className="bg-gradient-to-r from-ocean-500 to-ocean-700 text-white text-xs px-3 py-1">
-                        <Award className="h-3 w-3 mr-1" /> Featured
+                        <Award className="h-3 w-3 mr-1" /> {t("site.marina.featured")}
                       </Badge>
                     )}
                     {(marina as any).business_type_name && (
@@ -647,7 +674,7 @@ const MarinaDetail: React.FC = () => {
                         <Star className="h-4 w-4 text-yellow-500 fill-current" />
                         {Number(marina.avg_rating).toFixed(1)}
                         <span className="font-normal text-gray-400 ml-0.5">
-                          ({marina.review_count} reviews)
+                          ({t("site.marina.reviews", { count: Number(marina.review_count) || 0 })})
                         </span>
                       </span>
                     )}
@@ -664,16 +691,21 @@ const MarinaDetail: React.FC = () => {
                         </span>
                       )}
                     </span>
+                    {/* Directory listings have no DockNow slips: "0 slips · 0 available" would misrepresent them. */}
+                    {!isDirectoryOnly && (
+                    <>
                     <span className="text-gray-300">·</span>
                     <span className="flex items-center gap-1">
                       <Anchor className="h-3.5 w-3.5 text-ocean-600" />
-                      {totalSlipsDisplay} slips
+                      {t("site.marina.slips", { count: totalSlipsDisplay })}
                     </span>
-                    {availableSlipsDisplay >= 0 && (
+                    </>
+                    )}
+                    {!isDirectoryOnly && availableSlipsDisplay >= 0 && (
                       <>
                         <span className="text-gray-300">·</span>
                         <span className="text-emerald-600 font-medium">
-                          {availableSlipsDisplay} available
+                          {t("site.marina.availableCount", { count: availableSlipsDisplay })}
                         </span>
                       </>
                     )}
@@ -689,7 +721,7 @@ const MarinaDetail: React.FC = () => {
                   transition={{ delay: 0.15 }}
                 >
                   <h2 className="text-xl font-bold text-gray-900 mb-4">
-                    About this marina
+                    {t("site.marina.about")}
                   </h2>
                   <p className="text-gray-600 leading-relaxed">
                     {marina.description}
@@ -707,7 +739,7 @@ const MarinaDetail: React.FC = () => {
                       transition={{ delay: 0.2 }}
                     >
                       <h2 className="text-xl font-bold text-gray-900 mb-5">
-                        Available services
+                        {t("site.marina.availableServices")}
                       </h2>
                       <div className="grid sm:grid-cols-2 gap-4">
                         {serviceTypePricing
@@ -728,14 +760,14 @@ const MarinaDetail: React.FC = () => {
                                 </div>
                                 <div>
                                   <p className="font-semibold text-gray-900">
-                                    {svcInfo?.label}
+                                    {serviceLabel(svcKey, svcInfo?.label)}
                                   </p>
                                   <p className="text-sm text-gray-500 mt-0.5">
-                                    {svcInfo?.description}
+                                    {serviceDescription(svcKey, svcInfo?.description)}
                                   </p>
                                   {price > 0 && (
                                     <p className="text-sm font-bold text-ocean-600 mt-1.5">
-                                      ${price.toFixed(0)} / night
+                                      {t("site.marina.pricePerNight", { price: money(price, 0) })}
                                     </p>
                                   )}
                                 </div>
@@ -757,7 +789,7 @@ const MarinaDetail: React.FC = () => {
                       transition={{ delay: 0.25 }}
                     >
                       <h2 className="text-xl font-bold text-gray-900 mb-6">
-                        What this place offers
+                        {t("site.marina.amenities.title")}
                       </h2>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         {displayedAmenities.map(
@@ -784,12 +816,12 @@ const MarinaDetail: React.FC = () => {
                         >
                           {showAllAmenities ? (
                             <>
-                              <ChevronUp className="h-4 w-4" /> Show less
+                              <ChevronUp className="h-4 w-4" /> {t("site.marina.amenities.showLess")}
                             </>
                           ) : (
                             <>
-                              <ChevronDown className="h-4 w-4" /> Show all{" "}
-                              {amenityList.length} amenities
+                              <ChevronDown className="h-4 w-4" />{" "}
+                              {t("site.marina.amenities.showAll", { count: amenityList.length })}
                             </>
                           )}
                         </button>
@@ -809,7 +841,7 @@ const MarinaDetail: React.FC = () => {
                       transition={{ delay: 0.3 }}
                     >
                       <h2 className="text-xl font-bold text-gray-900 mb-5">
-                        Vessel requirements
+                        {t("site.marina.vessel.title")}
                       </h2>
                       <div className="grid sm:grid-cols-2 gap-4">
                         {marina.max_boat_length_meters && (
@@ -817,7 +849,7 @@ const MarinaDetail: React.FC = () => {
                             <Ruler className="h-6 w-6 text-ocean-600 shrink-0" />
                             <div>
                               <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">
-                                Max length
+                                {t("site.marina.vessel.maxLength")}
                               </p>
                               <p className="font-bold text-gray-900 text-lg">
                                 {marina.max_boat_length_meters}m
@@ -830,7 +862,7 @@ const MarinaDetail: React.FC = () => {
                             <Waves className="h-6 w-6 text-ocean-600 shrink-0" />
                             <div>
                               <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">
-                                Max draft
+                                {t("site.marina.vessel.maxDraft")}
                               </p>
                               <p className="font-bold text-gray-900 text-lg">
                                 {marina.max_boat_draft_meters}m
@@ -851,7 +883,7 @@ const MarinaDetail: React.FC = () => {
                   transition={{ delay: 0.35 }}
                 >
                   <h2 className="text-xl font-bold text-gray-900 mb-2">
-                    Where you'll be
+                    {t("site.marina.whereYoullBe")}
                   </h2>
                   {marina.address && (
                     <p className="text-gray-800 font-medium text-sm mb-0.5">
@@ -874,14 +906,14 @@ const MarinaDetail: React.FC = () => {
                         height="100%"
                         style={{ border: 0 }}
                         loading="lazy"
-                        title="Marina location"
+                        title={t("site.marina.mapTitle")}
                       />
                     </div>
                   ) : (
                     <div className="h-72 rounded-2xl bg-gray-100 flex items-center justify-center border border-gray-200">
                       <div className="text-center text-gray-400">
                         <MapPin className="h-8 w-8 mx-auto mb-2" />
-                        <p className="text-sm">Map unavailable</p>
+                        <p className="text-sm">{t("site.marina.mapUnavailable")}</p>
                       </div>
                     </div>
                   )}
@@ -889,7 +921,7 @@ const MarinaDetail: React.FC = () => {
               </div>
 
               {/* ══════════════ RIGHT column – Booking widget ══════════════ */}
-              <div className="lg:col-span-1">
+              <div className="min-w-0 lg:col-span-1" id="booking-card">
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -918,10 +950,10 @@ const MarinaDetail: React.FC = () => {
                         <div className="flex items-baseline gap-2">
                           <span className="text-2xl font-bold text-gray-900">
                             {selectedServiceType && pricePerDayForService > 0
-                              ? `$${pricePerDayForService.toFixed(0)}`
-                              : `from $${basePriceDisplay.toFixed(0)}`}
+                              ? money(pricePerDayForService, 0)
+                              : t("site.marina.widget.fromPrice", { price: money(basePriceDisplay, 0) })}
                           </span>
-                          <span className="text-gray-500 text-sm">/ night</span>
+                          <span className="text-gray-500 text-sm">{t("site.marina.widget.perNight")}</span>
                         </div>
                         {marina.avg_rating && (
                           <div className="flex items-center gap-1 mt-1.5">
@@ -930,7 +962,7 @@ const MarinaDetail: React.FC = () => {
                               {Number(marina.avg_rating).toFixed(1)}
                             </span>
                             <span className="text-sm text-gray-400">
-                              · {marina.review_count} reviews
+                              · {t("site.marina.reviews", { count: Number(marina.review_count) || 0 })}
                             </span>
                           </div>
                         )}
@@ -941,7 +973,7 @@ const MarinaDetail: React.FC = () => {
                       {/* Service type selector */}
                       <div className="px-5 py-5">
                         <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3">
-                          Service type
+                          {t("site.marina.widget.serviceType")}
                         </p>
                         <div className="space-y-2">
                           {(
@@ -980,8 +1012,8 @@ const MarinaDetail: React.FC = () => {
                                   marina.price_per_day);
                             const priceLabel =
                               key === "slip" && minSlipPrice !== null
-                                ? `from $${toNum(displayPrice).toFixed(0)} /night`
-                                : `$${toNum(displayPrice).toFixed(0)} /night`;
+                                ? t("site.marina.widget.fromPerNight", { price: money(toNum(displayPrice), 0) })
+                                : t("site.marina.widget.pricePerNightShort", { price: money(toNum(displayPrice), 0) });
                             const isSelected = selectedServiceType === key;
 
                             return (
@@ -1007,14 +1039,14 @@ const MarinaDetail: React.FC = () => {
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-sm font-semibold text-gray-900">
-                                      {info.label}
+                                      {serviceLabel(key, info.label)}
                                     </span>
                                     <span className="text-xs font-bold text-gray-600 shrink-0">
                                       {priceLabel}
                                     </span>
                                   </div>
                                   <p className="text-xs text-gray-400 truncate">
-                                    {info.description}
+                                    {serviceDescription(key, info.description)}
                                   </p>
                                 </div>
                                 {isSelected && (
@@ -1041,9 +1073,9 @@ const MarinaDetail: React.FC = () => {
                             <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-3 px-2">
                               {selectedServiceType === "slip"
                                 ? hostAssignsSlip
-                                  ? "Select dates"
-                                  : "Select dates & slip"
-                                : "Select your dates"}
+                                  ? t("site.marina.widget.selectDates")
+                                  : t("site.marina.widget.selectDatesAndSlip")
+                                : t("site.marina.widget.selectYourDates")}
                             </p>
                             <BookingCalendar
                               marinaId={marina.id}
@@ -1075,17 +1107,16 @@ const MarinaDetail: React.FC = () => {
                                 {isPerFootPricing ? (
                                   <>
                                     <p className="text-gray-600">
-                                      Rate based on your boat length and stay
-                                      duration. Final price (+ IVA) is calculated
-                                      after you select your vessel.
+                                      {t("site.marina.widget.perFootNote")}
                                     </p>
                                     {pricingSettings?.electricity_rate_per_kwh ? (
                                       <p className="text-xs text-gray-500">
-                                        Electricity billed separately at $
-                                        {Number(
-                                          pricingSettings.electricity_rate_per_kwh,
-                                        ).toFixed(2)}
-                                        /kWh after your stay.
+                                        {t("site.marina.widget.electricityNote", {
+                                          rate: money(
+                                            Number(pricingSettings.electricity_rate_per_kwh),
+                                            2,
+                                          ),
+                                        })}
                                       </p>
                                     ) : null}
                                   </>
@@ -1093,31 +1124,29 @@ const MarinaDetail: React.FC = () => {
                                   <>
                                     <div className="flex justify-between text-gray-600">
                                       <span>
-                                        ${pricePerDayForService.toFixed(2)} ×{" "}
-                                        {bookingDuration}{" "}
-                                        {bookingDuration === 1 ? "night" : "nights"}
+                                        {t("site.marina.widget.priceTimesNights", {
+                                          price: money(pricePerDayForService, 2),
+                                          count: bookingDuration,
+                                        })}
                                       </span>
                                       <span>
-                                        $
-                                        {(
-                                          pricePerDayForService * bookingDuration
-                                        ).toFixed(2)}
+                                        {money(pricePerDayForService * bookingDuration, 2)}
                                       </span>
                                     </div>
                                     <div className="flex justify-between text-gray-600">
                                       <span className="flex items-center gap-1">
-                                        Service fee
+                                        {t("site.marina.widget.serviceFee")}
                                         <Info className="h-3.5 w-3.5 text-gray-400" />
                                       </span>
-                                      <span>${serviceFee.toFixed(2)}</span>
+                                      <span>{money(serviceFee, 2)}</span>
                                     </div>
                                   </>
                                 )}
                                 <Separator />
                                 {!isPerFootPricing && (
                                   <div className="flex justify-between font-bold text-base text-gray-900">
-                                    <span>Total</span>
-                                    <span>${finalTotal.toFixed(2)}</span>
+                                    <span>{t("site.marina.widget.total")}</span>
+                                    <span>{money(finalTotal, 2)}</span>
                                   </div>
                                 )}
                               </div>
@@ -1127,11 +1156,11 @@ const MarinaDetail: React.FC = () => {
                                 disabled={isCheckingAuth}
                                 className="w-full py-4 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 hover:from-ocean-700 hover:to-ocean-800 text-white font-bold text-base transition-all duration-200 hover:shadow-lg hover:shadow-ocean-600/25 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99]"
                               >
-                                {isCheckingAuth ? "Loading…" : "Reserve"}
+                                {isCheckingAuth ? t("site.marina.widget.loading") : t("site.marina.widget.reserve")}
                               </button>
 
                               <p className="text-xs text-center text-gray-500">
-                                You won't be charged yet
+                                {t("site.marina.widget.notChargedYet")}
                               </p>
                             </div>
                           </motion.div>
@@ -1143,7 +1172,7 @@ const MarinaDetail: React.FC = () => {
                         <div className="px-6 pb-5">
                           {!bookingDuration && (
                             <p className="text-xs text-center text-gray-500 py-2">
-                              Select your dates above to see pricing
+                              {t("site.marina.widget.selectDatesHint")}
                             </p>
                           )}
                           {bookingDuration > 0 &&
@@ -1151,7 +1180,7 @@ const MarinaDetail: React.FC = () => {
                             !selectedSlipDetails && (
                               <div className="flex items-center gap-2 text-sm text-amber-700 bg-amber-50 rounded-xl px-4 py-3 border border-amber-200">
                                 <Info className="h-4 w-4 shrink-0" />
-                                Choose an available slip above to continue
+                                {t("site.marina.widget.chooseSlipHint")}
                               </div>
                             )}
                         </div>
@@ -1160,20 +1189,21 @@ const MarinaDetail: React.FC = () => {
                       {!selectedServiceType && (
                         <div className="px-6 pb-5">
                           <p className="text-xs text-center text-gray-400 py-1">
-                            Select a service type above to get started
+                            {t("site.marina.widget.selectServiceHint")}
                           </p>
                         </div>
                       )}
                     </div>
                   )}
 
-                  {/* Trust badges */}
+                  {/* Trust badges: only true for marinas booked and paid through DockNow. */}
+                  {!isDirectoryOnly && (
                   <div className="space-y-2 px-1">
                     {(
                       [
-                        [Shield, "Payments secured by DockNow Protection"],
-                        [Check, "Free cancellation within 48 hours"],
-                        [Award, "DockNow verified marina"],
+                        [Shield, t("site.marina.trust.payments")],
+                        [Check, t("site.marina.trust.cancellation")],
+                        [Award, t("site.marina.trust.verified")],
                       ] as [React.ElementType, string][]
                     ).map(([Icon, text]) => (
                       <div
@@ -1185,6 +1215,7 @@ const MarinaDetail: React.FC = () => {
                       </div>
                     ))}
                   </div>
+                  )}
                   {!isDirectoryOnly && (
                     <MessageMarinaButton
                       marinaId={marina.id}
@@ -1198,21 +1229,33 @@ const MarinaDetail: React.FC = () => {
           </div>
 
           {/* ─── Mobile sticky bottom bar ─────────────────────────────── */}
+          {isDirectoryOnly ? (
+            /* Directory listing: no price / availability; jump to the contact + claim card. */
+            <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-center justify-between gap-3 border-t border-border bg-background px-4 py-3 safe-area-inset-bottom">
+              <p className="min-w-0 text-sm font-semibold leading-tight text-foreground">{t("claims.directory.notBookable")}</p>
+              <button
+                type="button"
+                onClick={() => document.getElementById("booking-card")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="shrink-0 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-md transition hover:bg-primary/90"
+              >
+                {t("claims.directory.seeOptions")}
+              </button>
+            </div>
+          ) : (
           <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-gray-200 px-4 py-3 flex items-center justify-between gap-4 safe-area-inset-bottom">
             <div>
               {canReserve ? (
                 <>
                   <p className="text-base font-bold text-gray-900">
-                    ${finalTotal.toFixed(2)}
+                    {money(finalTotal, 2)}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {bookingDuration}{" "}
-                    {bookingDuration === 1 ? "night" : "nights"}
+                    {t("site.marina.nights", { count: bookingDuration })}
                   </p>
                 </>
               ) : (
                 <p className="text-sm font-semibold text-gray-700">
-                  From ${basePriceDisplay.toFixed(0)} / night
+                  {t("site.marina.mobile.fromPerNight", { price: money(basePriceDisplay, 0) })}
                 </p>
               )}
             </div>
@@ -1228,12 +1271,13 @@ const MarinaDetail: React.FC = () => {
               }`}
             >
               {canReserve
-                ? "Reserve"
+                ? t("site.marina.widget.reserve")
                 : selectedServiceType
-                  ? "Select dates"
-                  : "Check availability"}
+                  ? t("site.marina.widget.selectDates")
+                  : t("site.marina.mobile.checkAvailability")}
             </button>
           </div>
+          )}
         </>
       )}
 
@@ -1258,6 +1302,7 @@ const MarinaDetail: React.FC = () => {
               </span>
               <button
                 onClick={() => setShowImageGallery(false)}
+                aria-label={t("site.marina.gallery.close")}
                 className="h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
               >
                 <X className="h-5 w-5" />
@@ -1272,6 +1317,7 @@ const MarinaDetail: React.FC = () => {
                     p > 0 ? p - 1 : marinaImages.length - 1,
                   )
                 }
+                aria-label={t("site.marina.gallery.previous")}
                 className="absolute left-4 h-12 w-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
               >
                 <ChevronLeft className="h-6 w-6" />
@@ -1291,6 +1337,7 @@ const MarinaDetail: React.FC = () => {
                 onClick={() =>
                   setCurrentImageIndex((p) => (p + 1) % marinaImages.length)
                 }
+                aria-label={t("site.marina.gallery.next")}
                 className="absolute right-4 h-12 w-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
               >
                 <ChevronRight className="h-6 w-6" />

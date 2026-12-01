@@ -52,6 +52,7 @@ export default {
     },
     columns: {
       id: "ID",
+      booking: "Booking",
       marina: "Marina",
       slip: "Slip",
       checkIn: "Check-in",

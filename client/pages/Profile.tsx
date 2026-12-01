@@ -39,14 +39,17 @@ import {
 } from "@/store/slices/profileSlice";
 import { parsePhoneNumber, CountryCode } from "libphonenumber-js";
 import { guestNeedsProfileCompletion } from "@shared/clerkAuth";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
+import type { TFunction } from "i18next";
 
-const validationSchema = Yup.object({
+const buildValidationSchema = (t: TFunction) =>
+  Yup.object({
   full_name: Yup.string()
-    .min(2, "Name must be at least 2 characters")
-    .max(255, "Name must be less than 255 characters")
-    .required("Full name is required"),
+    .min(2, t("site.account.profile.validation.nameMin"))
+    .max(255, t("site.account.profile.validation.nameMax"))
+    .required(t("site.account.profile.validation.nameRequired")),
   phone: Yup.string()
-    .test("is-valid-phone", "Please enter a valid phone number", (value) => {
+    .test("is-valid-phone", t("site.account.profile.validation.phoneInvalid"), (value) => {
       if (!value) return true; // Phone is optional
       try {
         const phoneNumber = parsePhoneNumber(value);
@@ -57,13 +60,15 @@ const validationSchema = Yup.object({
     })
     .nullable(),
   date_of_birth: Yup.date()
-    .max(new Date(), "Date of birth cannot be in the future")
+    .max(new Date(), t("site.account.profile.validation.dobFuture"))
     .nullable(),
   general_notifications: Yup.boolean(),
   marketing_notifications: Yup.boolean(),
 });
 
 const Profile = () => {
+  const { t, appLocale } = useGuestLocale();
+  const validationSchema = React.useMemo(() => buildValidationSchema(t), [t]);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
@@ -189,7 +194,7 @@ const Profile = () => {
 
   const formatDate = (dateString: string) => {
     if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString(undefined, {
+    return new Date(dateString).toLocaleDateString(appLocale, {
       year: "numeric",
       month: "long",
       day: "numeric",
@@ -200,8 +205,8 @@ const Profile = () => {
     return (
       <Layout>
         <MetaHelmet
-          title="Profile Settings - DockNow"
-          description="Update your profile information"
+          title={t("site.account.profile.metaTitle")}
+          description={t("site.account.profile.metaDescriptionShort")}
           noindex
         />
         <ProfilePageSkeleton />
@@ -212,9 +217,9 @@ const Profile = () => {
   return (
     <Layout>
       <MetaHelmet
-        title="Profile Settings - DockNow"
-        description="Update your profile information, manage notifications, and customize your DockNow experience."
-        keywords="profile, settings, account, notifications, user preferences"
+        title={t("site.account.profile.metaTitle")}
+        description={t("site.account.profile.metaDescription")}
+        keywords={t("site.account.profile.metaKeywords")}
         url={typeof window !== "undefined" ? window.location.href : ""}
         type="website"
         noindex={true}
@@ -241,7 +246,7 @@ const Profile = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className="text-4xl md:text-5xl font-bold mb-4 text-white"
               >
-                Profile Settings
+                {t("site.account.profile.title")}
               </motion.h1>
               <motion.p
                 initial={{ opacity: 0, y: 20 }}
@@ -249,7 +254,7 @@ const Profile = () => {
                 transition={{ delay: 0.1 }}
                 className="text-xl text-ocean-100/80 max-w-2xl mx-auto"
               >
-                Manage your account information and preferences.
+                {t("site.account.profile.subtitle")}
               </motion.p>
             </div>
           </div>
@@ -265,8 +270,7 @@ const Profile = () => {
               <Alert className="mb-8 border-primary/20 bg-primary/5">
                 <AlertCircle className="h-4 w-4 text-primary" />
                 <AlertDescription className="text-foreground">
-                  Complete your phone, date of birth, and country to finish setting up
-                  your account for booking.
+                  {t("site.account.profile.completeBanner")}
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -281,7 +285,7 @@ const Profile = () => {
                 <Alert className="border-green-200 bg-green-50">
                   <CheckCircle className="h-4 w-4 text-green-600" />
                   <AlertDescription className="text-green-800">
-                    Your profile has been updated successfully!
+                    {t("site.account.profile.updateSuccess")}
                   </AlertDescription>
                 </Alert>
               </motion.div>
@@ -305,7 +309,7 @@ const Profile = () => {
                     onClick={() => dispatch(clearError())}
                     className="ml-2 h-6 text-red-600 hover:text-red-700"
                   >
-                    Dismiss
+                    {t("site.account.profile.dismiss")}
                   </Button>
                 </Alert>
               </motion.div>
@@ -319,7 +323,7 @@ const Profile = () => {
                     <div className="w-10 h-10 bg-ocean-100 rounded-xl flex items-center justify-center">
                       <User className="w-5 h-5 text-ocean-600" />
                     </div>
-                    Profile Information
+                    {t("site.account.profile.infoTitle")}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-8 space-y-6">
@@ -330,7 +334,7 @@ const Profile = () => {
                         {formik.values.profile_image_url ? (
                           <img
                             src={formik.values.profile_image_url}
-                            alt="Profile"
+                            alt={t("site.account.profile.photoAlt")}
                             className="w-full h-full object-cover"
                           />
                         ) : (
@@ -342,6 +346,7 @@ const Profile = () => {
                         variant="outline"
                         className="absolute -bottom-2 -right-2 rounded-full w-8 h-8 p-0 border-white shadow-md"
                         type="button"
+                        aria-label={t("site.account.profile.changePhoto")}
                       >
                         <Camera className="w-4 h-4" />
                       </Button>
@@ -366,7 +371,7 @@ const Profile = () => {
                         htmlFor="full_name"
                         className="text-sm font-semibold text-navy-700"
                       >
-                        Full Name *
+                        {t("site.account.profile.fullNameLabel")}
                       </Label>
                       <Input
                         id="full_name"
@@ -380,7 +385,7 @@ const Profile = () => {
                             ? "border-red-300"
                             : "border-navy-200"
                         }`}
-                        placeholder="Enter your full name"
+                        placeholder={t("site.account.profile.fullNamePlaceholder")}
                       />
                       {formik.touched.full_name && formik.errors.full_name && (
                         <p className="text-sm text-red-600">
@@ -395,7 +400,7 @@ const Profile = () => {
                         htmlFor="date_of_birth"
                         className="text-sm font-semibold text-navy-700"
                       >
-                        Date of Birth
+                        {t("site.account.profile.dobLabel")}
                       </Label>
                       <DateOfBirthInput
                         value={formatDateForDisplay(
@@ -419,12 +424,12 @@ const Profile = () => {
                       htmlFor="phone"
                       className="text-sm font-semibold text-navy-700"
                     >
-                      Phone Number
+                      {t("site.account.profile.phoneLabel")}
                     </Label>
                     <CustomPhoneInput
                       value={formik.values.phone}
                       onChange={handlePhoneChange}
-                      placeholder="Enter your phone number"
+                      placeholder={t("site.account.profile.phonePlaceholder")}
                       defaultCountry={
                         (formik.values.country_code as CountryCode) || "US"
                       }
@@ -443,7 +448,7 @@ const Profile = () => {
                       htmlFor="country"
                       className="text-sm font-semibold text-navy-700"
                     >
-                      Country
+                      {t("site.account.profile.countryLabel")}
                     </Label>
                     <CountrySelector
                       value={formik.values.country_code}
@@ -460,7 +465,7 @@ const Profile = () => {
                     <div className="w-10 h-10 bg-ocean-100 rounded-xl flex items-center justify-center">
                       <Bell className="w-5 h-5 text-ocean-600" />
                     </div>
-                    Notification Preferences
+                    {t("site.account.profile.notificationsTitle")}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-8 space-y-6">
@@ -469,11 +474,10 @@ const Profile = () => {
                       <Bell className="w-5 h-5 text-navy-600" />
                       <div>
                         <h4 className="font-semibold text-navy-900">
-                          General Notifications
+                          {t("site.account.profile.generalTitle")}
                         </h4>
                         <p className="text-sm text-navy-500">
-                          Booking confirmations, cancellations, and important
-                          updates
+                          {t("site.account.profile.generalBody")}
                         </p>
                       </div>
                     </div>
@@ -490,11 +494,10 @@ const Profile = () => {
                       <Globe className="w-5 h-5 text-navy-600" />
                       <div>
                         <h4 className="font-semibold text-navy-900">
-                          Marketing Notifications
+                          {t("site.account.profile.marketingTitle")}
                         </h4>
                         <p className="text-sm text-navy-500">
-                          Special offers, new features, and marina
-                          recommendations
+                          {t("site.account.profile.marketingBody")}
                         </p>
                       </div>
                     </div>
@@ -518,12 +521,12 @@ const Profile = () => {
                   {isUpdating ? (
                     <>
                       <Loader2 className="w-5 h-5 mr-3 animate-spin" />
-                      Updating Profile...
+                      {t("site.account.profile.updating")}
                     </>
                   ) : (
                     <>
                       <Save className="w-5 h-5 mr-3" />
-                      Save Changes
+                      {t("site.account.profile.save")}
                     </>
                   )}
                 </Button>

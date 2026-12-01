@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft,
@@ -98,7 +98,6 @@ import {
 import PreCheckoutStepsForm from "@/components/PreCheckoutStepsForm";
 import { resetFmmConcierge } from "@/store/slices/fmmConciergeSlice";
 import {
-  formatLocalDate,
   parseLocalDate,
   scrollToSelector,
 } from "@/lib/utils";
@@ -129,6 +128,7 @@ const StripeForm: React.FC<{
   onError: (msg: string) => void;
   onProcessing: (p: boolean) => void;
 }> = ({ totalCost, onSuccess, onError, onProcessing }) => {
+  const { t, formatDashboardCurrencyPrecise } = useGuestLocale();
   const stripe = useStripe();
   const elements = useElements();
   const [ready, setReady] = useState(false);
@@ -143,7 +143,7 @@ const StripeForm: React.FC<{
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!stripe || !elements || !ready) {
-      onError("Payment system not ready. Please wait a moment.");
+      onError(t("site.booking.errors.paymentNotReady"));
       return;
     }
     setProcessing(true);
@@ -163,7 +163,7 @@ const StripeForm: React.FC<{
         });
         setProcessing(false);
         onProcessing(false);
-        onError(error.message ?? "Payment failed.");
+        onError(error.message ?? t("site.booking.errors.paymentFailed"));
         return;
       }
       if (paymentIntent?.status === "succeeded") {
@@ -180,14 +180,14 @@ const StripeForm: React.FC<{
       });
       setProcessing(false);
       onProcessing(false);
-      onError("Payment not completed yet. Please try again.");
+      onError(t("site.booking.errors.paymentIncomplete"));
     } catch (err: any) {
       logger.error("[BookingFlow][StripeForm] confirmPayment:throw", {
         message: err?.message,
       });
       setProcessing(false);
       onProcessing(false);
-      onError(err.message ?? "Unexpected error.");
+      onError(err.message ?? t("site.booking.errors.unexpected"));
     }
   };
 
@@ -204,17 +204,19 @@ const StripeForm: React.FC<{
         {processing ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Processing…
+            {t("site.booking.payment.processing")}
           </>
         ) : !ready ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Loading…
+            {t("site.booking.payment.loading")}
           </>
         ) : (
           <>
             <Lock className="h-4 w-4" />
-            Pay ${totalCost.toFixed(2)} securely
+            {t("site.booking.payment.payNow", {
+              amount: formatDashboardCurrencyPrecise(totalCost, BOOKING_CHARGE_CURRENCY),
+            })}
           </>
         )}
       </button>
@@ -227,6 +229,7 @@ const SetupPaymentMethodForm: React.FC<{
   onError: (msg: string) => void;
   onProcessing: (p: boolean) => void;
 }> = ({ onSuccess, onError, onProcessing }) => {
+  const { t } = useGuestLocale();
   const stripe = useStripe();
   const elements = useElements();
   const [ready, setReady] = useState(false);
@@ -241,7 +244,7 @@ const SetupPaymentMethodForm: React.FC<{
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!stripe || !elements || !ready) {
-      onError("Payment form not ready. Please wait a moment.");
+      onError(t("site.booking.errors.formNotReady"));
       return;
     }
 
@@ -257,7 +260,7 @@ const SetupPaymentMethodForm: React.FC<{
       onProcessing(false);
 
       if (error) {
-        onError(error.message ?? "Failed to save payment method");
+        onError(error.message ?? t("site.booking.errors.saveMethodFailed"));
         return;
       }
 
@@ -267,7 +270,9 @@ const SetupPaymentMethodForm: React.FC<{
     } catch (err: any) {
       setProcessing(false);
       onProcessing(false);
-      onError(err.message ?? "Unexpected error while saving payment method");
+      onError(
+        err.message ?? t("site.booking.errors.saveMethodUnexpected"),
+      );
     }
   };
 
@@ -284,12 +289,12 @@ const SetupPaymentMethodForm: React.FC<{
         {processing ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Saving method…
+            {t("site.booking.payment.savingMethod")}
           </>
         ) : (
           <>
             <Lock className="h-4 w-4" />
-            Save payment method
+            {t("site.booking.payment.saveMethod")}
           </>
         )}
       </button>
@@ -305,17 +310,38 @@ const SVC_ICON: Record<BookingServiceType, React.ReactNode> = {
   shipyard_maintenance: <Wrench className="h-4 w-4" />,
 };
 
-const STEP_LABELS: Record<FlowStep, string> = {
-  boat: "Your Vessel",
-  "pre-checkout": "Details",
-  payment: "Payment",
-  result: "Confirmed",
+/** i18n keys for the step indicator (resolved with t() at render). */
+const STEP_LABEL_KEYS: Record<FlowStep, string> = {
+  boat: "site.booking.steps.boat",
+  "pre-checkout": "site.booking.steps.preCheckout",
+  payment: "site.booking.steps.payment",
+  result: "site.booking.steps.result",
 };
 
-const fmtDate = (iso: string | null) => formatLocalDate(iso);
+/**
+ * Booking amounts (quote, payment intent, setup flow) are charged in USD by the
+ * API (`currency: "usd"`), independent of the marina's display currency_code.
+ */
+const BOOKING_CHARGE_CURRENCY = "USD";
 
-const fmtShort = (iso: string | null) =>
-  formatLocalDate(iso, { month: "short", day: "numeric" });
+/** Same output as formatLocalDate, but in the guest's language. */
+const formatLocalDateIn = (
+  iso: string | null,
+  appLocale: string,
+  options: Intl.DateTimeFormatOptions = {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  },
+) => {
+  if (!iso) return "—";
+  const date = parseLocalDate(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(
+    appLocale === "es" ? "es-MX" : "en-US",
+    options,
+  );
+};
 
 const getNights = (checkIn: string | null, checkOut: string | null) => {
   if (!checkIn || !checkOut) return 0;
@@ -351,7 +377,12 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
   user,
   onBack,
 }) => {
-  const { t } = useTranslation();
+  const { t, appLocale, formatDashboardCurrencyPrecise } = useGuestLocale();
+  const fmtDate = (iso: string | null) => formatLocalDateIn(iso, appLocale);
+  const fmtShort = (iso: string | null) =>
+    formatLocalDateIn(iso, appLocale, { month: "short", day: "numeric" });
+  const fmtMoney = (value: number | null | undefined) =>
+    formatDashboardCurrencyPrecise(value, BOOKING_CHARGE_CURRENCY);
   const dispatch = useAppDispatch();
   const {
     boats,
@@ -382,7 +413,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
   const displayServiceFee = quote?.serviceFee ?? serviceFee;
   const displaySubtotal = quote?.marinaSubtotal ?? totalCost - serviceFee;
   const displayTax = quote?.taxAmount ?? 0;
-  const displayTaxLabel = quote?.taxLabel ?? pricingSettings?.tax_label ?? "Tax";
+  const displayTaxLabel = quote?.taxLabel ?? pricingSettings?.tax_label ?? t("site.booking.price.tax");
   const unitPrice = quote?.pricePerDay ?? toNumber(slip?.pricePerDay ?? marina?.price_per_day ?? 0);
   const electricityNote =
     pricingSettings?.electricity_billing_mode &&
@@ -428,6 +459,13 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
   const [dimWidth, setDimWidth] = useState("");
   const [dimDraft, setDimDraft] = useState("");
   const [savingDimensions, setSavingDimensions] = useState(false);
+  /**
+   * The exact "charged but not confirmed" message dispatched to paymentError, so the
+   * result screen can detect it without matching English text.
+   */
+  const [chargedUnconfirmedError, setChargedUnconfirmedError] = useState<
+    string | null
+  >(null);
 
   const emptyBoat = {
     boat_name: "",
@@ -534,7 +572,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
 
   const continueFromPreCheckout = () => {
     if (!preCheckoutComplete()) {
-      setValidationError("Please fill in all required fields.");
+      setValidationError(t("site.booking.errors.requiredFields"));
       return;
     }
     setValidationError(null);
@@ -598,7 +636,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
       setNewBoat(emptyBoat);
       setValidationError(null);
     } else {
-      setValidationError("Could not save this boat. Please try again.");
+      setValidationError(t("site.booking.errors.saveBoat"));
     }
   };
 
@@ -643,9 +681,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
       setChargingSavedMethod(false);
       setResultOutcome("failure");
       dispatch(
-        setPaymentError(
-          "Payment succeeded but the reservation is missing. Contact support.",
-        ),
+        setPaymentError(t("site.booking.errors.missingReservation")),
       );
       setStep("result");
       return;
@@ -692,13 +728,11 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
       });
       setChargingSavedMethod(false);
       setResultOutcome("failure");
-      dispatch(
-        setPaymentError(
-          "Payment succeeded but the reservation could not be confirmed. Do not pay again — contact support with booking #" +
-            resolvedBookingId +
-            ".",
-        ),
-      );
+      const chargedUnconfirmedMessage = t("site.booking.errors.confirmFailed", {
+        bookingId: resolvedBookingId,
+      });
+      setChargedUnconfirmedError(chargedUnconfirmedMessage);
+      dispatch(setPaymentError(chargedUnconfirmedMessage));
       setStep("result");
     }
   };
@@ -781,6 +815,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
     scrollToSelector("#booking-flow-validation-error");
   }, [validationError, step]);
 
+  const isChargedUnconfirmed =
+    !!paymentError && paymentError === chargedUnconfirmedError;
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div
@@ -817,7 +854,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                             : "text-gray-400"
                       }`}
                     >
-                      {STEP_LABELS[s]}
+                      {t(STEP_LABEL_KEYS[s])}
                     </span>
                   </div>
                   {i < steps.length - 1 && (
@@ -869,6 +906,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         idx === 0 ? summaryImages.length - 1 : idx - 1,
                       )
                     }
+                    aria-label={t("site.booking.summary.previousImage")}
                     className="absolute top-2 right-9 z-20 h-6 w-6 rounded-full bg-black/30 text-white hover:bg-black/45 flex items-center justify-center"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
@@ -880,6 +918,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         idx === summaryImages.length - 1 ? 0 : idx + 1,
                       )
                     }
+                    aria-label={t("site.booking.summary.nextImage")}
                     className="absolute top-2 right-2 z-20 h-6 w-6 rounded-full bg-black/30 text-white hover:bg-black/45 flex items-center justify-center"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -891,6 +930,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         key={`summary-dot-${idx}`}
                         type="button"
                         onClick={() => setSummaryImageIndex(idx)}
+                        aria-label={t("site.booking.summary.goToImage", {
+                          index: idx + 1,
+                        })}
                         className={`h-1.5 rounded-full transition-all ${idx === summaryImageIndex ? "w-4 bg-white" : "w-1.5 bg-white/65"}`}
                       />
                     ))}
@@ -903,7 +945,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                 <div className="flex items-center gap-1.5 mb-1">
                   <span className="flex items-center gap-1 text-white/70 text-[10px] font-semibold uppercase tracking-wider">
                     {SVC_ICON[serviceType]}
-                    {BOOKING_SERVICE_TYPES[serviceType]?.label}
+                    {t(`site.booking.serviceTypes.${serviceType}`, {
+                      defaultValue: BOOKING_SERVICE_TYPES[serviceType]?.label,
+                    })}
                   </span>
                 </div>
                 <p className="text-white font-bold text-sm line-clamp-1">
@@ -922,8 +966,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
               {/* Date range */}
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  ["Check-in", fmtShort(dateRange.checkIn)],
-                  ["Check-out", fmtShort(dateRange.checkOut)],
+                  [t("site.booking.summary.checkIn"), fmtShort(dateRange.checkIn)],
+                  [t("site.booking.summary.checkOut"), fmtShort(dateRange.checkOut)],
                 ].map(([lbl, val]) => (
                   <div
                     key={lbl}
@@ -940,14 +984,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                 <div className="flex items-center gap-2">
                   <Clock className="h-3.5 w-3.5 text-gray-400" />
                   <span className="text-gray-600 text-sm">
-                    {nights} {nights === 1 ? "night" : "nights"}
+                    {t("site.booking.summary.nights", { count: nights })}
                   </span>
                 </div>
                 {slip?.slipNumber && slip.slipNumber !== "N/A" && (
                   <div className="flex items-center gap-1.5">
                     <Anchor className="h-3.5 w-3.5 text-gray-400" />
                     <span className="text-gray-600 text-sm">
-                      Slip {slip.slipNumber}
+                      {t("site.booking.summary.slip", { slip: slip.slipNumber })}
                     </span>
                   </div>
                 )}
@@ -983,7 +1027,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
               {/* Price breakdown */}
               <div className="space-y-2 pt-2 border-t border-gray-100">
                 {quoteLoading && isDynamicPricing ? (
-                  <p className="text-xs text-gray-500">Calculating rate…</p>
+                  <p className="text-xs text-gray-500">
+                    {t("site.booking.price.calculating")}
+                  </p>
                 ) : quoteError && isDynamicPricing ? (
                   <p className="text-xs text-destructive">{quoteError}</p>
                 ) : (
@@ -992,40 +1038,49 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       <>
                         <div className="flex justify-between text-sm text-gray-600">
                           <span>
-                            {quote.lengthFeet} ft × ${quote.ratePerFootUsd?.toFixed(2)}/ft ×{" "}
-                            {nights} nights
+                            {t("site.booking.price.perFootLine", {
+                              length: quote.lengthFeet,
+                              rate: fmtMoney(quote.ratePerFootUsd),
+                              count: nights,
+                            })}
                           </span>
-                          <span>${displaySubtotal.toFixed(2)}</span>
+                          <span>{fmtMoney(displaySubtotal)}</span>
                         </div>
                         {displayTax > 0 && (
                           <div className="flex justify-between text-sm text-gray-600">
                             <span>
-                              {displayTaxLabel} ({((quote.taxRate ?? 0) * 100).toFixed(0)}%)
+                              {t("site.booking.price.taxLine", {
+                                label: displayTaxLabel,
+                                rate: ((quote.taxRate ?? 0) * 100).toFixed(0),
+                              })}
                             </span>
-                            <span>${displayTax.toFixed(2)}</span>
+                            <span>{fmtMoney(displayTax)}</span>
                           </div>
                         )}
                       </>
                     ) : (
                       <div className="flex justify-between text-sm text-gray-600">
                         <span>
-                          ${unitPrice.toFixed(2)} × {nights} nights
+                          {t("site.booking.price.nightlyLine", {
+                            price: fmtMoney(unitPrice),
+                            count: nights,
+                          })}
                         </span>
-                        <span>${displaySubtotal.toFixed(2)}</span>
+                        <span>{fmtMoney(displaySubtotal)}</span>
                       </div>
                     )}
                     {displayServiceFee > 0 && (
                       <div className="flex justify-between text-sm text-gray-600">
-                        <span>Service fee (10%)</span>
-                        <span>${displayServiceFee.toFixed(2)}</span>
+                        <span>{t("site.booking.price.serviceFee", { rate: 10 })}</span>
+                        <span>{fmtMoney(displayServiceFee)}</span>
                       </div>
                     )}
                     {electricityNote && (
                       <p className="text-xs text-gray-500">{electricityNote}</p>
                     )}
                     <div className="flex justify-between font-bold text-gray-900 text-base pt-2 border-t border-gray-100">
-                      <span>Total</span>
-                      <span>${displayTotal.toFixed(2)}</span>
+                      <span>{t("site.booking.price.total")}</span>
+                      <span>{fmtMoney(displayTotal)}</span>
                     </div>
                   </>
                 )}
@@ -1035,9 +1090,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
               <div className="space-y-2 pt-2 border-t border-gray-100">
                 {(
                   [
-                    [Shield, "Secure payment via DockNow secure checkout"],
-                    [Star, "Free cancellation up to 48h before"],
-                    [Sparkles, "Instant booking confirmation"],
+                    [Shield, t("site.booking.trust.securePayment")],
+                    [Star, t("site.booking.trust.freeCancellation")],
+                    [Sparkles, t("site.booking.trust.instantConfirmation")],
                   ] as const
                 ).map(([Icon, text]) => (
                   <div key={text} className="flex items-center gap-2">
@@ -1065,12 +1120,12 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
               >
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">
-                    Select your vessel
+                    {t("site.booking.boat.title")}
                   </h2>
                   <p className="text-gray-500 text-sm mt-1">
                     {serviceType === "slip"
-                      ? "Only vessels that fit the slip dimensions are shown."
-                      : "Choose the vessel you'll be bringing."}
+                      ? t("site.booking.boat.subtitleSlip")
+                      : t("site.booking.boat.subtitleOther")}
                   </p>
                 </div>
 
@@ -1138,12 +1193,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                                   ? formatFeetFromMeters(boat.width_meters)
                                   : `${boat.width_meters}m`}{" "}
                                 ·{" "}
-                                {boat.draft_meters}m draft
+                                {t("site.booking.boat.draftSuffix", {
+                                  value: boat.draft_meters,
+                                })}
                               </p>
                             </div>
                             {!fits ? (
                               <Badge className="bg-red-100 text-red-600 border-0 shrink-0">
-                                Too large
+                                {t("site.booking.boat.tooLarge")}
                               </Badge>
                             ) : selected ? (
                               <div className="h-8 w-8 rounded-full bg-ocean-600 flex items-center justify-center shrink-0">
@@ -1215,7 +1272,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       }}
                     >
                       {savingDimensions
-                        ? "Saving…"
+                        ? t("site.booking.boat.saving")
                         : t("pricing.saveDimensions")}
                     </Button>
                   </div>
@@ -1230,13 +1287,13 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                     className="space-y-4 rounded-2xl border border-gray-200 bg-gray-50 p-6"
                   >
                     <h3 className="font-semibold text-gray-900 text-lg">
-                      Add a new vessel
+                      {t("site.booking.boat.addTitle")}
                     </h3>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="sm:col-span-2">
                         <Label className="text-xs font-semibold text-gray-700 mb-1.5 block">
-                          Vessel name <span className="text-red-500">*</span>
+                          {t("site.booking.boat.name")} <span className="text-red-500">*</span>
                         </Label>
                         <Input
                           value={newBoat.boat_name}
@@ -1246,14 +1303,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                               boat_name: e.target.value,
                             })
                           }
-                          placeholder="e.g., Sea Explorer"
+                          placeholder={t("site.booking.boat.namePlaceholder")}
                           required
                           className="rounded-xl border-gray-200"
                         />
                       </div>
                       <div>
                         <Label className="text-xs font-semibold text-gray-700 mb-1.5 block">
-                          Vessel type <span className="text-red-500">*</span>
+                          {t("site.booking.boat.type")} <span className="text-red-500">*</span>
                         </Label>
                         <Select
                           value={newBoat.boat_type_id}
@@ -1263,7 +1320,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           required
                         >
                           <SelectTrigger className="rounded-xl border-gray-200">
-                            <SelectValue placeholder="Select type" />
+                            <SelectValue
+                              placeholder={t("site.booking.boat.typePlaceholder")}
+                            />
                           </SelectTrigger>
                           <SelectContent>
                             {filteredBoatTypes.map((t) => (
@@ -1276,7 +1335,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       </div>
                       <div>
                         <Label className="text-xs font-semibold text-gray-700 mb-1.5 block">
-                          Year
+                          {t("site.booking.boat.year")}
                         </Label>
                         <Input
                           type="number"
@@ -1286,13 +1345,13 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           onChange={(e) =>
                             setNewBoat({ ...newBoat, year: e.target.value })
                           }
-                          placeholder="e.g., 2020"
+                          placeholder={t("site.booking.boat.yearPlaceholder")}
                           className="rounded-xl border-gray-200"
                         />
                       </div>
                       <div>
                         <Label className="text-xs font-semibold text-gray-700 mb-1.5 block">
-                          Manufacturer
+                          {t("site.booking.boat.manufacturer")}
                         </Label>
                         <Input
                           value={newBoat.manufacturer}
@@ -1302,20 +1361,20 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                               manufacturer: e.target.value,
                             })
                           }
-                          placeholder="e.g., Beneteau"
+                          placeholder={t("site.booking.boat.manufacturerPlaceholder")}
                           className="rounded-xl border-gray-200"
                         />
                       </div>
                       <div>
                         <Label className="text-xs font-semibold text-gray-700 mb-1.5 block">
-                          Model
+                          {t("site.booking.boat.model")}
                         </Label>
                         <Input
                           value={newBoat.model}
                           onChange={(e) =>
                             setNewBoat({ ...newBoat, model: e.target.value })
                           }
-                          placeholder="e.g., Oceanis 46"
+                          placeholder={t("site.booking.boat.modelPlaceholder")}
                           className="rounded-xl border-gray-200"
                         />
                       </div>
@@ -1324,14 +1383,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                     {/* Dimensions */}
                     <div>
                       <Label className="text-xs font-semibold text-gray-700 mb-1.5 block">
-                        Dimensions (meters){" "}
+                        {t("site.booking.boat.dimensions")}{" "}
                         <span className="text-red-500">*</span>
                       </Label>
                       <div className="grid grid-cols-3 gap-3">
                         {[
-                          ["Length", "length_meters", useFeet ? "40" : "15.0"],
-                          ["Beam", "width_meters", useFeet ? "14" : "4.5"],
-                          ["Draft", "draft_meters", useFeet ? "6" : "2.0"],
+                          [t("site.booking.boat.length"), "length_meters", useFeet ? "40" : "15.0"],
+                          [t("site.booking.boat.beam"), "width_meters", useFeet ? "14" : "4.5"],
+                          [t("site.booking.boat.draft"), "draft_meters", useFeet ? "6" : "2.0"],
                         ].map(([lbl, key, ph]) => (
                           <div key={key}>
                             <p className="text-xs text-gray-500 mb-1">
@@ -1359,7 +1418,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                     {/* Photo */}
                     <div>
                       <Label className="text-xs font-semibold text-gray-700 mb-1.5 block">
-                        Photo (optional)
+                        {t("site.booking.boat.photo")}
                       </Label>
                       <input
                         ref={photoInputRef}
@@ -1388,6 +1447,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                               setBoatPhotoFile(null);
                               setBoatPhotoPreview(null);
                             }}
+                            aria-label={t("site.booking.boat.removePhoto")}
                             className="absolute right-2 top-2 rounded-full bg-black/50 p-1 text-white hover:bg-black/70"
                           >
                             <Trash2 className="h-3 w-3" />
@@ -1399,7 +1459,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           onClick={() => photoInputRef.current?.click()}
                           className="flex h-24 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-200 text-sm text-gray-400 hover:border-ocean-400 hover:bg-ocean-50/30 hover:text-ocean-600 transition-colors"
                         >
-                          <Camera className="h-4 w-4" /> Upload vessel photo
+                          <Camera className="h-4 w-4" />{" "}
+                          {t("site.booking.boat.uploadPhoto")}
                         </button>
                       )}
                     </div>
@@ -1413,29 +1474,31 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         <ChevronDown
                           className={`h-4 w-4 transition-transform ${showOptional ? "rotate-180" : ""}`}
                         />
-                        {showOptional ? "Hide" : "Show"} optional details
+                        {showOptional
+                          ? t("site.booking.boat.hideOptional")
+                          : t("site.booking.boat.showOptional")}
                       </CollapsibleTrigger>
                       <CollapsibleContent className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {[
                           [
-                            "Home marina",
+                            t("site.booking.boat.homeMarina"),
                             "home_marina",
-                            "e.g., San Diego Bay Marina",
+                            t("site.booking.boat.homeMarinaPlaceholder"),
                           ],
                           [
-                            "Registration number",
+                            t("site.booking.boat.registration"),
                             "registration_number",
-                            "e.g., CA1234AB",
+                            t("site.booking.boat.registrationPlaceholder"),
                           ],
                           [
-                            "Insurance provider",
+                            t("site.booking.boat.insuranceProvider"),
                             "insurance_provider",
-                            "e.g., BoatUS",
+                            t("site.booking.boat.insuranceProviderPlaceholder"),
                           ],
                           [
-                            "Insurance policy #",
+                            t("site.booking.boat.insurancePolicy"),
                             "insurance_policy_number",
-                            "e.g., POL-123456",
+                            t("site.booking.boat.insurancePolicyPlaceholder"),
                           ],
                         ].map(([lbl, key, ph]) => (
                           <Input
@@ -1451,15 +1514,15 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       </CollapsibleContent>
                     </Collapsible>
 
-                    <div className="flex gap-3 pt-2">
+                    <div className="flex flex-wrap gap-3 pt-2">
                       <button
                         type="submit"
                         disabled={isLoading || boatPhotoUploading}
-                        className="flex-1 h-12 rounded-xl bg-ocean-600 text-white text-sm font-semibold transition hover:bg-ocean-700 disabled:opacity-40"
+                        className="flex-1 min-h-12 h-auto py-2 rounded-xl bg-ocean-600 text-white text-sm font-semibold transition hover:bg-ocean-700 disabled:opacity-40"
                       >
                         {isLoading || boatPhotoUploading
-                          ? "Adding…"
-                          : "Add vessel"}
+                          ? t("site.booking.boat.adding")
+                          : t("site.booking.boat.add")}
                       </button>
                       <button
                         type="button"
@@ -1469,7 +1532,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         }}
                         className="h-12 px-6 rounded-xl border border-gray-200 text-sm font-medium text-gray-600 transition hover:bg-gray-50"
                       >
-                        Cancel
+                        {t("site.booking.boat.cancel")}
                       </button>
                     </div>
                   </motion.form>
@@ -1479,7 +1542,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                     onClick={() => setShowAddBoat(true)}
                     className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-gray-200 text-sm font-medium text-gray-500 transition hover:border-ocean-400 hover:bg-ocean-50/30 hover:text-ocean-700"
                   >
-                    <Plus className="h-4 w-4" /> Add a new vessel
+                    <Plus className="h-4 w-4" /> {t("site.booking.boat.addNew")}
                   </button>
                 )}
 
@@ -1494,11 +1557,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
                     <FileText className="h-5 w-5 shrink-0 text-sky-600 mt-0.5" />
                     <div>
-                      <p className="font-semibold">Mexico arrival forms</p>
+                      <p className="font-semibold">{t("site.booking.boat.fmmTitle")}</p>
                       <p className="mt-0.5 text-sky-800/90">
-                        After checkout you can fill official FMM immigration
-                        forms for your crew from My Reservations — they are not
-                        required to pay now.
+                        {t("site.booking.boat.fmmBody")}
                       </p>
                     </div>
                   </div>
@@ -1518,12 +1579,12 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
               >
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">
-                    Before you arrive
+                    {t("site.booking.preCheckout.title")}
                   </h2>
                   <p className="text-gray-500 text-sm mt-1">
                     {canDeferCheckoutSteps
-                      ? "Upload now, or continue to payment and finish these in My Reservations before you arrive."
-                      : "The marina requires the following information."}
+                      ? t("site.booking.preCheckout.subtitleDeferrable")
+                      : t("site.booking.preCheckout.subtitleRequired")}
                   </p>
                 </div>
 
@@ -1557,11 +1618,10 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
               >
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">
-                    Save card & submit request
+                    {t("site.booking.payment.title")}
                   </h2>
                   <p className="text-gray-500 text-sm mt-1">
-                    Your card is saved securely. You will not be charged until
-                    the marina approves your reservation.
+                    {t("site.booking.payment.subtitle")}
                   </p>
                 </div>
 
@@ -1569,21 +1629,25 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                 <div className="lg:hidden rounded-2xl border border-gray-100 bg-gray-50 p-4 space-y-3 text-sm">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <p className="text-gray-400 text-xs">Check-in</p>
+                      <p className="text-gray-400 text-xs">
+                        {t("site.booking.summary.checkIn")}
+                      </p>
                       <p className="font-semibold text-gray-900">
                         {fmtDate(dateRange.checkIn)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-gray-400 text-xs">Check-out</p>
+                      <p className="text-gray-400 text-xs">
+                        {t("site.booking.summary.checkOut")}
+                      </p>
                       <p className="font-semibold text-gray-900">
                         {fmtDate(dateRange.checkOut)}
                       </p>
                     </div>
                   </div>
                   <div className="flex justify-between border-t border-gray-200 pt-3 font-bold text-gray-900">
-                    <span>Total</span>
-                    <span>${displayTotal.toFixed(2)}</span>
+                    <span>{t("site.booking.price.total")}</span>
+                    <span>{fmtMoney(displayTotal)}</span>
                   </div>
                 </div>
 
@@ -1591,10 +1655,10 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   <div className="rounded-2xl border border-ocean-200 bg-ocean-50/40 p-10 text-center">
                     <Loader2 className="mx-auto mb-4 h-10 w-10 animate-spin text-ocean-600" />
                     <p className="text-base font-semibold text-gray-900">
-                      Submitting your request…
+                      {t("site.booking.payment.submitting")}
                     </p>
                     <p className="mt-1 text-sm text-gray-500">
-                      Please keep this page open.
+                      {t("site.booking.payment.keepOpen")}
                     </p>
                   </div>
                 ) : (
@@ -1604,13 +1668,14 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                     </div>
                     <p className="text-gray-500 text-sm mb-2">
                       {paymentMethods.length > 0
-                        ? "Select a saved payment method"
-                        : "Add a payment method to continue"}
+                        ? t("site.booking.payment.selectSaved")
+                        : t("site.booking.payment.addToContinue")}
                     </p>
                     <p className="text-gray-400 text-xs mb-6">
-                      Estimated total ${displayTotal.toFixed(2)} for {nights}{" "}
-                      night{nights !== 1 ? "s" : ""} — charged only after
-                      marina approval
+                      {t("site.booking.payment.estimatedNote", {
+                        total: fmtMoney(displayTotal),
+                        count: nights,
+                      })}
                     </p>
 
                     {paymentMethods.length > 0 ? (
@@ -1634,14 +1699,17 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                                     {pm.brand} •••• {pm.last4}
                                   </p>
                                   <p className="text-xs text-gray-500">
-                                    Expires {pm.expMonth}/{pm.expYear}
+                                    {t("site.booking.payment.expires", {
+                                      month: pm.expMonth,
+                                      year: pm.expYear,
+                                    })}
                                   </p>
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
                                 {pm.isDefault && (
                                   <Badge className="bg-gray-100 text-gray-700 border-0">
-                                    Default
+                                    {t("site.booking.payment.default")}
                                   </Badge>
                                 )}
                                 {selectedSavedPaymentMethodId === pm.id && (
@@ -1652,7 +1720,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           ))}
                         </div>
 
-                        <div className="flex gap-3 justify-center">
+                        <div className="flex flex-wrap gap-3 justify-center">
                           <button
                             type="button"
                             disabled={
@@ -1711,7 +1779,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                                 dispatch(
                                   setPaymentError(
                                     err?.message ||
-                                      "Could not submit your request. Please try again.",
+                                      t("site.booking.errors.submitRequest"),
                                   ),
                                 );
                               }
@@ -1721,11 +1789,11 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                             {isLoading ? (
                               <>
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                Processing…
+                                {t("site.booking.payment.processing")}
                               </>
                             ) : (
                               <>
-                                Submit request
+                                {t("site.booking.payment.submitRequest")}
                                 <ChevronRight className="h-4 w-4" />
                               </>
                             )}
@@ -1737,7 +1805,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                             onClick={() => dispatch(createSetupIntent())}
                             className="inline-flex h-12 items-center gap-2 rounded-xl border border-gray-200 px-6 text-gray-700 font-semibold text-sm transition hover:bg-gray-50 disabled:opacity-40"
                           >
-                            <Plus className="h-4 w-4" /> Add new card
+                            <Plus className="h-4 w-4" />{" "}
+                            {t("site.booking.payment.addNewCard")}
                           </button>
                         </div>
                       </div>
@@ -1747,6 +1816,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           stripe={stripePromise}
                           options={{
                             clientSecret: setupIntentClientSecret,
+                            // Stripe's card fields, labels and its own errors follow the site language.
+                            locale: appLocale === "es" ? "es-419" : "en",
                             appearance: {
                               theme: "stripe",
                               variables: {
@@ -1780,11 +1851,11 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         {isLoading ? (
                           <>
                             <Loader2 className="h-4 w-4 animate-spin" />
-                            Preparing…
+                            {t("site.booking.payment.preparing")}
                           </>
                         ) : (
                           <>
-                            Add payment method
+                            {t("site.booking.payment.addPaymentMethod")}
                             <ChevronRight className="h-4 w-4" />
                           </>
                         )}
@@ -1816,7 +1887,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   }
                   className="flex items-center gap-1.5 text-sm font-medium text-gray-400 hover:text-gray-700 transition disabled:opacity-30"
                 >
-                  <ChevronLeft className="h-4 w-4" /> Back
+                  <ChevronLeft className="h-4 w-4" />{" "}
+                  {t("site.booking.payment.back")}
                 </button>
               </motion.div>
             )}
@@ -1861,7 +1933,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         transition={{ delay: 0.4 }}
                         className="text-3xl font-bold text-gray-900 mb-2"
                       >
-                        Booking request submitted!
+                        {t("site.booking.result.successTitle")}
                       </motion.h2>
                       <motion.p
                         initial={{ opacity: 0, y: 10 }}
@@ -1869,8 +1941,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         transition={{ delay: 0.6 }}
                         className="text-gray-500 mb-8 max-w-sm mx-auto"
                       >
-                        The marina is reviewing your request. You will not be
-                        charged until they confirm your reservation.
+                        {t("site.booking.result.successBody")}
                       </motion.p>
 
                       <motion.div
@@ -1880,20 +1951,20 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                         className="mx-auto max-w-sm rounded-2xl border border-gray-200 bg-gray-50 p-6 text-left mb-8"
                       >
                         <h4 className="font-semibold text-gray-900 mb-4">
-                          Booking summary
+                          {t("site.booking.result.summaryTitle")}
                         </h4>
                         <div className="space-y-2.5 text-sm">
                           {[
-                            ["Booking ID", `#${bookingId}`],
-                            ["Marina", marina.name],
+                            [t("site.booking.result.bookingId"), `#${bookingId}`],
+                            [t("site.booking.result.marina"), marina.name],
                             ...(slip?.slipNumber && slip.slipNumber !== "N/A"
-                              ? [["Slip", slip.slipNumber]]
+                              ? [[t("site.booking.result.slip"), slip.slipNumber]]
                               : []),
-                            ["Check-in", fmtDate(dateRange.checkIn)],
-                            ["Check-out", fmtDate(dateRange.checkOut)],
+                            [t("site.booking.result.checkIn"), fmtDate(dateRange.checkIn)],
+                            [t("site.booking.result.checkOut"), fmtDate(dateRange.checkOut)],
                             [
-                              "Duration",
-                              `${nights} night${nights !== 1 ? "s" : ""}`,
+                              t("site.booking.result.duration"),
+                              t("site.booking.summary.nights", { count: nights }),
                             ],
                           ].map(([label, value]) => (
                             <div key={label} className="flex justify-between">
@@ -1904,9 +1975,9 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                             </div>
                           ))}
                           <div className="flex justify-between font-bold text-gray-900 pt-3 border-t border-gray-200 text-base">
-                            <span>Estimated total</span>
+                            <span>{t("site.booking.price.estimatedTotal")}</span>
                             <span className="text-ocean-600">
-                              ${totalCost.toFixed(2)}
+                              {fmtMoney(totalCost)}
                             </span>
                           </div>
                         </div>
@@ -1929,7 +2000,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                             className="h-12 px-8 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 text-white font-semibold text-sm transition hover:from-ocean-700 hover:to-ocean-800 shadow-md inline-flex items-center justify-center gap-2"
                           >
                             <FileText className="h-4 w-4" />
-                            Complete FMM for arrival
+                            {t("site.booking.result.completeFmm")}
                           </button>
                         ) : null}
                         <button
@@ -1937,7 +2008,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           onClick={onBack}
                           className="h-12 px-8 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
                         >
-                          Back to marina
+                          {t("site.booking.result.backToMarina")}
                         </button>
                         <button
                           type="button"
@@ -1950,7 +2021,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                               : "bg-gradient-to-r from-ocean-600 to-ocean-700 text-white hover:from-ocean-700 hover:to-ocean-800 shadow-md"
                           }`}
                         >
-                          View reservations
+                          {t("site.booking.result.viewReservations")}
                         </button>
                       </motion.div>
                     </div>
@@ -1978,22 +2049,22 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                       />
                     </motion.div>
                     <h2 className="text-3xl font-bold text-gray-900 mb-2">
-                      {paymentError?.includes("Do not pay again")
-                        ? "Reservation not confirmed"
-                        : "Payment failed"}
+                      {isChargedUnconfirmed
+                        ? t("site.booking.result.notConfirmedTitle")
+                        : t("site.booking.result.failedTitle")}
                     </h2>
                     <p className="text-gray-500 mb-6">
-                      {paymentError?.includes("Do not pay again")
-                        ? "Your card was charged. We could not finish confirming the stay."
-                        : "We couldn't process your payment."}
+                      {isChargedUnconfirmed
+                        ? t("site.booking.result.notConfirmedBody")
+                        : t("site.booking.result.failedBody")}
                     </p>
                     {paymentError && (
                       <div className="mx-auto max-w-sm rounded-xl border border-red-200 bg-red-50 p-4 mb-6">
                         <p className="text-sm text-red-700">{paymentError}</p>
                       </div>
                     )}
-                    <div className="flex justify-center gap-3">
-                      {paymentError?.includes("Do not pay again") ? (
+                    <div className="flex flex-wrap justify-center gap-3">
+                      {isChargedUnconfirmed ? (
                         <button
                           type="button"
                           onClick={() =>
@@ -2001,7 +2072,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           }
                           className="h-12 px-6 rounded-xl bg-ocean-600 text-white text-sm font-semibold transition hover:bg-ocean-700"
                         >
-                          View reservations
+                          {t("site.booking.result.viewReservations")}
                         </button>
                       ) : (
                         <button
@@ -2014,7 +2085,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                           }}
                           className="h-12 px-6 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
                         >
-                          Try again
+                          {t("site.booking.result.tryAgain")}
                         </button>
                       )}
                     </div>
@@ -2043,7 +2114,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   }}
                   className="flex h-12 items-center gap-1.5 px-5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
                 >
-                  <ChevronLeft className="h-4 w-4" /> Back
+                  <ChevronLeft className="h-4 w-4" />{" "}
+                  {t("site.booking.actions.back")}
                 </button>
                 <button
                   type="button"
@@ -2055,7 +2127,8 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   disabled={step === "boat" && !selectedBoat}
                   className="flex-1 h-12 rounded-xl bg-gradient-to-r from-ocean-600 to-ocean-700 text-white font-semibold text-sm transition hover:from-ocean-700 hover:to-ocean-800 disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-ocean-600/20 flex items-center justify-center gap-2"
                 >
-                  Continue <ChevronRight className="h-4 w-4" />
+                  {t("site.booking.actions.continue")}{" "}
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
               {step === "pre-checkout" && canDeferCheckoutSteps && (
@@ -2064,7 +2137,7 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                   onClick={continueFromPreCheckoutLater}
                   className="mt-2 w-full text-center text-sm font-medium text-gray-500 hover:text-gray-800 transition"
                 >
-                  I&apos;ll fill this later
+                  {t("site.booking.actions.fillLater")}
                 </button>
               )}
             </div>
@@ -2072,16 +2145,16 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-xs text-gray-400">
             <span>© {new Date().getFullYear()} DockNow</span>
             <a href="/privacy" className="hover:text-gray-600 transition-colors">
-              Privacy
+              {t("site.booking.footer.privacy")}
             </a>
             <a href="/terms" className="hover:text-gray-600 transition-colors">
-              Terms
+              {t("site.booking.footer.terms")}
             </a>
             <a href="/support" className="hover:text-gray-600 transition-colors">
-              Support
+              {t("site.booking.footer.support")}
             </a>
             <span className="flex items-center gap-1">
-              <Lock className="h-3 w-3" /> Secure checkout
+              <Lock className="h-3 w-3" /> {t("site.booking.footer.secureCheckout")}
             </span>
           </div>
         </footer>

@@ -102,7 +102,7 @@ export default function AdminMarinaClaims() {
       <AdminLayout>
         <div className="flex h-[60vh] flex-col items-center justify-center gap-3 text-center">
           <ShieldAlert className="h-10 w-10 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Platform admin access required.</p>
+          <p className="text-sm text-muted-foreground">{t("claims.review.platformOnly")}</p>
         </div>
       </AdminLayout>
     );

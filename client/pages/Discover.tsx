@@ -51,6 +51,7 @@ import {
 } from "lucide-react";
 import { LayoutGrid, Map as MapIcon, List as ListIcon } from "lucide-react";
 import MarinaMap from "@/components/MarinaMap";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 // Redux imports
 import MapSnapshot from "@/components/marina/MapSnapshot";
@@ -79,6 +80,7 @@ import {
 
 const Discover = () => {
   const dispatch = useAppDispatch();
+  const { t, appLocale } = useGuestLocale();
   const [urlSearchParams] = useSearchParams();
 
   // Redux selectors
@@ -122,9 +124,13 @@ const Discover = () => {
     useState<string[]>([]);
   const skipFirstAutoSearchRef = useRef(true);
 
-  // Load initial data and handle URL parameters
+  // Filter labels (amenity / business type names) follow the site language.
   useEffect(() => {
     dispatch(fetchMarinaFilters());
+  }, [dispatch, appLocale]);
+
+  // Load initial data and handle URL parameters
+  useEffect(() => {
 
     // Check for URL search parameters
     const searchTerm = urlSearchParams.get("searchTerm");
@@ -335,26 +341,26 @@ const Discover = () => {
   const getAvailabilityStatus = (marina: any) => {
     if (marina.is_directory_only) {
       return {
-        text: "Directory",
+        text: t("site.discover.status.directory"),
         class: "bg-gray-100 text-gray-600 border-gray-200",
       };
     }
     const available = marina.available_slips ?? 0;
     const total = marina.total_slips ?? 0;
     if (total === 0)
-      return { text: "Full", class: "bg-red-100 text-red-800 border-red-200" };
+      return { text: t("site.discover.status.full"), class: "bg-red-100 text-red-800 border-red-200" };
     const occupancyRate = available / total;
     if (occupancyRate > 0.7)
       return {
-        text: "Available",
+        text: t("site.discover.status.available"),
         class: "bg-green-100 text-green-800 border-green-200",
       };
     if (occupancyRate > 0.3)
       return {
-        text: "Limited",
+        text: t("site.discover.status.limited"),
         class: "bg-yellow-100 text-yellow-800 border-yellow-200",
       };
-    return { text: "Full", class: "bg-red-100 text-red-800 border-red-200" };
+    return { text: t("site.discover.status.full"), class: "bg-red-100 text-red-800 border-red-200" };
   };
 
   const getAmenityIcons = (amenitiesString: string) => {
@@ -378,6 +384,14 @@ const Discover = () => {
       .slice(0, 3);
   };
 
+  const formatPrice = (value: number) =>
+    new Intl.NumberFormat(appLocale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(value);
+
   const listVariants = {
     hidden: { opacity: 0 },
     visible: {
@@ -396,8 +410,8 @@ const Discover = () => {
   return (
     <Layout>
       <MetaHelmet
-        title="Discover Marinas - DockNow"
-        description="Explore and discover marinas worldwide. Find the perfect marina slip for your boat with advanced filters, real-time availability, and instant booking."
+        title={t("site.discover.meta.title")}
+        description={t("site.discover.meta.description")}
         keywords="discover marinas, find marina, boat slip search, marina directory, yacht berth finder, harbor listings, marina locations"
         url={typeof window !== "undefined" ? window.location.href : ""}
         type="website"
@@ -419,7 +433,7 @@ const Discover = () => {
               animate={{ opacity: 1, y: 0 }}
               className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 text-white text-center"
             >
-              Discover Marinas Worldwide
+              {t("site.discover.hero.title")}
             </motion.h1>
           </div>
         </div>
@@ -436,7 +450,7 @@ const Discover = () => {
                 <CardHeader className="bg-navy-900 text-white py-6">
                   <CardTitle className="flex items-center gap-2 text-xl font-bold">
                     <Filter className="w-5 h-5 text-ocean-400" />
-                    Filters
+                    {t("site.discover.filters.title")}
                     {filtersLoading && (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     )}
@@ -447,11 +461,11 @@ const Discover = () => {
                   <div className="space-y-3">
                     <Label className="text-navy-900 font-bold flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-ocean-600" />
-                      Location
+                      {t("site.discover.filters.location")}
                     </Label>
                     <div className="space-y-2">
                       <Input
-                        placeholder="Marina or City name"
+                        placeholder={t("site.discover.filters.searchPlaceholder")}
                         className="h-11 rounded-xl border-navy-100 bg-navy-50/50"
                         value={localSearchQuery}
                         onChange={(e) => setLocalSearchQuery(e.target.value)}
@@ -469,18 +483,20 @@ const Discover = () => {
                   <div className="space-y-3">
                     <Label className="text-navy-900 font-bold flex items-center gap-2">
                       <Calendar className="w-4 h-4 text-ocean-600" />
-                      Check-in / Check-out
+                      {t("site.discover.filters.dates")}
                     </Label>
                     <div className="grid grid-cols-2 gap-2">
                       <Input
                         type="date"
                         className="h-11 rounded-xl border-navy-100 bg-navy-50/50 text-xs"
+                        aria-label={t("site.discover.filters.checkIn")}
                         value={localCheckIn}
                         onChange={(e) => setLocalCheckIn(e.target.value)}
                       />
                       <Input
                         type="date"
                         className="h-11 rounded-xl border-navy-100 bg-navy-50/50 text-xs"
+                        aria-label={t("site.discover.filters.checkOut")}
                         value={localCheckOut}
                         onChange={(e) => setLocalCheckOut(e.target.value)}
                       />
@@ -494,13 +510,13 @@ const Discover = () => {
                     <div className="flex justify-between items-center">
                       <Label className="text-navy-900 font-bold flex items-center gap-2">
                         <DollarSign className="w-4 h-4 text-ocean-600" />
-                        Price / Day
+                        {t("site.discover.filters.pricePerDay")}
                       </Label>
                       <span className="text-xs font-bold text-ocean-600">
-                        ${localPriceRange[0]} - $
+                        {formatPrice(localPriceRange[0])} -{" "}
                         {localPriceRange[1] === 1000
-                          ? "1000+"
-                          : localPriceRange[1]}
+                          ? `${formatPrice(1000)}+`
+                          : formatPrice(localPriceRange[1])}
                       </span>
                     </div>
                     <Slider
@@ -518,11 +534,11 @@ const Discover = () => {
                       <div className="flex justify-between items-center">
                         <Label className="text-navy-900 font-bold flex items-center gap-2">
                           <Ship className="w-4 h-4 text-ocean-600" />
-                          Min Boat Length
+                          {t("site.discover.filters.minBoatLength")}
                         </Label>
                         <span className="text-xs font-bold text-ocean-600">
                           {localBoatLength[0] === 0
-                            ? "Any"
+                            ? t("site.discover.filters.any")
                             : `${localBoatLength[0]}m`}
                         </span>
                       </div>
@@ -538,10 +554,10 @@ const Discover = () => {
                       <div className="flex justify-between items-center">
                         <Label className="text-navy-900 font-bold flex items-center gap-2">
                           <Waves className="w-4 h-4 text-ocean-600" />
-                          Min Draft
+                          {t("site.discover.filters.minDraft")}
                         </Label>
                         <span className="text-xs font-bold text-ocean-600">
-                          {localDraft[0] === 0 ? "Any" : `${localDraft[0]}m`}
+                          {localDraft[0] === 0 ? t("site.discover.filters.any") : `${localDraft[0]}m`}
                         </span>
                       </div>
                       <Slider
@@ -561,17 +577,17 @@ const Discover = () => {
                       <div className="space-y-3">
                         <Label className="text-navy-900 font-bold flex items-center gap-2">
                           <Anchor className="w-4 h-4 text-ocean-600" />
-                          Marina Type
+                          {t("site.discover.filters.marinaType")}
                         </Label>
                         <Select
                           value={localBusinessType}
                           onValueChange={setLocalBusinessType}
                         >
                           <SelectTrigger className="h-11 rounded-xl border-navy-100 bg-navy-50/50">
-                            <SelectValue placeholder="All Types" />
+                            <SelectValue placeholder={t("site.discover.filters.allTypes")} />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="all">All Types</SelectItem>
+                            <SelectItem value="all">{t("site.discover.filters.allTypes")}</SelectItem>
                             {filters.businessTypes.map((type) => (
                               <SelectItem
                                 key={type.id}
@@ -590,7 +606,7 @@ const Discover = () => {
                     <div className="space-y-4">
                       <Label className="text-navy-900 font-bold flex items-center gap-2 mb-4">
                         <Zap className="w-4 h-4 text-ocean-600" />
-                        Amenities
+                        {t("site.discover.filters.amenities")}
                       </Label>
                       <div className="grid gap-3">
                         {filters.amenityTypes.slice(0, 6).map((amenity) => (
@@ -628,7 +644,7 @@ const Discover = () => {
                       <div className="space-y-4">
                         <Label className="text-navy-900 font-bold flex items-center gap-2 mb-4">
                           <Settings className="w-4 h-4 text-ocean-600" />
-                          Marina Features
+                          {t("site.discover.filters.marinaFeatures")}
                         </Label>
                         <div className="grid gap-3">
                           {filters.marinaFeatures.slice(0, 6).map((feature) => (
@@ -666,17 +682,17 @@ const Discover = () => {
                       <div className="space-y-3">
                         <Label className="text-navy-900 font-bold flex items-center gap-2">
                           <Shield className="w-4 h-4 text-ocean-600" />
-                          Protection Level
+                          {t("site.discover.filters.protectionLevel")}
                         </Label>
                         <Select
                           value={localProtectionLevel}
                           onValueChange={setLocalProtectionLevel}
                         >
                           <SelectTrigger className="h-11 rounded-xl border-navy-100 bg-navy-50/50">
-                            <SelectValue placeholder="All Levels" />
+                            <SelectValue placeholder={t("site.discover.filters.allLevels")} />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="all">All Levels</SelectItem>
+                            <SelectItem value="all">{t("site.discover.filters.allLevels")}</SelectItem>
                             {filters.protectionLevels.map((level) => (
                               <SelectItem key={level.value} value={level.value}>
                                 {level.label}
@@ -692,7 +708,7 @@ const Discover = () => {
                     <div className="space-y-4">
                       <Label className="text-navy-900 font-bold flex items-center gap-2 mb-4">
                         <Mountain className="w-4 h-4 text-ocean-600" />
-                        Seabed Types
+                        {t("site.discover.filters.seabedTypes")}
                       </Label>
                       <div className="grid gap-3">
                         {filters.seabedTypes.slice(0, 5).map((seabedType) => (
@@ -727,7 +743,7 @@ const Discover = () => {
                     <div className="space-y-4">
                       <Label className="text-navy-900 font-bold flex items-center gap-2 mb-4">
                         <Anchor className="w-4 h-4 text-ocean-600" />
-                        Mooring Types
+                        {t("site.discover.filters.mooringTypes")}
                       </Label>
                       <div className="grid gap-3">
                         {filters.mooringTypes.slice(0, 5).map((mooringType) => (
@@ -763,7 +779,7 @@ const Discover = () => {
                       <div className="space-y-4">
                         <Label className="text-navy-900 font-bold flex items-center gap-2 mb-4">
                           <Compass className="w-4 h-4 text-ocean-600" />
-                          Anchorage Types
+                          {t("site.discover.filters.anchorageTypes")}
                         </Label>
                         <div className="grid gap-3">
                           {filters.anchorageTypes
@@ -800,7 +816,7 @@ const Discover = () => {
                     <div className="space-y-4">
                       <Label className="text-navy-900 font-bold flex items-center gap-2 mb-4">
                         <MapPinIcon className="w-4 h-4 text-ocean-600" />
-                        Points of Interest
+                        {t("site.discover.filters.pointsOfInterest")}
                       </Label>
                       <div className="grid gap-3">
                         {filters.pointTypes.slice(0, 6).map((pointType) => (
@@ -838,10 +854,10 @@ const Discover = () => {
                     {loading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                        Searching...
+                        {t("site.discover.filters.searching")}
                       </>
                     ) : (
-                      "Apply Filters"
+                      t("site.discover.filters.apply")
                     )}
                   </Button>
 
@@ -851,7 +867,7 @@ const Discover = () => {
                     onClick={handleClearFilters}
                     disabled={!hasActiveFilters}
                   >
-                    Clear All
+                    {t("site.discover.filters.clearAll")}
                   </Button>
                 </CardContent>
               </Card>
@@ -860,7 +876,7 @@ const Discover = () => {
               <Card className="shadow-xl border-none ring-1 ring-navy-200/50 bg-white p-6 space-y-4">
                 <h3 className="text-sm font-bold text-navy-900 uppercase tracking-widest flex items-center gap-2">
                   <Clock className="w-4 h-4 text-ocean-600" />
-                  Recently Viewed
+                  {t("site.discover.recentlyViewed")}
                 </h3>
                 <div className="space-y-4">
                   {[
@@ -899,11 +915,10 @@ const Discover = () => {
                 <div className="relative z-10">
                   <h3 className="text-sm font-bold uppercase tracking-widest mb-3 flex items-center gap-2">
                     <Zap className="w-4 h-4" />
-                    Pro Tip
+                    {t("site.discover.proTip.title")}
                   </h3>
                   <p className="text-xs leading-relaxed text-white/80">
-                    Booking more than 7 days? Ask about our "Golden Anchor"
-                    long-stay discounts in most Mexican ports.
+                    {t("site.discover.proTip.body")}
                   </p>
                 </div>
               </Card>
@@ -918,7 +933,7 @@ const Discover = () => {
                     {loading && marinas.length === 0 ? (
                       <span className="inline-block h-6 w-28 rounded-md skeleton-shimmer align-middle" />
                     ) : (
-                      `${pagination.total} results`
+                      t("site.discover.toolbar.results", { count: pagination.total })
                     )}
                   </h2>
                   <Separator
@@ -933,7 +948,7 @@ const Discover = () => {
                       onClick={() => handleViewTypeChange("list")}
                     >
                       <ListIcon className="w-4 h-4 mr-2" />
-                      List
+                      {t("site.discover.toolbar.list")}
                     </Button>
                     <Button
                       variant={viewType === "map" ? "default" : "ghost"}
@@ -942,23 +957,23 @@ const Discover = () => {
                       onClick={() => handleViewTypeChange("map")}
                     >
                       <MapIcon className="w-4 h-4 mr-2" />
-                      Map
+                      {t("site.discover.toolbar.map")}
                     </Button>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto">
                   <span className="text-sm font-bold text-navy-400 whitespace-nowrap">
-                    Sort by:
+                    {t("site.discover.toolbar.sortBy")}
                   </span>
                   <Select defaultValue="rating">
                     <SelectTrigger className="w-full sm:w-40 border-none bg-navy-50/50 hover:bg-navy-50 font-bold text-navy-900 rounded-xl px-4">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="rating">Top Rated</SelectItem>
-                      <SelectItem value="price-low">Price: Low</SelectItem>
-                      <SelectItem value="price-high">Price: High</SelectItem>
+                      <SelectItem value="rating">{t("site.discover.toolbar.sortTopRated")}</SelectItem>
+                      <SelectItem value="price-low">{t("site.discover.toolbar.sortPriceLow")}</SelectItem>
+                      <SelectItem value="price-high">{t("site.discover.toolbar.sortPriceHigh")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -983,11 +998,10 @@ const Discover = () => {
                             <div className="w-10 h-10 bg-ocean-50 rounded-xl flex items-center justify-center">
                               <MapPin className="w-5 h-5 text-ocean-600" />
                             </div>
-                            Marina Locations Map
+                            {t("site.discover.map.title")}
                           </div>
                           <div className="text-sm font-normal text-navy-500">
-                            {marinas.length} marina
-                            {marinas.length !== 1 ? "s" : ""} shown
+                            {t("site.discover.map.shown", { count: marinas.length })}
                           </div>
                         </CardTitle>
                       </CardHeader>
@@ -1029,7 +1043,7 @@ const Discover = () => {
                                 <div className="h-48 relative overflow-hidden">
                                   {!marina.is_directory_only && (
                                     <div className="absolute top-3 left-3 z-10 bg-ocean-600 text-white text-xs font-bold px-2.5 py-1 rounded-full shadow-md">
-                                      Book Now
+                                      {t("site.discover.card.bookNow")}
                                     </div>
                                   )}
                                   {marina.primary_image_url ? (
@@ -1043,7 +1057,7 @@ const Discover = () => {
                                       {marina.total_images &&
                                         marina.total_images > 1 && (
                                           <div className="absolute top-3 right-3 bg-black/60 text-white text-xs px-2 py-1 rounded-full backdrop-blur-sm">
-                                            +{marina.total_images - 1} more
+                                            {t("site.discover.card.morePhotos", { count: marina.total_images - 1 })}
                                           </div>
                                         )}
                                     </>
@@ -1099,12 +1113,15 @@ const Discover = () => {
                                     <div className="flex items-center gap-1.5">
                                       <Star className="w-4 h-4 fill-orange-400 text-orange-400" />
                                       <span className="font-bold text-navy-900">
-                                        {displayRating(marina)?.value ?? "New"}
+                                        {displayRating(marina)?.value ?? t("site.discover.card.new")}
                                         {displayRating(marina)?.source === "google" && (
                                           <span className="ml-1 text-xs font-normal text-navy-500">Google</span>
                                         )}
                                       </span>
                                     </div>
+                                    {/* Occupied / total slips: meaningless ("0/0") for directory listings. */}
+                                    {!marina.is_directory_only && (
+                                      <>
                                     <Separator
                                       orientation="vertical"
                                       className="h-4 bg-navy-100"
@@ -1117,6 +1134,8 @@ const Discover = () => {
                                         /{marina.total_slips}
                                       </span>
                                     </div>
+                                      </>
+                                    )}
                                   </div>
 
                                   <div className="flex items-center justify-between pt-2">
@@ -1135,13 +1154,13 @@ const Discover = () => {
                                     <div className="text-right">
                                       {marina.is_directory_only ? (
                                         <p className="text-sm font-bold text-navy-400">
-                                          Booking unavailable on DockNow
+                                          {t("site.discover.card.bookingUnavailable")}
                                         </p>
                                       ) : (
                                         <p className="text-2xl font-black text-navy-900">
-                                          ${marina.price_per_day}
+                                          {formatPrice(Number(marina.price_per_day))}
                                           <span className="text-xs font-medium text-navy-400 ml-1">
-                                            /day
+                                            {t("site.discover.card.perDay")}
                                           </span>
                                         </p>
                                       )}
@@ -1170,10 +1189,10 @@ const Discover = () => {
                   {loading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                      Loading More...
+                      {t("site.discover.loadingMore")}
                     </>
                   ) : (
-                    "Load More Marinas"
+                    t("site.discover.loadMore")
                   )}
                 </Button>
               )}

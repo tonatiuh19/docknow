@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import Layout from "@/components/Layout";
 import MetaHelmet from "@/components/MetaHelmet";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 import { Button } from "@/components/ui/button";
 import {
   Anchor,
@@ -32,105 +33,52 @@ const stagger = {
 };
 
 const HOW_IT_WORKS = [
-  {
-    step: "01",
-    icon: Globe,
-    title: "List Your Venue",
-    description:
-      "Register your marina, private port, yacht club, or boatyard in minutes. Our team reviews and approves your listing within 1–2 business days.",
-  },
-  {
-    step: "02",
-    icon: CalendarCheck,
-    title: "Manage Bookings",
-    description:
-      "Access your host dashboard to set pricing, block dates, configure slip availability, and handle pre-check-in requirements seamlessly.",
-  },
-  {
-    step: "03",
-    icon: DollarSign,
-    title: "Earn Revenue",
-    description:
-      "DockNow handles payments via Stripe. Funds are released after check-in, with transparent transaction-based fees — no hidden charges.",
-  },
-];
+  { step: "01", icon: Globe, id: "list" },
+  { step: "02", icon: CalendarCheck, id: "manage" },
+  { step: "03", icon: DollarSign, id: "earn" },
+] as const;
 
 const FEATURES = [
-  {
-    icon: BarChart3,
-    title: "Real-Time Analytics",
-    description:
-      "Track occupancy, revenue trends, and guest analytics from your host dashboard.",
-  },
-  {
-    icon: CalendarCheck,
-    title: "Smart Calendar",
-    description:
-      "Full calendar management — block dates, set seasonal pricing, and manage multiple slips.",
-  },
-  {
-    icon: Shield,
-    title: "Secure Payments",
-    description:
-      "Stripe-powered payments with automated payouts and instant transaction visibility.",
-  },
-  {
-    icon: MessageSquare,
-    title: "Guest Communication",
-    description:
-      "In-app messaging, pre-check-in forms, and automated booking confirmations.",
-  },
-  {
-    icon: Settings,
-    title: "Pre-Checkout Flows",
-    description:
-      "Configure custom pre-arrival requirements: identity verification, boat docs, and more.",
-  },
-  {
-    icon: Headphones,
-    title: "Dedicated Support",
-    description:
-      "Priority host support with a dedicated account team and onboarding assistance.",
-  },
-];
+  { icon: BarChart3, id: "analytics" },
+  { icon: CalendarCheck, id: "calendar" },
+  { icon: Shield, id: "payments" },
+  { icon: MessageSquare, id: "communication" },
+  { icon: Settings, id: "preCheckout" },
+  { icon: Headphones, id: "support" },
+] as const;
 
 const VENUE_TYPES = [
-  { icon: Anchor, label: "Marinas" },
-  { icon: Ship, label: "Private Ports" },
-  { icon: Star, label: "Yacht Clubs" },
-  { icon: MapPin, label: "Boatyards" },
-  { icon: Zap, label: "Dry Stack Facilities" },
-  { icon: Users, label: "Shipyards" },
-];
+  { icon: Anchor, id: "marinas" },
+  { icon: Ship, id: "privatePorts" },
+  { icon: Star, id: "yachtClubs" },
+  { icon: MapPin, id: "boatyards" },
+  { icon: Zap, id: "dryStack" },
+  { icon: Users, id: "shipyards" },
+] as const;
 
 const STATS = [
-  { value: "500+", label: "Marinas Listed" },
-  { value: "$2M+", label: "Revenue Generated" },
-  { value: "15K+", label: "Bookings Processed" },
-  { value: "4.9★", label: "Host Satisfaction" },
-];
+  { value: "500+", id: "marinas" },
+  { value: "$2M+", id: "revenue" },
+  { value: "15K+", id: "bookings" },
+  { value: "4.9★", id: "satisfaction" },
+] as const;
 
+// Names are proper nouns and stay as-is; role and quote are translated.
 const TESTIMONIALS = [
-  {
-    name: "Captain Sean Stanley",
-    role: "Marina Manager, Pacific Cove",
-    quote:
-      "DockNow transformed our booking process. We went from manual phone calls to automated digital bookings overnight. Revenue is up 35% this season.",
-  },
-  {
-    name: "Maria Torres",
-    role: "Owner, Harbor Bay Yacht Club",
-    quote:
-      "The host dashboard is incredibly intuitive. Managing 40+ slips across two marinas used to be a full-time job — now it takes an hour a day.",
-  },
-];
+  { id: "sean", name: "Captain Sean Stanley" },
+  { id: "maria", name: "Maria Torres" },
+] as const;
 
 export default function ForMarinas() {
+  const { t } = useGuestLocale();
+  const k = (key: string, options?: Record<string, unknown>) =>
+    t(`site.forMarinas.${key}`, options);
+
   return (
     <Layout>
       <MetaHelmet
-        title="For Marinas & Private Ports — DockNow"
-        description="List your marina, private port, or yacht club on DockNow. Reach thousands of boaters, manage bookings digitally, and grow your revenue."
+        title={k("metaTitle")}
+        description={k("metaDescription")}
       />
 
       {/* Hero */}
@@ -154,7 +102,7 @@ export default function ForMarinas() {
             <motion.div variants={fadeUp}>
               <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 text-sm font-medium mb-6">
                 <TrendingUp className="w-4 h-4" />
-                Grow Your Marina Business
+                {k("badge")}
               </span>
             </motion.div>
 
@@ -162,18 +110,16 @@ export default function ForMarinas() {
               variants={fadeUp}
               className="text-5xl md:text-7xl font-bold text-white leading-tight"
             >
-              Your Marina,
+              {k("heroTitle")}
               <br />
-              <span className="text-sky-400">Fully Booked.</span>
+              <span className="text-sky-400">{k("heroTitleAccent")}</span>
             </motion.h1>
 
             <motion.p
               variants={fadeUp}
               className="text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed"
             >
-              DockNow connects marinas, private ports, yacht clubs, and
-              boatyards with thousands of boaters searching for their perfect
-              slip. List your venue today — no monthly fees to start.
+              {k("heroSubtitle")}
             </motion.p>
 
             <motion.div
@@ -185,7 +131,7 @@ export default function ForMarinas() {
                 size="lg"
                 className="bg-sky-500 hover:bg-sky-400 text-white font-semibold px-8 py-4 text-base rounded-xl shadow-lg shadow-sky-500/20"
               >
-                <Link to="/become-a-member">List Your Venue Free</Link>
+                <Link to="/become-a-member">{k("listVenueFree")}</Link>
               </Button>
               <Button
                 asChild
@@ -193,12 +139,12 @@ export default function ForMarinas() {
                 variant="outline"
                 className="border-slate-600 text-slate-300 hover:bg-slate-800 hover:text-white px-8 py-4 text-base rounded-xl"
               >
-                <Link to="/pricing">View Pricing</Link>
+                <Link to="/pricing">{k("viewPricing")}</Link>
               </Button>
             </motion.div>
 
             <motion.p variants={fadeUp} className="text-sm text-slate-500">
-              No credit card required · Approval in 1–2 business days
+              {k("heroNote")}
             </motion.p>
           </motion.div>
         </div>
@@ -212,11 +158,11 @@ export default function ForMarinas() {
         >
           <div className="max-w-6xl mx-auto px-6 py-6 grid grid-cols-2 md:grid-cols-4 gap-6">
             {STATS.map((stat) => (
-              <div key={stat.label} className="text-center">
+              <div key={stat.id} className="text-center">
                 <div className="text-2xl font-bold text-sky-400">
                   {stat.value}
                 </div>
-                <div className="text-sm text-slate-500">{stat.label}</div>
+                <div className="text-sm text-slate-500">{k(`stats.${stat.id}`)}</div>
               </div>
             ))}
           </div>
@@ -237,14 +183,13 @@ export default function ForMarinas() {
               variants={fadeUp}
               className="text-3xl md:text-4xl font-bold text-white mb-4"
             >
-              Built for Every Type of Venue
+              {k("venueTitle")}
             </motion.h2>
             <motion.p
               variants={fadeUp}
               className="text-slate-400 max-w-xl mx-auto"
             >
-              Whether you run a full-service marina or a private anchorage,
-              DockNow has the tools to digitize and grow your operations.
+              {k("venueSubtitle")}
             </motion.p>
           </motion.div>
 
@@ -255,9 +200,9 @@ export default function ForMarinas() {
             variants={stagger}
             className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4"
           >
-            {VENUE_TYPES.map(({ icon: Icon, label }) => (
+            {VENUE_TYPES.map(({ icon: Icon, id }) => (
               <motion.div
-                key={label}
+                key={id}
                 variants={fadeUp}
                 className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-slate-800/50 border border-slate-700/50 hover:border-sky-500/30 hover:bg-slate-800 transition-all duration-300 group"
               >
@@ -265,7 +210,7 @@ export default function ForMarinas() {
                   <Icon className="w-6 h-6 text-sky-400" />
                 </div>
                 <span className="text-sm font-medium text-slate-300 text-center">
-                  {label}
+                  {k(`venues.${id}`)}
                 </span>
               </motion.div>
             ))}
@@ -287,14 +232,13 @@ export default function ForMarinas() {
               variants={fadeUp}
               className="text-3xl md:text-4xl font-bold text-white mb-4"
             >
-              Get Listed in 3 Simple Steps
+              {k("stepsTitle")}
             </motion.h2>
             <motion.p
               variants={fadeUp}
               className="text-slate-400 max-w-xl mx-auto"
             >
-              Our streamlined onboarding gets your venue live and accepting
-              bookings fast.
+              {k("stepsSubtitle")}
             </motion.p>
           </motion.div>
 
@@ -305,7 +249,7 @@ export default function ForMarinas() {
             variants={stagger}
             className="grid md:grid-cols-3 gap-8"
           >
-            {HOW_IT_WORKS.map(({ step, icon: Icon, title, description }) => (
+            {HOW_IT_WORKS.map(({ step, icon: Icon, id }) => (
               <motion.div
                 key={step}
                 variants={fadeUp}
@@ -317,8 +261,12 @@ export default function ForMarinas() {
                 <div className="w-12 h-12 rounded-xl bg-sky-500/10 flex items-center justify-center mb-6">
                   <Icon className="w-6 h-6 text-sky-400" />
                 </div>
-                <h3 className="text-xl font-bold text-white mb-3">{title}</h3>
-                <p className="text-slate-400 leading-relaxed">{description}</p>
+                <h3 className="text-xl font-bold text-white mb-3">
+                  {k(`steps.${id}.title`)}
+                </h3>
+                <p className="text-slate-400 leading-relaxed">
+                  {k(`steps.${id}.description`)}
+                </p>
               </motion.div>
             ))}
           </motion.div>
@@ -339,15 +287,13 @@ export default function ForMarinas() {
               variants={fadeUp}
               className="text-3xl md:text-4xl font-bold text-white mb-4"
             >
-              Everything You Need to Run a Modern Marina
+              {k("featuresTitle")}
             </motion.h2>
             <motion.p
               variants={fadeUp}
               className="text-slate-400 max-w-2xl mx-auto"
             >
-              From real-time calendar management to secure Stripe payouts,
-              DockNow gives you a complete operational platform — all in one
-              dashboard.
+              {k("featuresSubtitle")}
             </motion.p>
           </motion.div>
 
@@ -358,9 +304,9 @@ export default function ForMarinas() {
             variants={stagger}
             className="grid md:grid-cols-2 lg:grid-cols-3 gap-6"
           >
-            {FEATURES.map(({ icon: Icon, title, description }) => (
+            {FEATURES.map(({ icon: Icon, id }) => (
               <motion.div
-                key={title}
+                key={id}
                 variants={fadeUp}
                 className="p-6 rounded-2xl bg-slate-800/50 border border-slate-700/50 hover:border-sky-500/30 hover:bg-slate-800 transition-all duration-300 group"
               >
@@ -368,10 +314,10 @@ export default function ForMarinas() {
                   <Icon className="w-5 h-5 text-sky-400" />
                 </div>
                 <h3 className="text-lg font-semibold text-white mb-2">
-                  {title}
+                  {k(`features.${id}.title`)}
                 </h3>
                 <p className="text-slate-400 text-sm leading-relaxed">
-                  {description}
+                  {k(`features.${id}.description`)}
                 </p>
               </motion.div>
             ))}
@@ -393,7 +339,7 @@ export default function ForMarinas() {
               variants={fadeUp}
               className="text-3xl md:text-4xl font-bold text-white mb-4"
             >
-              Trusted by Marina Operators
+              {k("testimonialsTitle")}
             </motion.h2>
           </motion.div>
 
@@ -404,9 +350,9 @@ export default function ForMarinas() {
             variants={stagger}
             className="grid md:grid-cols-2 gap-8"
           >
-            {TESTIMONIALS.map((t) => (
+            {TESTIMONIALS.map((item) => (
               <motion.div
-                key={t.name}
+                key={item.id}
                 variants={fadeUp}
                 className="p-8 rounded-2xl bg-slate-900/50 border border-slate-800"
               >
@@ -419,11 +365,11 @@ export default function ForMarinas() {
                   ))}
                 </div>
                 <p className="text-slate-300 leading-relaxed mb-6 italic">
-                  "{t.quote}"
+                  {k("quote", { quote: k(`testimonials.${item.id}.quote`) })}
                 </p>
                 <div>
-                  <div className="font-semibold text-white">{t.name}</div>
-                  <div className="text-sm text-slate-500">{t.role}</div>
+                  <div className="font-semibold text-white">{item.name}</div>
+                  <div className="text-sm text-slate-500">{k(`testimonials.${item.id}.role`)}</div>
                 </div>
               </motion.div>
             ))}
@@ -444,11 +390,10 @@ export default function ForMarinas() {
             variants={fadeUp}
             className="text-4xl md:text-5xl font-bold text-white mb-6"
           >
-            Ready to Grow Your Bookings?
+            {k("ctaTitle")}
           </motion.h2>
           <motion.p variants={fadeUp} className="text-sky-100 text-xl mb-10">
-            Join hundreds of marina operators already using DockNow to
-            streamline operations and increase occupancy.
+            {k("ctaSubtitle")}
           </motion.p>
           <motion.div
             variants={fadeUp}
@@ -461,7 +406,7 @@ export default function ForMarinas() {
             >
               <Link to="/become-a-member">
                 <CheckCircle2 className="w-5 h-5 mr-2" />
-                Start Your Free Listing
+                {k("ctaStart")}
               </Link>
             </Button>
             <Button
@@ -470,7 +415,7 @@ export default function ForMarinas() {
               variant="outline"
               className="border-white/40 text-white hover:bg-white/10 px-8 py-4 text-base rounded-xl"
             >
-              <Link to="/pricing">See Pricing</Link>
+              <Link to="/pricing">{k("ctaPricing")}</Link>
             </Button>
           </motion.div>
         </motion.div>

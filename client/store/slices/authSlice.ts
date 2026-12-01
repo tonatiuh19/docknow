@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import axios from "axios";
+import i18n from "@/i18n";
 import { toApiErrorMessage } from "@/lib/utils";
 
 const apiBaseURL =
@@ -40,6 +41,20 @@ const initialState: AuthState = {
 };
 
 // Check if user exists
+/** Save the guest's site language (picks the language of their emails). Best effort: never surfaces an error. */
+export const saveGuestLocale = createAsyncThunk<void, "en" | "es", { state: { auth: { token: string | null } } }>(
+  "auth/saveGuestLocale",
+  async (locale, { getState }) => {
+    const token = getState().auth.token || (typeof window !== "undefined" ? localStorage.getItem("authToken") : null);
+    if (!token) return;
+    try {
+      await axios.put(`${apiBaseURL}/api/profile/me/locale`, { locale }, { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      /* language sync is best effort */
+    }
+  },
+);
+
 export const checkGuest = createAsyncThunk(
   "auth/checkGuest",
   async (email: string, { rejectWithValue }) => {
@@ -69,6 +84,8 @@ export const sendGuestCode = createAsyncThunk(
         {
           userId,
           email,
+          // The code email goes out in the language the visitor is browsing in.
+          locale: String(i18n.language || "en").startsWith("es") ? "es" : "en",
         },
       );
       return data;

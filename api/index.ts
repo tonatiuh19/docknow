@@ -2056,9 +2056,47 @@ async function sendGuestVerificationEmail(
   email: string,
   code: string,
   fullName: string,
+  locale?: "en" | "es",
 ): Promise<void> {
   try {
     console.log("📧 Sending guest verification email");
+    const lang = locale ?? (await guestEmailLocale(email));
+    const t = {
+      en: {
+        title: "Verification Code",
+        hello: "Hello",
+        message: "Welcome to DockNow! To complete your login, please use the verification code below:",
+        codeLabel: "Your Verification Code",
+        validTitle: "Valid for 15 minutes",
+        validBody: "This code will expire soon for your security",
+        privateTitle: "Keep it private",
+        privateBody: "Never share this code with anyone, including DockNow staff",
+        ignore: "If you didn't request this code, please ignore this email. Your account remains secure.",
+        tagline: "Your trusted marina booking platform",
+        rights: "All rights reserved.",
+        help: "Help Center",
+        privacy: "Privacy Policy",
+        terms: "Terms of Service",
+        subject: `${code} is your verification code - DockNow`,
+      },
+      es: {
+        title: "Código de verificación",
+        hello: "Hola",
+        message: "¡Bienvenido a DockNow! Para completar tu inicio de sesión, usa el siguiente código de verificación:",
+        codeLabel: "Tu código de verificación",
+        validTitle: "Válido por 15 minutos",
+        validBody: "Por tu seguridad, este código caducará pronto",
+        privateTitle: "Mantenlo en privado",
+        privateBody: "Nunca compartas este código con nadie, ni siquiera con el equipo de DockNow",
+        ignore: "Si no solicitaste este código, ignora este correo. Tu cuenta sigue segura.",
+        tagline: "Tu plataforma de confianza para reservar marinas",
+        rights: "Todos los derechos reservados.",
+        help: "Centro de ayuda",
+        privacy: "Política de privacidad",
+        terms: "Términos del servicio",
+        subject: `${code} es tu código de verificación - DockNow`,
+      },
+    }[lang];
     console.log("   Email:", email);
     console.log("   Name:", fullName);
 
@@ -2240,40 +2278,40 @@ async function sendGuestVerificationEmail(
           <div class="container">
             <div class="header">
               <img src="https://docknow.com/images/logo.png" alt="DockNow Logo" class="logo-img">
-              <p>Verification Code</p>
+              <p>${t.title}</p>
             </div>
             <div class="content">
-              <div class="greeting">Hello ${fullName},</div>
-              <div class="message">Welcome to DockNow! To complete your login, please use the verification code below:</div>
+              <div class="greeting">${t.hello} ${escapeHtml(String(fullName ?? ""))},</div>
+              <div class="message">${t.message}</div>
               
               <div class="code-container">
-                <div class="code-label">Your Verification Code</div>
+                <div class="code-label">${t.codeLabel}</div>
                 <div class="code">${code}</div>
               </div>
 
               <div class="info-box">
                 <div class="info-item">
                   <span class="info-icon">15M</span>
-                  <div><strong>Valid for 15 minutes</strong><br>This code will expire soon for your security</div>
+                  <div><strong>${t.validTitle}</strong><br>${t.validBody}</div>
                 </div>
                 <div class="info-item">
                   <span class="info-icon">SEC</span>
-                  <div><strong>Keep it private</strong><br>Never share this code with anyone, including DockNow staff</div>
+                  <div><strong>${t.privateTitle}</strong><br>${t.privateBody}</div>
                 </div>
               </div>
 
               <div class="security-note">
-                If you didn't request this code, please ignore this email. Your account remains secure.
+                ${t.ignore}
               </div>
             </div>
             <div class="footer">
               <div class="footer-brand">DockNow</div>
-              <div class="footer-tagline">Your trusted marina booking platform</div>
-              <div>© ${new Date().getFullYear()} DockNow. All rights reserved.</div>
+              <div class="footer-tagline">${t.tagline}</div>
+              <div>© ${new Date().getFullYear()} DockNow. ${t.rights}</div>
               <div class="footer-links">
-                <a href="#" class="footer-link">Help Center</a> • 
-                <a href="#" class="footer-link">Privacy Policy</a> • 
-                <a href="#" class="footer-link">Terms of Service</a>
+                <a href="#" class="footer-link">${t.help}</a> • 
+                <a href="#" class="footer-link">${t.privacy}</a> • 
+                <a href="#" class="footer-link">${t.terms}</a>
               </div>
             </div>
           </div>
@@ -2285,7 +2323,7 @@ async function sendGuestVerificationEmail(
     await resend.emails.send({
       from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
       to: email,
-      subject: `${code} is your verification code - DockNow`,
+      subject: t.subject,
       html: emailBody,
     });
 
@@ -2311,9 +2349,65 @@ async function sendBookingConfirmationEmail(
     totalAmount: number;
     bookingId: number;
   },
+  locale?: "en" | "es",
 ): Promise<void> {
   try {
     console.log("📧 Sending booking confirmation email");
+    const lang = locale ?? (await guestEmailLocale(email));
+    const dateLocale = lang === "es" ? "es-MX" : "en-US";
+    const fmtDate = (d: string) =>
+      new Date(d).toLocaleDateString(dateLocale, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    const amountText = lang === "es" ? bookingDetails.totalAmount.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : bookingDetails.totalAmount.toFixed(2);
+    const t = {
+      en: {
+        h1: "Booking Confirmed!",
+        sub: "Your slip has been successfully reserved",
+        hello: "Hello",
+        msgA: "Great news! Your booking at",
+        msgB: "has been confirmed. Get ready for an amazing experience on the water!",
+        bookingNo: "BOOKING",
+        slip: "Slip Number",
+        checkIn: "Check-In",
+        checkOut: "Check-Out",
+        total: "Total Amount",
+        manage: "Manage Online",
+        updates: "Get Updates",
+        support: "24/7 Support",
+        cta: "View Booking Details",
+        needHelp: "Need Help?",
+        helpText: "Our support team is here for you!",
+        tagline: "Your trusted marina booking platform",
+        rights: "All rights reserved.",
+        myBookings: "My Bookings",
+        helpCenter: "Help Center",
+        contact: "Contact Us",
+        subject: `Booking Confirmed - ${bookingDetails.marinaName} | DockNow`,
+      },
+      es: {
+        h1: "¡Reserva confirmada!",
+        sub: "Tu espacio quedó reservado con éxito",
+        hello: "Hola",
+        msgA: "¡Buenas noticias! Tu reserva en",
+        msgB: "está confirmada. ¡Prepárate para una experiencia increíble en el agua!",
+        bookingNo: "RESERVA",
+        slip: "Número de espacio",
+        checkIn: "Llegada",
+        checkOut: "Salida",
+        total: "Monto total",
+        manage: "Gestiona en línea",
+        updates: "Recibe novedades",
+        support: "Soporte 24/7",
+        cta: "Ver detalles de la reserva",
+        needHelp: "¿Necesitas ayuda?",
+        helpText: "¡Nuestro equipo de soporte está para ayudarte!",
+        tagline: "Tu plataforma de confianza para reservar marinas",
+        rights: "Todos los derechos reservados.",
+        myBookings: "Mis reservas",
+        helpCenter: "Centro de ayuda",
+        contact: "Contáctanos",
+        subject: `Reserva confirmada - ${bookingDetails.marinaName} | DockNow`,
+      },
+    }[lang];
     console.log("   Email:", email);
     console.log("   Booking ID:", bookingDetails.bookingId);
 
@@ -2555,18 +2649,17 @@ async function sendBookingConfirmationEmail(
           <div class="container">
             <div class="header">
               <div class="success-icon">✓</div>
-              <h1>Booking Confirmed!</h1>
-              <p>Your slip has been successfully reserved</p>
+              <h1>${t.h1}</h1>
+              <p>${t.sub}</p>
             </div>
             <div class="content">
-              <div class="greeting">Hello ${fullName},</div>
+              <div class="greeting">${t.hello} ${escapeHtml(String(fullName ?? ""))},</div>
               <div class="message">
-                Great news! Your booking at <strong>${bookingDetails.marinaName}</strong> has been confirmed. 
-                Get ready for an amazing experience on the water!
+                ${t.msgA} <strong>${escapeHtml(String(bookingDetails.marinaName ?? ""))}</strong> ${t.msgB}
               </div>
               
               <div class="booking-card">
-                <span class="booking-id">BOOKING #${bookingDetails.bookingId}</span>
+                <span class="booking-id">${t.bookingNo} #${bookingDetails.bookingId}</span>
                 
                 <div class="detail-row">
                   <div class="detail-label">Marina</div>
@@ -2574,56 +2667,56 @@ async function sendBookingConfirmationEmail(
                 </div>
                 
                 <div class="detail-row">
-                  <div class="detail-label">Slip Number</div>
-                  <div class="detail-value">#${bookingDetails.slipNumber}</div>
+                  <div class="detail-label">${t.slip}</div>
+                  <div class="detail-value">#${escapeHtml(String(bookingDetails.slipNumber ?? ""))}</div>
                 </div>
                 
                 <div class="detail-row">
-                  <div class="detail-label">Check-In</div>
-                  <div class="detail-value">${new Date(bookingDetails.checkIn).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</div>
+                  <div class="detail-label">${t.checkIn}</div>
+                  <div class="detail-value">${fmtDate(bookingDetails.checkIn)}</div>
                 </div>
                 
                 <div class="detail-row">
-                  <div class="detail-label">Check-Out</div>
-                  <div class="detail-value">${new Date(bookingDetails.checkOut).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</div>
+                  <div class="detail-label">${t.checkOut}</div>
+                  <div class="detail-value">${fmtDate(bookingDetails.checkOut)}</div>
                 </div>
 
                 <div class="total-row">
-                  <div class="total-label">Total Amount</div>
-                  <div class="total-value">$${bookingDetails.totalAmount.toFixed(2)}</div>
+                  <div class="total-label">${t.total}</div>
+                  <div class="total-value">$${amountText}</div>
                 </div>
               </div>
 
               <div class="features-grid">
                 <div class="feature-card">
                   <div class="feature-icon">WEB</div>
-                  <div class="feature-title">Manage Online</div>
+                  <div class="feature-title">${t.manage}</div>
                 </div>
                 <div class="feature-card">
                   <div class="feature-icon">ALRT</div>
-                  <div class="feature-title">Get Updates</div>
+                  <div class="feature-title">${t.updates}</div>
                 </div>
                 <div class="feature-card">
                   <div class="feature-icon">SUP</div>
-                  <div class="feature-title">24/7 Support</div>
+                  <div class="feature-title">${t.support}</div>
                 </div>
               </div>
 
-              <a href="#" class="cta-button">View Booking Details</a>
+              <a href="#" class="cta-button">${t.cta}</a>
 
               <div class="support-box">
-                <div class="support-text"><strong>Need Help?</strong> Our support team is here for you!</div>
+                <div class="support-text"><strong>${t.needHelp}</strong> ${t.helpText}</div>
                 <div class="support-text">support@docknow.com • 1-800-DOCKNOW</div>
               </div>
             </div>
             <div class="footer">
               <div class="footer-brand">DockNow</div>
-              <div class="footer-tagline">Your trusted marina booking platform</div>
-              <div>© ${new Date().getFullYear()} DockNow. All rights reserved.</div>
+              <div class="footer-tagline">${t.tagline}</div>
+              <div>© ${new Date().getFullYear()} DockNow. ${t.rights}</div>
               <div class="footer-links">
-                <a href="#" class="footer-link">My Bookings</a> • 
-                <a href="#" class="footer-link">Help Center</a> • 
-                <a href="#" class="footer-link">Contact Us</a>
+                <a href="#" class="footer-link">${t.myBookings}</a> • 
+                <a href="#" class="footer-link">${t.helpCenter}</a> • 
+                <a href="#" class="footer-link">${t.contact}</a>
               </div>
             </div>
           </div>
@@ -2635,7 +2728,7 @@ async function sendBookingConfirmationEmail(
     await resend.emails.send({
       from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
       to: email,
-      subject: `Booking Confirmed - ${bookingDetails.marinaName} | DockNow`,
+      subject: t.subject,
       html: emailBody,
     });
 
@@ -2728,17 +2821,38 @@ async function sendBookingRequestSubmittedEmail(
     totalAmount: number;
     bookingId: number;
   },
+  locale?: "en" | "es",
 ): Promise<void> {
-  await sendSimpleDockNowEmail({
-    to: email,
-    subject: `Request submitted — ${details.marinaName}`,
-    heading: "Your booking request is with the marina",
-    bodyHtml: `<p>Hi ${fullName || "there"},</p>
+  const lang = locale ?? (await guestEmailLocale(email));
+  const amountText = lang === "es" ? details.totalAmount.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : details.totalAmount.toFixed(2);
+  const t =
+    lang === "es"
+      ? {
+          subject: `Solicitud enviada — ${details.marinaName}`,
+          heading: "Tu solicitud de reserva ya está con la marina",
+          bodyHtml: `<p>Hola${fullName ? ` ${fullName}` : ""},</p>
+      <p>Recibimos tu solicitud de reserva en <strong>${details.marinaName}</strong> (${details.checkIn} → ${details.checkOut}).</p>
+      <p>Tu tarjeta quedó guardada, pero <strong>no se te cobrará</strong> hasta que la marina apruebe tu solicitud y tus documentos.</p>
+      <p>Total estimado: <strong>$${amountText}</strong></p>
+      <p>Referencia de la reserva: #${details.bookingId}</p>`,
+          ctaLabel: "Ver mis reservas",
+        }
+      : {
+          subject: `Request submitted — ${details.marinaName}`,
+          heading: "Your booking request is with the marina",
+          bodyHtml: `<p>Hi ${fullName || "there"},</p>
       <p>We received your reservation request at <strong>${details.marinaName}</strong> (${details.checkIn} → ${details.checkOut}).</p>
       <p>Your card is saved but <strong>you will not be charged</strong> until the marina approves your request and documents.</p>
-      <p>Estimated total: <strong>$${details.totalAmount.toFixed(2)}</strong></p>
+      <p>Estimated total: <strong>$${amountText}</strong></p>
       <p>Booking reference: #${details.bookingId}</p>`,
-    ctaLabel: "View my reservations",
+          ctaLabel: "View my reservations",
+        };
+  await sendSimpleDockNowEmail({
+    to: email,
+    subject: t.subject,
+    heading: t.heading,
+    bodyHtml: t.bodyHtml,
+    ctaLabel: t.ctaLabel,
     ctaUrl: "https://docknow.com/reservations",
   });
 }
@@ -2805,8 +2919,30 @@ async function sendGuestDocReviewEmail(
     rejectionReason?: string | null;
     reviewNote?: string | null;
   },
+  locale?: "en" | "es",
 ): Promise<void> {
   const isApproved = details.action === "approved";
+  const lang = locale ?? (await guestEmailLocale(email));
+  if (lang === "es") {
+    const extraEs = isApproved
+      ? details.reviewNote
+        ? `<p>Nota de la marina: ${details.reviewNote}</p>`
+        : ""
+      : `<p>Motivo: ${details.rejectionReason || "Vuelve a subir este documento."}</p>`;
+    await sendSimpleDockNowEmail({
+      to: email,
+      subject: isApproved
+        ? `Documento aprobado — ${details.marinaName}`
+        : `Tu documento necesita una actualización — ${details.marinaName}`,
+      heading: isApproved ? "Documento aprobado" : "Tu documento necesita una actualización",
+      bodyHtml: `<p>Hola${fullName ? ` ${fullName}` : ""},</p>
+      <p>Tu <strong>${details.itemLabel}</strong> de la reserva #${details.bookingId} en ${details.marinaName} fue ${isApproved ? "aprobado" : "rechazado"}.</p>
+      ${extraEs}`,
+      ctaLabel: "Actualizar reserva",
+      ctaUrl: `https://docknow.com/reservations/${details.bookingId}/arrival`,
+    });
+    return;
+  }
   const extra = isApproved
     ? details.reviewNote
       ? `<p>Marina note: ${details.reviewNote}</p>`
@@ -2974,11 +3110,48 @@ function isDocReviewItemMissingInline(item: DocReviewItemInline): boolean {
  */
 function guestDocumentReminderSubjectInline(input: {
   marinaName: string;
+  lang?: "en" | "es";
 }): string {
+  if (input.lang === "es") {
+    return `Acción requerida — sube tus documentos de llegada para ${input.marinaName}`;
+  }
   return `Action needed — upload arrival documents for ${input.marinaName}`;
 }
 
 function buildGuestDocumentReminderHtmlInline(input: {
+  fullName: string;
+  marinaName: string;
+  bookingId: number;
+  checkIn: string;
+  checkOut: string;
+  missingItems: Array<{ label: string; stepTitle?: string | null }>;
+  arrivalUrl?: string;
+  lang?: "en" | "es";
+}): string {
+  if (input.lang === "es") return buildGuestDocumentReminderHtmlEsInline(input);
+  const name = escapeHtml(hostFirstName(input.fullName));
+  const marina = escapeHtml(input.marinaName);
+  const checkIn = escapeHtml(input.checkIn);
+  const checkOut = escapeHtml(input.checkOut);
+  const arrivalUrl = escapeHtml(
+    input.arrivalUrl ||
+      `https://docknow.com/reservations/${input.bookingId}/arrival`,
+  );
+  const year = new Date().getFullYear();
+  const count = input.missingItems.length;
+  const listHtml = input.missingItems
+    .map((item) => {
+      const label = escapeHtml(item.label);
+      const step = item.stepTitle
+        ? escapeHtml(item.stepTitle)
+        : "Arrival documents";
+      return `<tr><td style="padding:12px 0;border-bottom:1px solid #1e293b;"><div style="color:#f8fafc;font-size:14px;font-weight:600;">${label}</div><div style="color:#64748b;font-size:12px;margin-top:2px;">${step}</div></td></tr>`;
+    })
+    .join("");
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Upload your arrival documents</title></head><body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);"><tr><td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;"><img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" /><div style="display:inline-block;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.45);color:#fcd34d;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Documents needed</div><h1 style="margin:12px 0 8px;color:#ffffff;font-size:26px;line-height:1.25;font-weight:700;">Your marina is waiting on ${count} document${count === 1 ? "" : "s"}</h1><p style="margin:0;color:#bae6fd;font-size:15px;">${marina} · Booking #${input.bookingId}</p></td></tr><tr><td style="padding:36px 36px 8px;"><p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hi ${name},</p><p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">You're almost ready to arrive at <strong style="color:#e2e8f0;">${marina}</strong>. Please upload the remaining items below so the harbor team can approve your stay (<strong style="color:#e2e8f0;">${checkIn}</strong> → <strong style="color:#e2e8f0;">${checkOut}</strong>).</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;background:#1d2839;border:1px solid #344156;border-radius:14px;padding:4px 18px;">${listHtml}</table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;"><a href="${arrivalUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Upload documents →</a></td></tr></table><p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">Secure upload · review in minutes · one link for your whole crew</p><p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">Español</p><p style="margin:0 0 20px;color:#64748b;font-size:13px;line-height:1.65;">${marina} necesita ${count} documento${count === 1 ? "" : "s"} más para tu llegada (${checkIn} – ${checkOut}). Sube los archivos desde el enlace de arriba.</p><p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">Questions? <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a></p></td></tr><tr><td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;"><p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p><p style="margin:0;color:#475569;font-size:12px;">Marinas, transients, and arrivals — one bridge.<br />© ${year} DockNow</p></td></tr></table></td></tr></table></body></html>`;
+}
+
+function buildGuestDocumentReminderHtmlEsInline(input: {
   fullName: string;
   marinaName: string;
   bookingId: number;
@@ -3002,11 +3175,11 @@ function buildGuestDocumentReminderHtmlInline(input: {
       const label = escapeHtml(item.label);
       const step = item.stepTitle
         ? escapeHtml(item.stepTitle)
-        : "Arrival documents";
+        : "Documentos de llegada";
       return `<tr><td style="padding:12px 0;border-bottom:1px solid #1e293b;"><div style="color:#f8fafc;font-size:14px;font-weight:600;">${label}</div><div style="color:#64748b;font-size:12px;margin-top:2px;">${step}</div></td></tr>`;
     })
     .join("");
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Upload your arrival documents</title></head><body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);"><tr><td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;"><img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" /><div style="display:inline-block;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.45);color:#fcd34d;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Documents needed</div><h1 style="margin:12px 0 8px;color:#ffffff;font-size:26px;line-height:1.25;font-weight:700;">Your marina is waiting on ${count} document${count === 1 ? "" : "s"}</h1><p style="margin:0;color:#bae6fd;font-size:15px;">${marina} · Booking #${input.bookingId}</p></td></tr><tr><td style="padding:36px 36px 8px;"><p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hi ${name},</p><p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">You're almost ready to arrive at <strong style="color:#e2e8f0;">${marina}</strong>. Please upload the remaining items below so the harbor team can approve your stay (<strong style="color:#e2e8f0;">${checkIn}</strong> → <strong style="color:#e2e8f0;">${checkOut}</strong>).</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;background:#1d2839;border:1px solid #344156;border-radius:14px;padding:4px 18px;">${listHtml}</table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;"><a href="${arrivalUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Upload documents →</a></td></tr></table><p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">Secure upload · review in minutes · one link for your whole crew</p><p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">Español</p><p style="margin:0 0 20px;color:#64748b;font-size:13px;line-height:1.65;">${marina} necesita ${count} documento${count === 1 ? "" : "s"} más para tu llegada (${checkIn} – ${checkOut}). Sube los archivos desde el enlace de arriba.</p><p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">Questions? <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a></p></td></tr><tr><td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;"><p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p><p style="margin:0;color:#475569;font-size:12px;">Marinas, transients, and arrivals — one bridge.<br />© ${year} DockNow</p></td></tr></table></td></tr></table></body></html>`;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Sube tus documentos de llegada</title></head><body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);"><tr><td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;"><img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" /><div style="display:inline-block;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.45);color:#fcd34d;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Documentos pendientes</div><h1 style="margin:12px 0 8px;color:#ffffff;font-size:26px;line-height:1.25;font-weight:700;">Tu marina está esperando ${count} documento${count === 1 ? "" : "s"}</h1><p style="margin:0;color:#bae6fd;font-size:15px;">${marina} · Reserva #${input.bookingId}</p></td></tr><tr><td style="padding:36px 36px 8px;"><p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hola ${name},</p><p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">Ya casi estás listo para llegar a <strong style="color:#e2e8f0;">${marina}</strong>. Sube los documentos pendientes para que el equipo de la marina pueda aprobar tu estancia (<strong style="color:#e2e8f0;">${checkIn}</strong> → <strong style="color:#e2e8f0;">${checkOut}</strong>).</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;background:#1d2839;border:1px solid #344156;border-radius:14px;padding:4px 18px;">${listHtml}</table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;"><a href="${arrivalUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Subir documentos →</a></td></tr></table><p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">Carga segura · revisión en minutos · un solo enlace para toda tu tripulación</p><p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">¿Tienes preguntas? <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a></p></td></tr><tr><td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;"><p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p><p style="margin:0;color:#475569;font-size:12px;">Marinas, visitantes y llegadas — un solo puente.<br />© ${year} DockNow</p></td></tr></table></td></tr></table></body></html>`;
 }
 
 async function sendGuestDocumentReminderEmail(
@@ -3019,6 +3192,7 @@ async function sendGuestDocumentReminderEmail(
     checkOut: string;
     missingItems: Array<{ label: string; stepTitle?: string | null }>;
   },
+  locale?: "en" | "es",
 ): Promise<void> {
   if (!process.env.RESEND_API_KEY) {
     console.log(
@@ -3028,11 +3202,13 @@ async function sendGuestDocumentReminderEmail(
     return;
   }
   if (!email?.trim()) return;
+  const lang = locale ?? (await guestEmailLocale(email));
   await resend.emails.send({
     from: "DockNow <bookings@docknow.com>",
     to: email,
     subject: guestDocumentReminderSubjectInline({
       marinaName: details.marinaName,
+      lang,
     }),
     html: buildGuestDocumentReminderHtmlInline({
       fullName,
@@ -3041,6 +3217,7 @@ async function sendGuestDocumentReminderEmail(
       checkIn: details.checkIn,
       checkOut: details.checkOut,
       missingItems: details.missingItems,
+      lang,
     }),
   });
 }
@@ -3725,7 +3902,11 @@ async function sendHostManagerWelcomeForMarina(options: {
 function guestClientWelcomeSubject(input: {
   fullName: string;
   marinaName: string;
+  lang?: "en" | "es";
 }): string {
+  if (input.lang === "es") {
+    return `Bienvenido a DockNow, ${hostFirstName(input.fullName)} — ${input.marinaName}`;
+  }
   return `Welcome to DockNow, ${hostFirstName(input.fullName)} — ${input.marinaName}`;
 }
 
@@ -3734,7 +3915,62 @@ function buildGuestClientWelcomeHtml(input: {
   marinaName: string;
   loginUrl?: string;
   listingUrl?: string;
+  lang?: "en" | "es";
 }): string {
+  const es = input.lang === "es";
+  const t = es
+    ? {
+        title: "Bienvenido a DockNow",
+        badge: "Cuenta de huésped",
+        onList: "Ya estás registrado en",
+        signInNoPw: "Entra con tu correo. Sin contraseña.",
+        hello: "Hola",
+        teamAt: "El equipo de",
+        addedYou: "te agregó como",
+        guest: "huésped de DockNow",
+        canDo: "Puedes reservar estancias, compartir documentos de llegada y tener el perfil de tu barco en un solo lugar.",
+        open: "Abrir DockNow →",
+        signInWith: "Entra con",
+        thisEmail: "este correo",
+        codeNote: "Te enviamos un código de 6 dígitos. Sin contraseñas que recordar.",
+        f1: "Reserva estancias",
+        f1d: "Reserva espacios en",
+        f2: "Llegada",
+        f2d: "Seguro, FMM y archivos",
+        f3: "Reservas",
+        f3d: "Sigue tus viajes en un solo lugar",
+        listing: "Ficha de la marina",
+        viewA: "Ver",
+        viewB: "en DockNow",
+        questions: "¿Tienes preguntas? Escríbenos a",
+        footer: "Marinas, visitantes y llegadas — un solo puente.",
+      }
+    : {
+        title: "Welcome to DockNow",
+        badge: "Guest account",
+        onList: "You're on the list at",
+        signInNoPw: "Sign in with your email. No password.",
+        hello: "Hello",
+        teamAt: "The team at",
+        addedYou: "added you as a",
+        guest: "DockNow guest",
+        canDo: "You can book stays, share arrival\n                documents, and keep your boat profile in one place.",
+        open: "Open DockNow →",
+        signInWith: "Sign in with",
+        thisEmail: "this email",
+        codeNote: "We send a 6-digit code. No password to remember.",
+        f1: "Book stays",
+        f1d: "Reserve slips at",
+        f2: "Arrival",
+        f2d: "Insurance, FMM, and files",
+        f3: "Reservations",
+        f3d: "Track trips in one inbox",
+        listing: "Marina listing",
+        viewA: "View",
+        viewB: "on DockNow",
+        questions: "Questions? Write us at",
+        footer: "Marinas, transients, and arrivals — one bridge.",
+      };
   const name = escapeHtml(hostFirstName(input.fullName));
   const marina = escapeHtml(input.marinaName);
   const loginUrl = escapeHtml(input.loginUrl || "https://docknow.com");
@@ -3742,11 +3978,11 @@ function buildGuestClientWelcomeHtml(input: {
   const year = new Date().getFullYear();
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${es ? "es" : "en"}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome to DockNow</title>
+  <title>${t.title}</title>
 </head>
 <body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;">
@@ -3756,50 +3992,49 @@ function buildGuestClientWelcomeHtml(input: {
           <tr>
             <td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;">
               <img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" />
-              <div style="display:inline-block;background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Guest account</div>
-              <h1 style="margin:12px 0 8px;color:#ffffff;font-size:28px;line-height:1.25;font-weight:700;">You're on the list at ${marina}</h1>
-              <p style="margin:0;color:#bae6fd;font-size:15px;">Sign in with your email. No password.</p>
+              <div style="display:inline-block;background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">${t.badge}</div>
+              <h1 style="margin:12px 0 8px;color:#ffffff;font-size:28px;line-height:1.25;font-weight:700;">${t.onList} ${marina}</h1>
+              <p style="margin:0;color:#bae6fd;font-size:15px;">${t.signInNoPw}</p>
             </td>
           </tr>
           <tr>
             <td style="padding:36px 36px 8px;">
-              <p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hello ${name},</p>
+              <p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">${t.hello} ${name},</p>
               <p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">
-                The team at <strong style="color:#e2e8f0;">${marina}</strong> added you as a
-                <strong style="color:#e2e8f0;">DockNow guest</strong>. You can book stays, share arrival
-                documents, and keep your boat profile in one place.
+                ${t.teamAt} <strong style="color:#e2e8f0;">${marina}</strong> ${t.addedYou}
+                <strong style="color:#e2e8f0;">${t.guest}</strong>. ${t.canDo}
               </p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;">
                 <tr>
                   <td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;">
-                    <a href="${loginUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Open DockNow →</a>
+                    <a href="${loginUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">${t.open}</a>
                   </td>
                 </tr>
               </table>
               <p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">
-                Sign in with <strong style="color:#cbd5e1;">this email</strong>. We send a 6-digit code. No password to remember.
+                ${t.signInWith} <strong style="color:#cbd5e1;">${t.thisEmail}</strong>. ${t.codeNote}
               </p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td width="33%" valign="top" style="padding:0 6px 16px 0;">
                     <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
                       <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">01</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Book stays</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Reserve slips at ${marina}</div>
+                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">${t.f1}</div>
+                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">${t.f1d} ${marina}</div>
                     </div>
                   </td>
                   <td width="33%" valign="top" style="padding:0 3px 16px 3px;">
                     <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
                       <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">02</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Arrival</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Insurance, FMM, and files</div>
+                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">${t.f2}</div>
+                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">${t.f2d}</div>
                     </div>
                   </td>
                   <td width="33%" valign="top" style="padding:0 0 16px 6px;">
                     <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
                       <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">03</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Reservations</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Track trips in one inbox</div>
+                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">${t.f3}</div>
+                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">${t.f3d}</div>
                     </div>
                   </td>
                 </tr>
@@ -3807,18 +4042,22 @@ function buildGuestClientWelcomeHtml(input: {
               ${
                 listingUrl
                   ? `<div style="background:rgba(14,165,233,0.08);border:1px solid rgba(14,165,233,0.2);border-radius:14px;padding:18px 20px;margin-bottom:24px;">
-                <div style="color:#38bdf8;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">Marina listing</div>
-                <a href="${listingUrl}" style="color:#e0f2fe;font-size:15px;font-weight:700;text-decoration:none;">View ${marina} on DockNow</a>
+                <div style="color:#38bdf8;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">${t.listing}</div>
+                <a href="${listingUrl}" style="color:#e0f2fe;font-size:15px;font-weight:700;text-decoration:none;">${t.viewA} ${marina} ${t.viewB}</a>
               </div>`
                   : ""
               }
-              <p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">Español</p>
+              ${
+                es
+                  ? ""
+                  : `<p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">Español</p>
               <p style="margin:0 0 20px;color:#64748b;font-size:13px;line-height:1.65;">
                 El equipo de ${marina} te agregó como huésped en DockNow. Entra con este correo —
                 te enviamos un código de 6 dígitos, sin contraseña. Desde ahí reservas, documentos de llegada y tu perfil.
-              </p>
+              </p>`
+              }
               <p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">
-                Questions? Write us at
+                ${t.questions}
                 <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a>.
               </p>
             </td>
@@ -3826,7 +4065,7 @@ function buildGuestClientWelcomeHtml(input: {
           <tr>
             <td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;">
               <p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p>
-              <p style="margin:0;color:#475569;font-size:12px;">Marinas, transients, and arrivals — one bridge.<br />© ${year} DockNow</p>
+              <p style="margin:0;color:#475569;font-size:12px;">${t.footer}<br />© ${year} DockNow</p>
             </td>
           </tr>
         </table>
@@ -3843,6 +4082,7 @@ async function sendGuestClientWelcomeEmail(options: {
   marinaName: string;
   loginUrl?: string;
   listingUrl?: string;
+  locale?: "en" | "es";
 }): Promise<void> {
   try {
     if (!process.env.RESEND_API_KEY) {
@@ -3854,6 +4094,7 @@ async function sendGuestClientWelcomeEmail(options: {
       marinaName: options.marinaName,
       loginUrl: options.loginUrl,
       listingUrl: options.listingUrl,
+      lang: options.locale ?? (await guestEmailLocale(options.email)),
     };
     await resend.emails.send({
       from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
@@ -4418,10 +4659,13 @@ const handleSendGuestCode = async (req: Request, res: Response) => {
 
     if (!isTestAccount) {
       // Send verification email
+      // The site sends its current language (optional): brand-new guests have no saved language yet.
+      const requestLocale = String(req.body?.locale || "").toLowerCase();
       await sendGuestVerificationEmail(
         email,
         verificationCode,
         users[0].full_name || "Guest",
+        requestLocale === "es" || requestLocale === "en" ? (requestLocale as "en" | "es") : undefined,
       );
     }
 
@@ -17080,14 +17324,25 @@ const handleAdminRemoveHost = async (
  * GET /api/faq/categories
  * Get all FAQ categories with question count
  */
+/**
+ * FAQ language: `lang=es` returns Spanish text in the SAME fields (question, answer, name, description),
+ * falling back to English when a translation is missing. Without `lang` (e.g. the mobile app) → English.
+ */
+const faqLang = (req: Request): "en" | "es" => (String(req.query.lang || "").toLowerCase().startsWith("es") ? "es" : "en");
+const faqCol = (lang: "en" | "es", col: string) => (lang === "es" ? `COALESCE(NULLIF(${col}_es, ''), ${col})` : col);
+/** Same `lang` contract for catalogue content (amenity types, business types): Spanish in the same field, English fallback. */
+const contentLang = faqLang;
+const i18nCol = faqCol;
+
 const handleGetFAQCategories = async (req: Request, res: Response) => {
+  const lang = faqLang(req);
   try {
     const categories = await query<RowDataPacket[]>(
       `SELECT 
         c.id,
-        c.name,
+        ${faqCol(lang, "c.name")} AS name,
         c.slug,
-        c.description,
+        ${faqCol(lang, "c.description")} AS description,
         c.icon,
         c.order_index,
         COUNT(q.id) as question_count
@@ -17116,21 +17371,22 @@ const handleGetFAQCategories = async (req: Request, res: Response) => {
  * Get FAQ questions, optionally filtered by category
  */
 const handleGetFAQQuestions = async (req: Request, res: Response) => {
+  const lang = faqLang(req);
   try {
     const { category, featured, search } = req.query;
 
     let sql = `
       SELECT 
         q.id,
-        q.question,
-        q.answer,
+        ${faqCol(lang, "q.question")} AS question,
+        ${faqCol(lang, "q.answer")} AS answer,
         q.slug,
         q.views_count,
         q.helpful_count,
         q.not_helpful_count,
         q.is_featured,
         c.id as category_id,
-        c.name as category_name,
+        ${faqCol(lang, "c.name")} as category_name,
         c.slug as category_slug
       FROM faq_questions q
       INNER JOIN faq_categories c ON q.category_id = c.id
@@ -17149,9 +17405,9 @@ const handleGetFAQQuestions = async (req: Request, res: Response) => {
     }
 
     if (search) {
-      sql += " AND (q.question LIKE ? OR q.answer LIKE ?)";
+      sql += " AND (q.question LIKE ? OR q.answer LIKE ? OR IFNULL(q.question_es, '') LIKE ? OR IFNULL(q.answer_es, '') LIKE ?)";
       const searchTerm = `%${search}%`;
-      params.push(searchTerm, searchTerm);
+      params.push(searchTerm, searchTerm, searchTerm, searchTerm);
     }
 
     sql += " ORDER BY q.order_index ASC, q.created_at DESC";
@@ -17176,21 +17432,22 @@ const handleGetFAQQuestions = async (req: Request, res: Response) => {
  * Get a single FAQ question by slug
  */
 const handleGetFAQQuestion = async (req: Request, res: Response) => {
+  const lang = faqLang(req);
   try {
     const { slug } = req.params;
 
     const questions = await query<RowDataPacket[]>(
       `SELECT 
         q.id,
-        q.question,
-        q.answer,
+        ${faqCol(lang, "q.question")} AS question,
+        ${faqCol(lang, "q.answer")} AS answer,
         q.slug,
         q.views_count,
         q.helpful_count,
         q.not_helpful_count,
         q.is_featured,
         c.id as category_id,
-        c.name as category_name,
+        ${faqCol(lang, "c.name")} as category_name,
         c.slug as category_slug,
         c.icon as category_icon
       FROM faq_questions q
@@ -17551,7 +17808,45 @@ async function sendSupportTicketConfirmationEmail(
   ticketNumber: string,
   subject: string,
   message: string,
+  locale?: "en" | "es",
 ): Promise<void> {
+  const lang = locale ?? (await guestEmailLocale(email));
+  const t = {
+    en: {
+      h1: "Support Ticket Received",
+      sub: "We have your request and our team is on it",
+      intro: `Hello ${escapeHtml(String(name ?? ""))}, thank you for contacting DockNow Support. We typically reply within 24 hours.`,
+      ticketLabel: "Ticket Number",
+      ticketNote: "Please reference this number for follow-ups.",
+      subjectLabel: "Subject",
+      messageLabel: "Your Message",
+      next: "What happens next",
+      s1: "Our support team reviews your request.",
+      s2: "You receive an email response within 24 hours.",
+      s3: "For urgent issues, reply directly to this email.",
+      team: "DockNow Support Team",
+      avail: "Available 24/7",
+      rights: "All rights reserved.",
+      subject: `Support Ticket ${ticketNumber} - ${subject}`,
+    },
+    es: {
+      h1: "Recibimos tu solicitud de soporte",
+      sub: "Ya tenemos tu solicitud y nuestro equipo está en ello",
+      intro: `Hola ${escapeHtml(String(name ?? ""))}, gracias por contactar al soporte de DockNow. Normalmente respondemos en menos de 24 horas.`,
+      ticketLabel: "Número de ticket",
+      ticketNote: "Menciona este número en tus seguimientos.",
+      subjectLabel: "Asunto",
+      messageLabel: "Tu mensaje",
+      next: "¿Qué sigue?",
+      s1: "Nuestro equipo de soporte revisa tu solicitud.",
+      s2: "Recibes una respuesta por correo en menos de 24 horas.",
+      s3: "Si es urgente, responde directamente a este correo.",
+      team: "Equipo de soporte de DockNow",
+      avail: "Disponible 24/7",
+      rights: "Todos los derechos reservados.",
+      subject: `Ticket de soporte ${ticketNumber} - ${subject}`,
+    },
+  }[lang];
   const emailBody = `
     <!DOCTYPE html>
     <html>
@@ -17686,39 +17981,39 @@ async function sendSupportTicketConfirmationEmail(
       <div class="email-wrapper">
         <div class="container">
           <div class="header">
-            <h1>Support Ticket Received</h1>
-            <p>We have your request and our team is on it</p>
+            <h1>${t.h1}</h1>
+            <p>${t.sub}</p>
           </div>
           <div class="content">
-            <p class="intro">Hello ${name}, thank you for contacting DockNow Support. We typically reply within 24 hours.</p>
+            <p class="intro">${t.intro}</p>
 
             <div class="ticket-box">
-              <div class="ticket-label">Ticket Number</div>
+              <div class="ticket-label">${t.ticketLabel}</div>
               <div class="ticket-number">${ticketNumber}</div>
-              <div class="ticket-note">Please reference this number for follow-ups.</div>
+              <div class="ticket-note">${t.ticketNote}</div>
             </div>
 
             <div class="message-box">
-              <div class="field-label">Subject</div>
-              <div class="field-value">${subject}</div>
-              <div class="field-label">Your Message</div>
-              <div class="field-body">${message}</div>
+              <div class="field-label">${t.subjectLabel}</div>
+              <div class="field-value">${escapeHtml(String(subject ?? ""))}</div>
+              <div class="field-label">${t.messageLabel}</div>
+              <div class="field-body">${escapeHtml(String(message ?? "")).replace(/\n/g, "<br>")}</div>
             </div>
 
-            <div class="next-title">What happens next</div>
+            <div class="next-title">${t.next}</div>
             <ul class="steps">
-              <li>Our support team reviews your request.</li>
-              <li>You receive an email response within 24 hours.</li>
-              <li>For urgent issues, reply directly to this email.</li>
+              <li>${t.s1}</li>
+              <li>${t.s2}</li>
+              <li>${t.s3}</li>
             </ul>
 
             <div class="support">
-              <strong>DockNow Support Team</strong>
-              <p>support@docknow.app • Available 24/7</p>
+              <strong>${t.team}</strong>
+              <p>support@docknow.app • ${t.avail}</p>
             </div>
           </div>
           <div class="footer">
-            &copy; ${new Date().getFullYear()} DockNow. All rights reserved.
+            &copy; ${new Date().getFullYear()} DockNow. ${t.rights}
           </div>
         </div>
       </div>
@@ -17729,7 +18024,7 @@ async function sendSupportTicketConfirmationEmail(
   await resend.emails.send({
     from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
     to: email,
-    subject: `Support Ticket ${ticketNumber} - ${subject}`,
+    subject: t.subject,
     html: emailBody,
   });
 }
@@ -18485,8 +18780,9 @@ const handleMarinaSearch = async (req: Request, res: Response) => {
     const pageLimit = sqlInt(limit, 20, { min: 1, max: 100 });
     const pageOffset = sqlInt(offset, 0, { min: 0 });
 
+    // Amenity names stay English here: Discover cards map them to icons. Only the type label is localized.
     const queryStr = `
-      SELECT m.*, bt.name as business_type_name,
+      SELECT m.*, ${i18nCol(contentLang(req), "bt.name")} as business_type_name,
       (SELECT GROUP_CONCAT(at.name) FROM marina_amenities ma
        INNER JOIN amenity_types at ON ma.amenity_id = at.id
        WHERE ma.marina_id = m.id) as amenities,
@@ -18618,11 +18914,14 @@ const handleMarinaFilters = async (req: Request, res: Response) => {
     const includeDirectory = wantsDirectoryListings(req);
     const directoryFilter = includeDirectory ? "" : "AND is_directory_only = 0";
     // Existing filter queries
+    const lang = contentLang(req);
     const amenityTypes = await query<RowDataPacket[]>(
-      "SELECT * FROM amenity_types WHERE is_active = 1 ORDER BY name",
+      `SELECT id, ${i18nCol(lang, "name")} AS name, slug, icon, category, is_active
+       FROM amenity_types WHERE is_active = 1 ORDER BY name`,
     );
     const businessTypes = await query<RowDataPacket[]>(
-      "SELECT * FROM marina_business_types WHERE is_active = 1 ORDER BY name",
+      `SELECT id, ${i18nCol(lang, "name")} AS name, slug, ${i18nCol(lang, "description")} AS description, is_active
+       FROM marina_business_types WHERE is_active = 1 ORDER BY name`,
     );
     const locations = await query<RowDataPacket[]>(
       // Blank cities (some imported directory listings) would render an empty <Select.Item> and crash Discover.
@@ -18641,7 +18940,9 @@ const handleMarinaFilters = async (req: Request, res: Response) => {
 
     try {
       seabedTypes = await query<RowDataPacket[]>(
-        "SELECT * FROM seabed_types WHERE is_active = 1 ORDER BY name",
+        `SELECT id, ${i18nCol(lang, "name")} AS name, slug, ${i18nCol(lang, "description")} AS description,
+                holding_quality, icon, is_active
+         FROM seabed_types WHERE is_active = 1 ORDER BY name`,
       );
     } catch (error) {
       console.warn("seabed_types table not found or accessible:", error);
@@ -18979,9 +19280,9 @@ const handleMarinaDetails = async (req: Request, res: Response) => {
     }
 
     const marinas = await query<RowDataPacket[]>(
-      `SELECT m.*, bt.name as business_type_name,
+      `SELECT m.*, ${i18nCol(contentLang(req), "bt.name")} as business_type_name,
        h.full_name as host_name, h.email as host_email, h.phone as host_phone,
-       (SELECT GROUP_CONCAT(at.name) FROM marina_amenities ma
+       (SELECT GROUP_CONCAT(${i18nCol(contentLang(req), "at.name")}) FROM marina_amenities ma
         INNER JOIN amenity_types at ON ma.amenity_id = at.id
         WHERE ma.marina_id = m.id) as amenities,
        (SELECT COUNT(*) FROM slips WHERE marina_id = m.id) as total_slips,
@@ -20684,10 +20985,11 @@ const handleHostSendDocumentReminder = async (
       });
     }
 
+    const reminderLang = await guestEmailLocale(String(booking.guest_email || ""));
     const formatStayDate = (value: unknown) => {
       const parsed = new Date(String(value || ""));
       if (Number.isNaN(parsed.getTime())) return String(value || "");
-      return parsed.toLocaleDateString("en-US", {
+      return parsed.toLocaleDateString(reminderLang === "es" ? "es-MX" : "en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -20707,6 +21009,7 @@ const handleHostSendDocumentReminder = async (
           stepTitle: item.stepTitle,
         })),
       },
+      reminderLang,
     );
 
     try {
@@ -23213,6 +23516,35 @@ const handleMarkHostNotificationsRead = async (
  * GET /api/profile/me
  * Get current user profile
  */
+/**
+ * PUT /api/profile/me/locale { locale: "en" | "es" } — the guest's site language. Picks the language of guest
+ * emails (users.preferred_locale). Called by the website when a signed-in guest switches EN/ES and after sign-in.
+ */
+const handleUpdateGuestLocale = async (req: Request, res: Response) => {
+  try {
+    const locale = String(req.body?.locale || "").toLowerCase();
+    if (locale !== "en" && locale !== "es") {
+      return res.status(400).json({ success: false, error: "locale must be 'en' or 'es'", code: "invalid_locale" });
+    }
+    await query(`UPDATE users SET preferred_locale = ? WHERE id = ?`, [locale, (req as any).authUserId]);
+    return res.json({ success: true, data: { locale } });
+  } catch (error) {
+    console.error("Error updating guest locale:", error);
+    return res.status(500).json({ success: false, error: "Failed to update locale" });
+  }
+};
+
+/** Language of a guest's emails: their saved site language, English by default. */
+async function guestEmailLocale(email: string | null | undefined): Promise<"en" | "es"> {
+  if (!email) return "en";
+  try {
+    const [u] = await query<RowDataPacket[]>(`SELECT preferred_locale FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`, [email]);
+    return String(u?.preferred_locale || "").startsWith("es") ? "es" : "en";
+  } catch {
+    return "en";
+  }
+}
+
 const handleGetProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = (req as any).authUserId;
@@ -23316,12 +23648,54 @@ async function sendDeactivationVerificationEmail(
   email: string,
   code: string,
   fullName: string,
+  locale?: "en" | "es",
 ): Promise<void> {
   try {
     if (!process.env.RESEND_API_KEY) {
       console.log("📋 DEV MODE: Deactivation code:", code);
       return;
     }
+    const lang = locale ?? (await guestEmailLocale(email));
+    const t = {
+      en: {
+        badge: "Account Deletion Request",
+        h1: "Verify Your Identity",
+        sub: "Use the code below to confirm account deactivation",
+        hello: "Hello",
+        msgA: "We received a request to permanently deactivate your DockNow account associated with",
+        msgB: "Use the verification code below to complete this process. If you did not request this, please ignore this email — your account is safe.",
+        codeLabel: "Your Deactivation Code",
+        w1a: "Valid for 15 minutes",
+        w1b: "this code expires soon",
+        w2a: "This action is irreversible",
+        w2b: "your account data will be deactivated",
+        w3a: "Keep it private",
+        w3b: "never share this code with anyone",
+        note: "Didn't request account deletion? You can safely ignore this email. Contact support@docknow.com if you have concerns.",
+        tagline: "Your trusted marina booking platform",
+        rights: "All rights reserved.",
+        subject: `${code} — Your DockNow account deactivation code`,
+      },
+      es: {
+        badge: "Solicitud de eliminación de cuenta",
+        h1: "Verifica tu identidad",
+        sub: "Usa el siguiente código para confirmar la desactivación de tu cuenta",
+        hello: "Hola",
+        msgA: "Recibimos una solicitud para desactivar de forma permanente tu cuenta de DockNow asociada a",
+        msgB: "Usa el siguiente código de verificación para completar el proceso. Si no lo solicitaste, ignora este correo — tu cuenta está segura.",
+        codeLabel: "Tu código de desactivación",
+        w1a: "Válido por 15 minutos",
+        w1b: "este código caduca pronto",
+        w2a: "Esta acción es irreversible",
+        w2b: "los datos de tu cuenta se desactivarán",
+        w3a: "Mantenlo en privado",
+        w3b: "nunca compartas este código con nadie",
+        note: "¿No solicitaste eliminar tu cuenta? Puedes ignorar este correo sin problema. Escribe a support@docknow.com si tienes dudas.",
+        tagline: "Tu plataforma de confianza para reservar marinas",
+        rights: "Todos los derechos reservados.",
+        subject: `${code} — Tu código para desactivar tu cuenta de DockNow`,
+      },
+    }[lang];
 
     const emailBody = `
       <!DOCTYPE html>
@@ -23415,33 +23789,33 @@ async function sendDeactivationVerificationEmail(
           <div class="container">
             <div class="header">
               <img src="https://docknow.com/images/logo.png" alt="DockNow Logo" class="logo-img">
-              <div class="warning-badge">Account Deletion Request</div>
-              <h1>Verify Your Identity</h1>
-              <p>Use the code below to confirm account deactivation</p>
+              <div class="warning-badge">${t.badge}</div>
+              <h1>${t.h1}</h1>
+              <p>${t.sub}</p>
             </div>
             <div class="content">
-              <div class="greeting">Hello ${fullName},</div>
+              <div class="greeting">${t.hello} ${fullName},</div>
               <div class="message">
-                We received a request to permanently deactivate your DockNow account associated with <strong style="color:#f1f5f9;">${email}</strong>.
-                Use the verification code below to complete this process. If you did not request this, please ignore this email — your account is safe.
+                ${t.msgA} <strong style="color:#f1f5f9;">${email}</strong>.
+                ${t.msgB}
               </div>
               <div class="code-container">
-                <div class="code-label">Your Deactivation Code</div>
+                <div class="code-label">${t.codeLabel}</div>
                 <div class="code">${code}</div>
               </div>
               <div class="warning-box">
-                <div class="warning-item"><span class="warning-icon">15M</span><div><strong>Valid for 15 minutes</strong> — this code expires soon</div></div>
-                <div class="warning-item"><span class="warning-icon">IRR</span><div><strong>This action is irreversible</strong> — your account data will be deactivated</div></div>
-                <div class="warning-item"><span class="warning-icon">SEC</span><div><strong>Keep it private</strong> — never share this code with anyone</div></div>
+                <div class="warning-item"><span class="warning-icon">15M</span><div><strong>${t.w1a}</strong> — ${t.w1b}</div></div>
+                <div class="warning-item"><span class="warning-icon">IRR</span><div><strong>${t.w2a}</strong> — ${t.w2b}</div></div>
+                <div class="warning-item"><span class="warning-icon">SEC</span><div><strong>${t.w3a}</strong> — ${t.w3b}</div></div>
               </div>
               <div class="security-note">
-                Didn't request account deletion? You can safely ignore this email. Contact support@docknow.com if you have concerns.
+                ${t.note}
               </div>
             </div>
             <div class="footer">
               <div class="footer-brand">DockNow</div>
-              <div class="footer-tagline">Your trusted marina booking platform</div>
-              <div>© ${new Date().getFullYear()} DockNow, LLC. All rights reserved.</div>
+              <div class="footer-tagline">${t.tagline}</div>
+              <div>© ${new Date().getFullYear()} DockNow, LLC. ${t.rights}</div>
             </div>
           </div>
         </div>
@@ -23452,7 +23826,7 @@ async function sendDeactivationVerificationEmail(
     await resend.emails.send({
       from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
       to: email,
-      subject: `${code} — Your DockNow account deactivation code`,
+      subject: t.subject,
       html: emailBody,
     });
 
@@ -38616,6 +38990,7 @@ function createServer() {
     handleMarkUserNotificationsRead,
   );
   expressApp.put("/api/profile/me", verifyUserSession, handleUpdateProfile);
+  expressApp.put("/api/profile/me/locale", verifyUserSession, handleUpdateGuestLocale);
   expressApp.post(
     "/api/user/deactivate/request",
     handleDeactivateAccountRequest,

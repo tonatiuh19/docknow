@@ -7,6 +7,7 @@ import {
   toDateKey,
   toLocalDateString,
 } from "@/lib/utils";
+import { useGuestLocale } from "@/i18n/useGuestLocale";
 
 interface AvailableSlip {
   id: number;
@@ -57,7 +58,23 @@ const BookingCalendar: React.FC<Props> = ({
   onSlipSelect,
   showSlipSelection = true,
 }) => {
+  const { t, appLocale } = useGuestLocale();
   const [currentMonth, setCurrentMonth] = useState(new Date());
+
+  const formatMoney = (value: number, fractionDigits?: number) =>
+    new Intl.NumberFormat(appLocale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: fractionDigits ?? 0,
+      maximumFractionDigits: fractionDigits ?? 2,
+    }).format(value);
+
+  // Sunday-first narrow weekday names (2026-01-04 is a Sunday).
+  const weekdayLabels = Array.from({ length: 7 }, (_, i) =>
+    new Date(2026, 0, 4 + i).toLocaleDateString(appLocale, {
+      weekday: "narrow",
+    }),
+  );
   const [selectingCheckOut, setSelectingCheckOut] = useState(false);
 
   const checkInDate = selectedDateRange.checkIn
@@ -290,7 +307,7 @@ const BookingCalendar: React.FC<Props> = ({
       {/* Date Selection */}
       <div>
         <h3 className="text-lg font-semibold text-gray-900 mb-4">
-          Select dates
+          {t("site.calendar.selectDates")}
         </h3>
 
         {/* Selected Date Range Display */}
@@ -298,9 +315,9 @@ const BookingCalendar: React.FC<Props> = ({
           <div className="mb-4 p-4 bg-gradient-to-r from-ocean-50 to-emerald-50 rounded-xl border border-ocean-200">
             <div className="flex items-center justify-between text-sm">
               <div className="text-center">
-                <div className="text-gray-600 text-xs mb-1">Check-in</div>
+                <div className="text-gray-600 text-xs mb-1">{t("site.calendar.checkIn")}</div>
                 <div className="font-semibold text-gray-900">
-                  {checkInDate.toLocaleDateString("en-US", {
+                  {checkInDate.toLocaleDateString(appLocale, {
                     month: "short",
                     day: "numeric",
                   })}
@@ -309,14 +326,14 @@ const BookingCalendar: React.FC<Props> = ({
               <div className="flex items-center justify-center gap-2 px-3 text-center">
                 <div className="h-px w-8 bg-gray-300"></div>
                 <div className="text-xs font-medium text-gray-600 bg-white px-2 py-1 rounded-full">
-                  {totalNights} {totalNights === 1 ? "night" : "nights"}
+                  {t("site.calendar.nights", { count: totalNights })}
                 </div>
                 <div className="h-px w-8 bg-gray-300"></div>
               </div>
               <div className="text-center">
-                <div className="text-gray-600 text-xs mb-1">Check-out</div>
+                <div className="text-gray-600 text-xs mb-1">{t("site.calendar.checkOut")}</div>
                 <div className="font-semibold text-gray-900">
-                  {checkOutDate.toLocaleDateString("en-US", {
+                  {checkOutDate.toLocaleDateString(appLocale, {
                     month: "short",
                     day: "numeric",
                   })}
@@ -327,7 +344,7 @@ const BookingCalendar: React.FC<Props> = ({
         ) : (
           <div className="mb-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
             <p className="text-sm text-gray-600 text-center">
-              Select your check-in and check-out dates
+              {t("site.calendar.selectPrompt")}
             </p>
           </div>
         )}
@@ -336,7 +353,7 @@ const BookingCalendar: React.FC<Props> = ({
         <div className="border border-gray-200 rounded-xl p-5 bg-white hover:border-ocean-300 transition-colors">
           <div className="flex items-center justify-between mb-5">
             <h4 className="text-base font-bold text-gray-900">
-              {currentMonth.toLocaleDateString("en-US", {
+              {currentMonth.toLocaleDateString(appLocale, {
                 month: "long",
                 year: "numeric",
               })}
@@ -346,6 +363,7 @@ const BookingCalendar: React.FC<Props> = ({
                 variant="ghost"
                 size="sm"
                 onClick={() => navigateMonth("prev")}
+                aria-label={t("site.calendar.prevMonth")}
                 className="h-8 w-8 p-0 hover:bg-ocean-50 rounded-full"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -354,6 +372,7 @@ const BookingCalendar: React.FC<Props> = ({
                 variant="ghost"
                 size="sm"
                 onClick={() => navigateMonth("next")}
+                aria-label={t("site.calendar.nextMonth")}
                 className="h-8 w-8 p-0 hover:bg-ocean-50 rounded-full"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -362,7 +381,7 @@ const BookingCalendar: React.FC<Props> = ({
           </div>
 
           <div className="grid grid-cols-7 gap-1">
-            {["S", "M", "T", "W", "T", "F", "S"].map((day, idx) => (
+            {weekdayLabels.map((day, idx) => (
               <div
                 key={idx}
                 className="text-xs font-semibold text-gray-500 text-center py-2"
@@ -377,15 +396,15 @@ const BookingCalendar: React.FC<Props> = ({
           <div className="flex items-center justify-center gap-4 mt-4 pt-4 border-t border-gray-100">
             <div className="flex items-center gap-1.5 text-xs text-gray-600">
               <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-              <span>Available</span>
+              <span>{t("site.calendar.legend.available")}</span>
             </div>
             <div className="flex items-center gap-1.5 text-xs text-gray-600">
               <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-              <span>Limited</span>
+              <span>{t("site.calendar.legend.limited")}</span>
             </div>
             <div className="flex items-center gap-1.5 text-xs text-gray-600">
               <div className="w-3 h-3 rounded-full bg-gray-300"></div>
-              <span>Full</span>
+              <span>{t("site.calendar.legend.full")}</span>
             </div>
           </div>
         </div>
@@ -395,9 +414,9 @@ const BookingCalendar: React.FC<Props> = ({
       {totalNights > 0 && showSlipSelection && (
         <div>
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-            <span>Choose your slip</span>
+            <span>{t("site.calendar.chooseSlip")}</span>
             <Badge className="ml-2 bg-ocean-100 text-ocean-700 border-ocean-200">
-              {availableSlipsForDateRange.length} available
+              {t("site.calendar.availableCount", { count: availableSlipsForDateRange.length })}
             </Badge>
           </h3>
 
@@ -421,27 +440,27 @@ const BookingCalendar: React.FC<Props> = ({
                   <div className="flex justify-between items-start mb-2">
                     <div>
                       <h4 className="font-semibold text-gray-900 text-base">
-                        Slip {slip.slipNumber}
+                        {t("site.calendar.slip", { number: slip.slipNumber })}
                       </h4>
                       <p className="text-sm text-gray-600 mt-1">
-                        {slip.length}m × {slip.width}m × {slip.depth}m depth
+                        {t("site.calendar.dimensions", { length: slip.length, width: slip.width, depth: slip.depth })}
                       </p>
                     </div>
                     <div className="text-right">
                       <p className="text-xl font-bold text-gray-900">
-                        ${slip.pricePerDay}
+                        {formatMoney(slip.pricePerDay)}
                       </p>
-                      <p className="text-xs text-gray-500">per night</p>
+                      <p className="text-xs text-gray-500">{t("site.calendar.perNight")}</p>
                     </div>
                   </div>
 
                   {selectedSlip?.id === slip.id && (
                     <div className="flex items-center justify-between pt-3 mt-3 border-t border-ocean-200">
                       <div className="text-sm text-gray-700">
-                        {totalNights} nights × ${slip.pricePerDay}
+                        {t("site.calendar.nightsTimesPrice", { count: totalNights, price: formatMoney(slip.pricePerDay) })}
                       </div>
                       <div className="text-xl font-bold text-ocean-700">
-                        ${(slip.pricePerDay * totalNights).toFixed(2)}
+                        {formatMoney(slip.pricePerDay * totalNights, 2)}
                       </div>
                     </div>
                   )}
@@ -454,10 +473,10 @@ const BookingCalendar: React.FC<Props> = ({
                 <Info className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold text-gray-900 mb-1">
-                    No slips available
+                    {t("site.calendar.noSlips")}
                   </p>
                   <p className="text-sm text-gray-600">
-                    Try different dates or check our other marinas.
+                    {t("site.calendar.noSlipsBody")}
                   </p>
                 </div>
               </div>

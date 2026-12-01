@@ -50,7 +50,8 @@ CREATE TABLE `amenity_types` (
   `slug` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `icon` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `category` enum('utility','facility','service') COLLATE utf8mb4_unicode_ci DEFAULT 'facility',
-  `is_active` tinyint(1) DEFAULT '1'
+  `is_active` tinyint(1) DEFAULT '1',
+  `name_es` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -437,6 +438,8 @@ CREATE TABLE `faq_categories` (
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `slug` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `description` text COLLATE utf8mb4_unicode_ci,
+  `name_es` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description_es` text COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `icon` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT 'FaQuestionCircle',
   `order_index` int(10) UNSIGNED DEFAULT '0',
   `is_active` tinyint(1) DEFAULT '1',
@@ -468,6 +471,8 @@ CREATE TABLE `faq_questions` (
   `category_id` int(10) UNSIGNED NOT NULL,
   `question` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
   `answer` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `question_es` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `answer_es` text COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `slug` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `order_index` int(10) UNSIGNED DEFAULT '0',
   `views_count` int(10) UNSIGNED DEFAULT '0',
@@ -1153,7 +1158,9 @@ CREATE TABLE `marina_business_types` (
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `slug` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `description` text COLLATE utf8mb4_unicode_ci,
-  `is_active` tinyint(1) DEFAULT '1'
+  `is_active` tinyint(1) DEFAULT '1',
+  `name_es` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description_es` text COLLATE utf8mb4_unicode_ci
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1922,7 +1929,9 @@ CREATE TABLE `seabed_types` (
   `description` text COLLATE utf8mb4_unicode_ci,
   `holding_quality` enum('excellent','good','moderate','poor') COLLATE utf8mb4_unicode_ci DEFAULT 'good',
   `icon` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `is_active` tinyint(1) DEFAULT '1'
+  `is_active` tinyint(1) DEFAULT '1',
+  `name_es` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description_es` text COLLATE utf8mb4_unicode_ci
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -2186,6 +2195,7 @@ CREATE TABLE `users` (
   `auth_provider` enum('email_otp','clerk_google') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'email_otp',
   `general_notifications` tinyint(1) DEFAULT '1',
   `marketing_notifications` tinyint(1) DEFAULT '1',
+  `preferred_locale` varchar(5) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Guest site language (en, es): language of guest emails; NULL = English',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

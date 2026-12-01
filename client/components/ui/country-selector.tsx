@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
 import Flag from "react-country-flag";
 import {
@@ -49,15 +50,25 @@ interface CountrySelectorProps {
 const CountrySelector: React.FC<CountrySelectorProps> = ({
   value,
   onValueChange,
-  placeholder = "Select country...",
+  placeholder,
   className,
 }) => {
+  const { t, i18n } = useTranslation();
+  // Country names in the site language from the ISO code (the stored value stays the code).
+  const names = React.useMemo(() => {
+    try {
+      return new Intl.DisplayNames([i18n.language || "en"], { type: "region" });
+    } catch {
+      return null;
+    }
+  }, [i18n.language]);
+  const countryName = (c: { code: string; name: string }) => names?.of(c.code) || c.name;
   const selectedCountry = countries.find((country) => country.code === value);
 
   return (
     <Select value={value} onValueChange={onValueChange}>
       <SelectTrigger className={`w-full h-12 ${className}`}>
-        <SelectValue placeholder={placeholder}>
+        <SelectValue placeholder={placeholder ?? t("common.selectCountry")}>
           {selectedCountry && (
             <div className="flex items-center">
               <Flag
@@ -69,7 +80,7 @@ const CountrySelector: React.FC<CountrySelectorProps> = ({
                   marginRight: "8px",
                 }}
               />
-              {selectedCountry.name}
+              {countryName(selectedCountry)}
             </div>
           )}
         </SelectValue>
@@ -87,7 +98,7 @@ const CountrySelector: React.FC<CountrySelectorProps> = ({
                   marginRight: "8px",
                 }}
               />
-              {country.name}
+              {countryName(country)}
             </div>
           </SelectItem>
         ))}
