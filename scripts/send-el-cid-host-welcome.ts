@@ -11,7 +11,6 @@ const RECIPIENTS = [
   { email: "rreyes@elcid.com.mx", fullName: "Rocio Reyes" },
   { email: "gcevallos@elcid.com.mx", fullName: "Geronimo Cevallos" },
   { email: "alex@docknow.com", fullName: "Alex Gomez" },
-  { email: "hebert@trueduplora.com", fullName: "Hebert Montecinos" },
 ] as const;
 
 const marinaName = "Marina El Cid Mazatlán";

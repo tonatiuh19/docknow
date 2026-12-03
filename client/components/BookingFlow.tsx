@@ -41,7 +41,7 @@ import {
   PaymentElement,
 } from "@stripe/react-stripe-js";
 import Confetti from "react-confetti";
-import { stripePromise } from "@/lib/stripe";
+import { PAYMENT_ELEMENT_OPTIONS, stripePromise } from "@/lib/stripe";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -194,7 +194,7 @@ const StripeForm: React.FC<{
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-        <PaymentElement />
+        <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} />
       </div>
       <button
         type="submit"
@@ -227,8 +227,7 @@ const StripeForm: React.FC<{
 const SetupPaymentMethodForm: React.FC<{
   onSuccess: () => void;
   onError: (msg: string) => void;
-  onProcessing: (p: boolean) => void;
-}> = ({ onSuccess, onError, onProcessing }) => {
+}> = ({ onSuccess, onError }) => {
   const { t } = useGuestLocale();
   const stripe = useStripe();
   const elements = useElements();
@@ -249,7 +248,9 @@ const SetupPaymentMethodForm: React.FC<{
     }
 
     setProcessing(true);
-    onProcessing(true);
+    // Local state only: the global "processing" status swaps this block for the submit spinner,
+    // unmounting the Payment Element before Stripe reads it ("elements should have a mounted
+    // Payment Element"). The button shows its own spinner while saving.
     try {
       const { error, setupIntent } = await stripe.confirmSetup({
         elements,
@@ -257,7 +258,6 @@ const SetupPaymentMethodForm: React.FC<{
       });
 
       setProcessing(false);
-      onProcessing(false);
 
       if (error) {
         onError(error.message ?? t("site.booking.errors.saveMethodFailed"));
@@ -269,7 +269,6 @@ const SetupPaymentMethodForm: React.FC<{
       }
     } catch (err: any) {
       setProcessing(false);
-      onProcessing(false);
       onError(
         err.message ?? t("site.booking.errors.saveMethodUnexpected"),
       );
@@ -279,7 +278,7 @@ const SetupPaymentMethodForm: React.FC<{
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-        <PaymentElement />
+        <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} />
       </div>
       <button
         type="submit"
@@ -1833,11 +1832,6 @@ const BookingFlow: React.FC<BookingFlowProps> = ({
                               dispatch(fetchSavedPaymentMethods());
                             }}
                             onError={(e) => dispatch(setPaymentError(e))}
-                            onProcessing={(p) =>
-                              dispatch(
-                                setPaymentStatus(p ? "processing" : "idle"),
-                              )
-                            }
                           />
                         </Elements>
                       </div>

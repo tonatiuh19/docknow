@@ -1,4 +1,4 @@
-import { loadStripe } from "@stripe/stripe-js";
+import { loadStripe, type StripePaymentElementOptions } from "@stripe/stripe-js";
 
 // Make sure to call `loadStripe` outside of a component's render
 // to avoid recreating the `Stripe` object on every render.
@@ -8,3 +8,11 @@ const stripePromise = loadStripe(
 );
 
 export { stripePromise };
+
+/**
+ * Shared Payment Element options for every DockNow card form.
+ * Link is off: no "Save my information for faster checkout" box (email / phone / name sign-up).
+ */
+export const PAYMENT_ELEMENT_OPTIONS: StripePaymentElementOptions = {
+  wallets: { link: "never" },
+};

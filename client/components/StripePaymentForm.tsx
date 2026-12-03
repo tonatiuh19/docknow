@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AlertCircle, Loader2, CreditCard } from "lucide-react";
 import { motion } from "framer-motion";
 import { useGuestLocale } from "@/i18n/useGuestLocale";
+import { PAYMENT_ELEMENT_OPTIONS } from "@/lib/stripe";
 
 interface StripePaymentFormProps {
   clientSecret: string;
@@ -118,6 +119,7 @@ const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
         <div className="bg-white rounded-lg p-4 border border-gray-200">
           <PaymentElement
             options={{
+              ...PAYMENT_ELEMENT_OPTIONS,
               layout: "tabs",
               paymentMethodOrder: ["card", "apple_pay", "google_pay"],
             }}

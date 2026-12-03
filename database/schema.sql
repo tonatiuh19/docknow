@@ -766,7 +766,6 @@ CREATE TABLE `hosts` (
 INSERT INTO `hosts` (`id`, `marina_id`, `role`, `email`, `full_name`, `phone`, `phone_code`, `country_code`, `profile_image_url`, `company_name`, `is_active`, `email_verified`, `created_at`, `updated_at`) VALUES
 (1, 10, 'primary', 'axgoomez@gmail.com', 'Alex Gomez', '4741400363', '+52', 'MX', NULL, NULL, 1, 1, '2025-11-29 23:46:15', '2026-02-19 23:12:24'),
 (12, NULL, 'primary', 'seanmoustakas@gmail.com', 'Sean Stanley', '7143575714', '+1', 'US', NULL, NULL, 1, 1, '2026-03-04 21:42:55', '2026-03-04 21:42:55'),
-(13, 10, 'manager', 'hebert@trueduplora.com', 'Hebert Montecinos', NULL, NULL, NULL, NULL, NULL, 1, 0, '2026-05-07 21:16:21', '2026-05-07 21:16:21'),
 (14, 39, 'manager', 'alex@docknow.com', 'Alex Gomez', NULL, '+1', 'US', NULL, 'DockNow', 1, 1, '2026-09-03 16:12:00', '2026-09-03 16:12:00'),
 (15, 39, 'manager', 'sean@docknow.com', 'Sean Admin', NULL, '+1', 'US', NULL, 'DockNow', 1, 1, '2026-09-03 16:12:00', '2026-09-03 16:12:00');
 
@@ -2208,7 +2207,6 @@ INSERT INTO `users` (`id`, `email`, `full_name`, `date_of_birth`, `phone`, `phon
 (7, 'axgoomez@gmail.com', 'Alex Gomez', '1993-08-19', '4741400363', '+52', 'MX', NULL, 'guest', 'cus_U8IrCqWBk7cZ6s', 1, 1, 1, 1, '2026-02-14 04:18:03', '2026-03-12 05:57:48'),
 (26, 'tonatiuh.gom@gmail.com', 'Alex Gómez', '1978-03-17', '5057475632', '+1', 'US', NULL, 'guest', 'cus_UAX44X4BXYgqJB', 1, 1, 1, 1, '2026-03-18 04:45:30', '2026-03-18 04:46:52'),
 (27, 'lesliegcardona@gmail.com', 'Leslie González', '1988-03-17', '5059635412', '+1', 'US', NULL, 'guest', 'cus_UAXuFwHwhCvgkg', 1, 0, 1, 1, '2026-03-18 05:35:23', '2026-03-18 05:38:30'),
-(28, 'hebert@trueduplora.com', 'Hebert', '1984-03-19', '9095279692', '+1', 'US', NULL, 'guest', NULL, 1, 0, 1, 1, '2026-03-19 19:32:30', '2026-03-19 19:32:30'),
 (29, 'seanmoustakas@gmail.com', 'Sean ', '1981-06-08', '7143575714', NULL, 'US', NULL, 'guest', NULL, 1, 0, 1, 1, '2026-03-23 19:15:28', '2026-04-21 04:39:03'),
 (100, 'test@docknow.com', 'Jack Sparrow', '1969-06-09', '3055550001', '+1', 'US', 'https://upload.wikimedia.org/wikipedia/en/thumb/2/27/Captain_Jack_Sparrow.jpg/220px-Captain_Jack_Sparrow.jpg', 'guest', 'cus_UEV6Xs8gSvJNdW', 1, 1, 1, 1, '2026-03-28 00:19:40', '2026-03-28 19:00:21'),
 (101, 'alex@disruptinglabs.com', 'Alex Gomez', '1985-04-23', NULL, '+1', 'US', NULL, 'guest', NULL, 1, 0, 1, 1, '2026-04-23 20:22:19', '2026-04-23 20:22:19'),
