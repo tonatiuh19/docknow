@@ -56,6 +56,7 @@ import { useGuestLocale } from "@/i18n/useGuestLocale";
 // Redux imports
 import MapSnapshot from "@/components/marina/MapSnapshot";
 import { displayRating } from "@/lib/mapSnapshot";
+import ShowResultsBar from "@/components/discover/ShowResultsBar";
 import LocationCascadeFilter, { EMPTY_LOCATION, type LocationValue } from "@/components/discover/LocationCascadeFilter";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -123,6 +124,9 @@ const Discover = () => {
   const [localSelectedMarinaFeatures, setLocalSelectedMarinaFeatures] =
     useState<string[]>([]);
   const skipFirstAutoSearchRef = useRef(true);
+  // Mobile: results sit below the filters; ShowResultsBar points to them after each filter change.
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const [filterVersion, setFilterVersion] = useState(0);
 
   // Filter labels (amenity / business type names) follow the site language.
   useEffect(() => {
@@ -237,6 +241,7 @@ const Discover = () => {
 
     dispatch(updateSearchParams(searchData));
     dispatch(searchMarinas(searchData));
+    setFilterVersion((v) => v + 1);
   };
 
   // Auto-apply filters as users change controls, with a short debounce.
@@ -250,6 +255,7 @@ const Discover = () => {
       const searchData = buildSearchData();
       dispatch(updateSearchParams(searchData));
       dispatch(searchMarinas(searchData));
+      setFilterVersion((v) => v + 1);
     }, 350);
 
     return () => window.clearTimeout(timeoutId);
@@ -925,7 +931,7 @@ const Discover = () => {
             </motion.aside>
 
             {/* Main Content Area */}
-            <div className="flex-1 space-y-8">
+            <div ref={resultsRef} className="flex-1 space-y-8 scroll-mt-20">
               {/* Toolbar */}
               <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-4 rounded-2xl shadow-sm border border-navy-50">
                 <div className="flex items-center gap-4">
@@ -1200,6 +1206,12 @@ const Discover = () => {
           </div>
         </div>
       </div>
+      <ShowResultsBar
+        targetRef={resultsRef}
+        filterVersion={filterVersion}
+        count={pagination.total}
+        loading={!!loading}
+      />
     </Layout>
   );
 };

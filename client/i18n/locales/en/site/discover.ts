@@ -39,6 +39,8 @@ export default {
   toolbar: {
     results_one: "{{count}} result",
     results_other: "{{count}} results",
+    showResults_one: "Show {{count}} result",
+    showResults_other: "Show {{count}} results",
     list: "List",
     map: "Map",
     sortBy: "Sort by:",
