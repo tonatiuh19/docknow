@@ -26,7 +26,13 @@ describe("guest client welcome email", () => {
     expect(html).toContain("Open DockNow");
     expect(html).toContain("https://docknow.com");
     expect(html).toContain("marina-el-cid-mazatlan");
-    expect(html).toContain("Español");
+    expect(html).toContain("logo-email.png");
+  });
+
+  it("renders Spanish when asked", () => {
+    const input = { fullName: "Jack Sparrow", marinaName: "Marina El Cid Mazatlán", lang: "es" as const };
+    expect(guestClientWelcomeSubject(input)).toBe("Bienvenido a DockNow, Jack — Marina El Cid Mazatlán");
+    expect(buildGuestClientWelcomeHtml(input)).toContain("Abrir DockNow");
   });
 
   it("omits the listing card when no listing URL is provided", () => {
@@ -34,6 +40,6 @@ describe("guest client welcome email", () => {
       fullName: "Leslie González",
       marinaName: "Marina El Cid Mazatlán",
     });
-    expect(html).not.toContain("Marina listing");
+    expect(html).not.toContain("on DockNow</a>");
   });
 });

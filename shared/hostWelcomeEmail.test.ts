@@ -33,6 +33,15 @@ describe("host manager welcome email", () => {
       fullName: "Geronimo Cevallos",
       marinaName: "Marina El Cid Mazatlán",
     });
-    expect(html).not.toContain("Listing público");
+    expect(html).not.toContain("en DockNow</a>");
+  });
+
+  it("uses the shared light layout and renders English on request", () => {
+    const input = { fullName: "Raisa Medrano", marinaName: "Marina El Cid Mazatlán", lang: "en" as const };
+    expect(hostManagerWelcomeSubject(input)).toBe("Welcome to DockNow, Raisa — Marina El Cid Mazatlán");
+    const html = buildHostManagerWelcomeHtml(input);
+    expect(html).toContain("logo-email.png");
+    expect(html).toContain("Open the host portal");
+    expect(html).toContain('lang="en"');
   });
 });

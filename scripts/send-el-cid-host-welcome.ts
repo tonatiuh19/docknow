@@ -2,6 +2,7 @@ import "dotenv/config";
 import { Resend } from "resend";
 import {
   buildHostManagerWelcomeHtml,
+  buildHostManagerWelcomeText,
   hostManagerWelcomeSubject,
 } from "../shared/hostWelcomeEmail";
 
@@ -49,6 +50,7 @@ async function main() {
       to: recipient.email,
       subject: hostManagerWelcomeSubject(payload),
       html: buildHostManagerWelcomeHtml(payload),
+      text: buildHostManagerWelcomeText(payload),
     });
     if (error) {
       console.error(`Failed ${recipient.email}:`, error.message);

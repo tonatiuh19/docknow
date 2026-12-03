@@ -2048,6 +2048,1307 @@ const handleDeleteEnvironmentKey = async (
 // =====================================================
 // EMAIL HELPERS
 // =====================================================
+// =====================================================
+// EMAIL DESIGN SYSTEM (inline for Vercel serverless)
+// One light layout for every email DockNow sends: soft sky → seafoam gradient header with the
+// navy logo, white card, summary box, one pill button, bilingual footer. No emoji anywhere
+// (DESIGN_SYSTEM.md → "Emails"). Table-based + inline styles so Gmail, Outlook and Apple Mail
+// render it the same. Build every email with dnEmail(); never hand-write a new <html> template.
+// =====================================================
+
+type DnEmailLocale = "en" | "es";
+type DnEmailTone = "info" | "success" | "warning" | "danger";
+
+type DnEmailBlock =
+  /** Paragraph. `html` is trusted markup: escape user values with escapeHtml() first. */
+  | { type: "p"; html: string; muted?: boolean; small?: boolean }
+  /** One-time code, shown large and spaced. */
+  | { type: "code"; code: string; label?: string; hint?: string }
+  /** Label → value summary box. Values are plain text (escaped here) unless `htmlValues`. */
+  | { type: "details"; title?: string; rows: Array<[string, string | number | null | undefined]>; htmlValues?: boolean; total?: [string, string] }
+  /** Primary pill button (bulletproof for Outlook). */
+  | { type: "button"; label: string; href: string; secondary?: boolean }
+  /** Tinted callout with an optional bold title. `html` is trusted markup. */
+  | { type: "note"; tone?: DnEmailTone; title?: string; html: string }
+  /** Numbered steps or bullet points. Items are trusted markup. */
+  | { type: "list"; items: string[]; ordered?: boolean; title?: string }
+  /** Quoted message (guest / host text). Plain text, escaped here, newlines kept. */
+  | { type: "quote"; text: string; author?: string }
+  | { type: "divider" }
+  /** Escape hatch for tables that don't fit the blocks (invoices). Trusted markup. */
+  | { type: "html"; html: string };
+
+type DnEmailOptions = {
+  locale?: DnEmailLocale;
+  /** Inbox preview line (hidden in the body). */
+  preheader?: string;
+  /** Small uppercase label above the title, e.g. "Host portal", "Booking #72015". */
+  eyebrow?: string;
+  title: string;
+  /** Optional greeting line, e.g. "Hello Alex,". Plain text. */
+  greeting?: string;
+  blocks: DnEmailBlock[];
+  /** Small line above the footer, e.g. why they got this email. Trusted markup. */
+  footerNote?: string;
+};
+
+const DN_EMAIL = {
+  page: "#F2F7FB",
+  card: "#FFFFFF",
+  border: "#E2ECF5",
+  ink: "#0C2340",
+  text: "#334155",
+  muted: "#64748B",
+  faint: "#94A3B8",
+  primary: "#0284C7",
+  primaryDark: "#0369A1",
+  soft: "#F6FAFD",
+  headerFrom: "#E0F2FE",
+  headerTo: "#E6FFFA",
+  font: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+  mono: "'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
+} as const;
+
+const DN_EMAIL_TONES: Record<DnEmailTone, { bg: string; border: string; title: string }> = {
+  info: { bg: "#F0F9FF", border: "#7DD3FC", title: "#075985" },
+  success: { bg: "#F0FDF9", border: "#5EEAD4", title: "#0F766E" },
+  warning: { bg: "#FFFBEB", border: "#FCD34D", title: "#92400E" },
+  danger: { bg: "#FEF2F2", border: "#FCA5A5", title: "#991B1B" },
+};
+
+const DN_EMAIL_FOOTER: Record<DnEmailLocale, { tagline: string; help: string; privacy: string; terms: string; rights: string }> = {
+  en: { tagline: "Book marinas, slips and moorings with confidence.", help: "Help Center", privacy: "Privacy", terms: "Terms", rights: "All rights reserved." },
+  es: { tagline: "Reserva marinas, atraques y boyas con confianza.", help: "Centro de ayuda", privacy: "Privacidad", terms: "Términos", rights: "Todos los derechos reservados." },
+};
+
+function dnEmailAppUrl(): string {
+  return resolvePublicAppUrl().replace(/\/$/, "");
+}
+
+function dnEmailBlock(b: DnEmailBlock): string {
+  const e = DN_EMAIL;
+  switch (b.type) {
+    case "p":
+      return `<p style="margin:0 0 16px;font-size:${b.small ? 13 : 15}px;line-height:1.65;color:${b.muted ? e.muted : e.text};">${b.html}</p>`;
+    case "code":
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;"><tr><td align="center" style="background:#F0F9FF;border:1px solid #BAE6FD;border-radius:16px;padding:22px 16px;">
+        ${b.label ? `<div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;color:${e.primaryDark};margin-bottom:10px;">${escapeHtml(b.label)}</div>` : ""}
+        <div style="font-family:${e.mono};font-size:34px;font-weight:700;letter-spacing:10px;color:${e.ink};padding-left:10px;">${escapeHtml(b.code)}</div>
+        ${b.hint ? `<div style="font-size:12px;color:${e.muted};margin-top:10px;">${escapeHtml(b.hint)}</div>` : ""}
+      </td></tr></table>`;
+    case "details": {
+      const rows = b.rows
+        .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+        .map(
+          ([k, v], i) => `<tr>
+            <td style="padding:10px 0;${i ? `border-top:1px solid ${e.border};` : ""}font-size:13px;color:${e.muted};vertical-align:top;width:42%;">${escapeHtml(k)}</td>
+            <td style="padding:10px 0;${i ? `border-top:1px solid ${e.border};` : ""}font-size:14px;color:${e.ink};font-weight:600;text-align:right;vertical-align:top;">${b.htmlValues ? String(v) : escapeHtml(String(v))}</td>
+          </tr>`,
+        )
+        .join("");
+      const total = b.total
+        ? `<tr><td style="padding:14px 0 2px;border-top:2px solid ${e.border};font-size:14px;color:${e.ink};font-weight:700;">${escapeHtml(b.total[0])}</td>
+             <td style="padding:14px 0 2px;border-top:2px solid ${e.border};font-size:18px;color:${e.ink};font-weight:800;text-align:right;">${escapeHtml(b.total[1])}</td></tr>`
+        : "";
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;background:${e.soft};border:1px solid ${e.border};border-radius:16px;"><tr><td style="padding:16px 20px;">
+        ${b.title ? `<div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700;color:${e.primaryDark};margin-bottom:4px;">${escapeHtml(b.title)}</div>` : ""}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}${total}</table>
+      </td></tr></table>`;
+    }
+    case "button": {
+      const bg = b.secondary ? "#FFFFFF" : e.primary;
+      const fg = b.secondary ? e.primaryDark : "#FFFFFF";
+      const border = b.secondary ? `1px solid #BAE6FD` : `1px solid ${e.primary}`;
+      return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px;"><tr><td align="center" bgcolor="${bg}" style="border-radius:999px;border:${border};">
+        <a href="${escapeHtml(b.href)}" target="_blank" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:600;color:${fg};text-decoration:none;border-radius:999px;">${escapeHtml(b.label)}</a>
+      </td></tr></table>`;
+    }
+    case "note": {
+      const t = DN_EMAIL_TONES[b.tone || "info"];
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;"><tr><td style="background:${t.bg};border-left:3px solid ${t.border};border-radius:12px;padding:14px 18px;">
+        ${b.title ? `<div style="font-size:14px;font-weight:700;color:${t.title};margin-bottom:4px;">${escapeHtml(b.title)}</div>` : ""}
+        <div style="font-size:14px;line-height:1.6;color:${e.text};">${b.html}</div>
+      </td></tr></table>`;
+    }
+    case "list": {
+      const items = b.items
+        .map(
+          (it, i) => `<tr><td style="vertical-align:top;padding:6px 12px 6px 0;width:26px;">
+            <div style="width:24px;height:24px;line-height:24px;border-radius:999px;background:#E0F2FE;color:${e.primaryDark};font-size:12px;font-weight:700;text-align:center;">${b.ordered ? i + 1 : "&#8226;"}</div>
+          </td><td style="padding:7px 0;font-size:14px;line-height:1.6;color:${e.text};">${it}</td></tr>`,
+        )
+        .join("");
+      return `${b.title ? `<div style="font-size:14px;font-weight:700;color:${e.ink};margin:4px 0 6px;">${escapeHtml(b.title)}</div>` : ""}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">${items}</table>`;
+    }
+    case "quote":
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;"><tr><td style="background:${e.soft};border:1px solid ${e.border};border-radius:16px;padding:16px 20px;">
+        ${b.author ? `<div style="font-size:12px;font-weight:700;color:${e.primaryDark};margin-bottom:6px;">${escapeHtml(b.author)}</div>` : ""}
+        <div style="font-size:15px;line-height:1.6;color:${e.ink};">${escapeHtml(b.text).replace(/\r?\n/g, "<br>")}</div>
+      </td></tr></table>`;
+    case "divider":
+      return `<div style="height:1px;background:${e.border};margin:8px 0 22px;line-height:1px;font-size:1px;">&nbsp;</div>`;
+    case "html":
+      return b.html;
+  }
+}
+
+/** Render a complete DockNow email (light gradient header, white card, bilingual footer). */
+function dnEmail(o: DnEmailOptions): string {
+  const e = DN_EMAIL;
+  const lang: DnEmailLocale = o.locale === "es" ? "es" : "en";
+  const f = DN_EMAIL_FOOTER[lang];
+  const app = dnEmailAppUrl();
+  const year = new Date().getFullYear();
+  return `<!DOCTYPE html>
+<html lang="${lang}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light">
+<title>${escapeHtml(o.title)}</title>
+</head>
+<body style="margin:0;padding:0;background:${e.page};font-family:${e.font};-webkit-font-smoothing:antialiased;">
+${o.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(o.preheader)}${"&#8204;&nbsp;".repeat(40)}</div>` : ""}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${e.page}" style="background:${e.page};">
+<tr><td align="center" style="padding:32px 14px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
+    <tr><td style="background:${e.card};border:1px solid ${e.border};border-radius:22px;overflow:hidden;box-shadow:0 12px 40px rgba(12,35,64,0.06);">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr><td bgcolor="${e.headerFrom}" style="background:${e.headerFrom};background-image:linear-gradient(135deg,${e.headerFrom} 0%,#EAF6FF 50%,${e.headerTo} 100%);padding:30px 36px 28px;border-bottom:1px solid ${e.border};">
+          <a href="${app}" target="_blank" style="text-decoration:none;"><img src="${app}/images/logo-email.png" width="96" alt="DockNow" style="display:block;width:96px;height:auto;border:0;"></a>
+          ${o.eyebrow ? `<div style="display:inline-block;margin-top:22px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,0.75);border:1px solid #BAE6FD;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700;color:${e.primaryDark};">${escapeHtml(o.eyebrow)}</div>` : ""}
+          <h1 style="margin:${o.eyebrow ? 12 : 22}px 0 0;font-size:26px;line-height:1.25;font-weight:800;color:${e.ink};letter-spacing:-0.3px;">${escapeHtml(o.title)}</h1>
+        </td></tr>
+        <tr><td style="padding:30px 36px 14px;">
+          ${o.greeting ? `<p style="margin:0 0 14px;font-size:16px;font-weight:600;color:${e.ink};">${escapeHtml(o.greeting)}</p>` : ""}
+          ${o.blocks.map(dnEmailBlock).join("\n")}
+        </td></tr>
+      </table>
+    </td></tr>
+    <tr><td align="center" style="padding:22px 20px 8px;font-size:12px;line-height:1.7;color:${e.faint};">
+      ${o.footerNote ? `<div style="margin-bottom:10px;color:${e.muted};">${o.footerNote}</div>` : ""}
+      <div style="color:${e.muted};">${escapeHtml(f.tagline)}</div>
+      <div style="margin:6px 0;">
+        <a href="${app}/help" style="color:${e.primaryDark};text-decoration:none;">${escapeHtml(f.help)}</a>
+        <span style="color:#CBD5E1;">&nbsp;&middot;&nbsp;</span>
+        <a href="${app}/privacy" style="color:${e.primaryDark};text-decoration:none;">${escapeHtml(f.privacy)}</a>
+        <span style="color:#CBD5E1;">&nbsp;&middot;&nbsp;</span>
+        <a href="${app}/terms" style="color:${e.primaryDark};text-decoration:none;">${escapeHtml(f.terms)}</a>
+      </div>
+      <div>&copy; ${year} DockNow. ${escapeHtml(f.rights)}</div>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
+/** Plain-text twin of a block list (for the text/plain part). */
+function dnEmailText(o: Pick<DnEmailOptions, "title" | "greeting" | "blocks">): string {
+  const strip = (h: string) => h.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const out: string[] = [o.title, ""];
+  if (o.greeting) out.push(o.greeting, "");
+  for (const b of o.blocks) {
+    if (b.type === "p") out.push(strip(b.html), "");
+    else if (b.type === "code") out.push(`${b.label ? b.label + ": " : ""}${b.code}`, "");
+    else if (b.type === "details") {
+      for (const [k, v] of b.rows) if (v !== null && v !== undefined && String(v).trim() !== "") out.push(`${k}: ${b.htmlValues ? strip(String(v)) : v}`);
+      if (b.total) out.push(`${b.total[0]}: ${b.total[1]}`);
+      out.push("");
+    } else if (b.type === "button") out.push(`${b.label}: ${b.href}`, "");
+    else if (b.type === "note") out.push(`${b.title ? b.title + ": " : ""}${strip(b.html)}`, "");
+    else if (b.type === "list") b.items.forEach((it, i) => out.push(`${b.ordered ? `${i + 1}.` : "-"} ${strip(it)}`)), out.push("");
+    else if (b.type === "quote") out.push(`${b.author ? b.author + ": " : ""}"${b.text}"`, "");
+  }
+  out.push("DockNow");
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// =====================================================
+// EMAIL BUILDERS — pure (data, lang) → { subject, html, text }. Senders below do the I/O.
+// Every builder is listed in DN_EMAIL_CATALOG (preview + api/emails.test.ts).
+// =====================================================
+
+type DnRenderedEmail = { subject: string; html: string; text: string };
+
+function dnRender(subject: string, o: DnEmailOptions): DnRenderedEmail {
+  return { subject, html: dnEmail(o), text: dnEmailText(o) };
+}
+
+/** Escape any value for trusted-markup fields. */
+function dnEsc(value: unknown): string {
+  return escapeHtml(String(value ?? ""));
+}
+
+function dnIntlLocale(lang: DnEmailLocale): string {
+  return lang === "es" ? "es-MX" : "en-US";
+}
+
+/** Date for emails: ISO dates/Date objects are formatted with Intl; already-human strings are kept. */
+function dnFmtDate(value: string | Date | null | undefined, lang: DnEmailLocale, weekday = true): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "string" && !/^\d{4}-\d{2}-\d{2}/.test(value)) return value;
+  const d = value instanceof Date ? value : new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString(dnIntlLocale(lang), {
+    ...(weekday ? { weekday: "short" as const } : {}),
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function dnFmtDateTime(value: string | Date | null | undefined, lang: DnEmailLocale): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return `${d.toLocaleString(dnIntlLocale(lang), { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" })} UTC`;
+}
+
+/** "$8,776.18" (or "MXN 8,776.18" when a currency code is given), grouped per locale. */
+function dnFmtMoney(amount: unknown, lang: DnEmailLocale, currency?: string | null): string {
+  const n = Number(amount);
+  const num = (Number.isFinite(n) ? n : 0).toLocaleString(dnIntlLocale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency ? `${currency} ${num}` : `$${num}`;
+}
+
+function dnFirstName(fullName: string | null | undefined): string {
+  return hostFirstName(String(fullName ?? "")).trim();
+}
+
+function dnHello(lang: DnEmailLocale, name?: string | null): string {
+  const n = String(name ?? "").trim();
+  if (lang === "es") return n ? `Hola ${n},` : "Hola,";
+  return n ? `Hello ${n},` : "Hello,";
+}
+
+const DN_SUPPORT_LINK = `<a href="mailto:support@docknow.app" style="color:#0369A1;text-decoration:none;">support@docknow.app</a>`;
+
+// ---------- Guest: sign-in code ----------
+function guestVerificationEmail(d: { code: string; fullName?: string | null }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `${d.code} es tu código de verificación de DockNow` : `${d.code} is your DockNow verification code`, {
+    locale: lang,
+    eyebrow: es ? "Inicio de sesión" : "Sign in",
+    title: es ? "Tu código de verificación" : "Your verification code",
+    preheader: es ? `Usa ${d.code} para entrar a DockNow. Vence en 15 minutos.` : `Use ${d.code} to sign in to DockNow. It expires in 15 minutes.`,
+    greeting: dnHello(lang, d.fullName),
+    blocks: [
+      { type: "p", html: es ? "¡Bienvenido a DockNow! Para completar tu inicio de sesión, usa el siguiente código de verificación:" : "Welcome to DockNow! To complete your sign-in, use the verification code below:" },
+      { type: "code", code: d.code, label: es ? "Código de verificación" : "Verification code", hint: es ? "Válido por 15 minutos" : "Valid for 15 minutes" },
+      { type: "note", tone: "warning", title: es ? "Mantenlo en privado" : "Keep it private", html: es ? "Nunca compartas este código con nadie, ni siquiera con el equipo de DockNow." : "Never share this code with anyone, including DockNow staff." },
+      { type: "p", muted: true, small: true, html: es ? "Si no solicitaste este código, ignora este correo. Tu cuenta sigue segura." : "If you didn't request this code, you can ignore this email. Your account remains secure." },
+    ],
+  });
+}
+
+// ---------- Guest: booking confirmed ----------
+type DnBookingConfirmedData = {
+  fullName?: string | null;
+  marinaName: string;
+  checkIn: string;
+  checkOut: string;
+  slipNumber?: string | null;
+  totalAmount: number;
+  bookingId: number;
+};
+function bookingConfirmedEmail(d: DnBookingConfirmedData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const inD = dnFmtDate(d.checkIn, lang);
+  const outD = dnFmtDate(d.checkOut, lang);
+  return dnRender(es ? `Reserva confirmada - ${d.marinaName} | DockNow` : `Booking confirmed - ${d.marinaName} | DockNow`, {
+    locale: lang,
+    eyebrow: es ? `Reserva #${d.bookingId}` : `Booking #${d.bookingId}`,
+    title: es ? "Tu reserva está confirmada" : "Your booking is confirmed",
+    preheader: es ? `${d.marinaName}, ${inD} → ${outD}. Tu espacio quedó reservado.` : `${d.marinaName}, ${inD} → ${outD}. Your slip is reserved.`,
+    greeting: dnHello(lang, d.fullName),
+    blocks: [
+      {
+        type: "p",
+        html: es
+          ? `¡Buenas noticias! Tu reserva en <strong>${dnEsc(d.marinaName)}</strong> está confirmada. Prepárate para una gran experiencia en el agua.`
+          : `Great news! Your booking at <strong>${dnEsc(d.marinaName)}</strong> is confirmed. Get ready for a great time on the water.`,
+      },
+      {
+        type: "details",
+        rows: [
+          ["Marina", d.marinaName],
+          [es ? "Espacio" : "Slip", d.slipNumber ? `#${d.slipNumber}` : null],
+          [es ? "Llegada" : "Check-in", inD],
+          [es ? "Salida" : "Check-out", outD],
+        ],
+        total: [es ? "Monto total" : "Total amount", dnFmtMoney(d.totalAmount, lang)],
+      },
+      { type: "button", label: es ? "Ver mi reserva" : "View my booking", href: "https://docknow.com/reservations" },
+      { type: "p", muted: true, small: true, html: es ? `¿Necesitas ayuda? Nuestro equipo de soporte está para ayudarte: ${DN_SUPPORT_LINK}` : `Need help? Our support team is here for you: ${DN_SUPPORT_LINK}` },
+    ],
+  });
+}
+
+// ---------- Guest: request-to-book submitted ----------
+type DnBookingRequestData = { fullName?: string | null; marinaName: string; checkIn: string; checkOut: string; totalAmount: number; bookingId: number };
+function bookingRequestSubmittedEmail(d: DnBookingRequestData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const dates = `${dnFmtDate(d.checkIn, lang)} → ${dnFmtDate(d.checkOut, lang)}`;
+  return dnRender(es ? `Solicitud enviada — ${d.marinaName}` : `Request submitted — ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: es ? `Reserva #${d.bookingId}` : `Booking #${d.bookingId}`,
+    title: es ? "Tu solicitud ya está con la marina" : "Your request is with the marina",
+    preheader: es ? `No se te cobrará hasta que ${d.marinaName} apruebe tu solicitud.` : `You won't be charged until ${d.marinaName} approves your request.`,
+    greeting: dnHello(lang, d.fullName),
+    blocks: [
+      { type: "p", html: es ? `Recibimos tu solicitud de reserva en <strong>${dnEsc(d.marinaName)}</strong>.` : `We received your reservation request at <strong>${dnEsc(d.marinaName)}</strong>.` },
+      {
+        type: "note",
+        tone: "info",
+        title: es ? "Aún no se te cobra" : "No charge yet",
+        html: es
+          ? "Tu tarjeta quedó guardada, pero <strong>no se te cobrará</strong> hasta que la marina apruebe tu solicitud y tus documentos."
+          : "Your card is saved, but <strong>you will not be charged</strong> until the marina approves your request and documents.",
+      },
+      {
+        type: "details",
+        rows: [
+          ["Marina", d.marinaName],
+          [es ? "Fechas" : "Dates", dates],
+          [es ? "Referencia" : "Booking reference", `#${d.bookingId}`],
+        ],
+        total: [es ? "Total estimado" : "Estimated total", dnFmtMoney(d.totalAmount, lang)],
+      },
+      { type: "button", label: es ? "Ver mis reservas" : "View my reservations", href: "https://docknow.com/reservations" },
+    ],
+  });
+}
+
+// ---------- Host: new booking request ----------
+type DnMarinaBookingRequestData = { marinaName: string; guestName: string; checkIn: string; checkOut: string; totalAmount: number; bookingId: number; hasConflict: boolean };
+function marinaNewBookingRequestEmail(d: DnMarinaBookingRequestData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const blocks: DnEmailBlock[] = [
+    { type: "p", html: es ? `<strong>${dnEsc(d.guestName)}</strong> envió una solicitud de reserva en ${dnEsc(d.marinaName)}.` : `<strong>${dnEsc(d.guestName)}</strong> submitted a booking request at ${dnEsc(d.marinaName)}.` },
+    {
+      type: "details",
+      rows: [
+        [es ? "Huésped" : "Guest", d.guestName],
+        [es ? "Fechas" : "Dates", `${dnFmtDate(d.checkIn, lang)} → ${dnFmtDate(d.checkOut, lang)}`],
+        [es ? "Reserva" : "Booking", `#${d.bookingId}`],
+      ],
+      total: [es ? "Total estimado" : "Estimated total", dnFmtMoney(d.totalAmount, lang)],
+    },
+  ];
+  if (d.hasConflict) {
+    blocks.push({
+      type: "note",
+      tone: "warning",
+      title: es ? "Posible empalme" : "Possible overlap",
+      html: es ? "Esta solicitud se empalma con otra solicitud pendiente en el mismo espacio y fechas." : "This request overlaps another pending request on the same slip and dates.",
+    });
+  }
+  blocks.push(
+    { type: "p", html: es ? "Revisa los documentos y confirma para cobrarle al huésped." : "Review the documents and confirm to charge the guest." },
+    { type: "button", label: es ? "Revisar en el portal" : "Review in host portal", href: "https://docknow.com/admin/bookings" },
+  );
+  return dnRender(es ? `Nueva solicitud de reserva — ${d.guestName}` : `New booking request — ${d.guestName}`, {
+    locale: lang,
+    eyebrow: es ? `Reserva #${d.bookingId}` : `Booking #${d.bookingId}`,
+    title: es ? "Nueva solicitud de reserva" : "New reservation request",
+    preheader: es ? `${d.guestName} quiere reservar en ${d.marinaName}.` : `${d.guestName} wants to book at ${d.marinaName}.`,
+    blocks,
+  });
+}
+
+// ---------- Host: guest uploaded a document ----------
+type DnMarinaDocUploadData = { marinaName: string; guestName: string; bookingId: number; itemLabel: string };
+function marinaDocUploadEmail(d: DnMarinaDocUploadData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `Documento recibido — reserva #${d.bookingId}` : `Document uploaded — booking #${d.bookingId}`, {
+    locale: lang,
+    eyebrow: es ? `Reserva #${d.bookingId}` : `Booking #${d.bookingId}`,
+    title: es ? "El huésped subió un documento" : "Guest uploaded a document",
+    preheader: es ? `${d.guestName} subió ${d.itemLabel}.` : `${d.guestName} uploaded ${d.itemLabel}.`,
+    blocks: [
+      {
+        type: "p",
+        html: es
+          ? `<strong>${dnEsc(d.guestName)}</strong> subió <strong>${dnEsc(d.itemLabel)}</strong> para la reserva #${d.bookingId} en ${dnEsc(d.marinaName)}.`
+          : `<strong>${dnEsc(d.guestName)}</strong> uploaded <strong>${dnEsc(d.itemLabel)}</strong> for booking #${d.bookingId} at ${dnEsc(d.marinaName)}.`,
+      },
+      { type: "button", label: es ? "Revisar documentos" : "Review documents", href: "https://docknow.com/admin/bookings" },
+    ],
+  });
+}
+
+// ---------- Guest: document approved / rejected ----------
+type DnGuestDocReviewData = {
+  fullName?: string | null;
+  marinaName: string;
+  bookingId: number;
+  itemLabel: string;
+  action: "approved" | "rejected";
+  rejectionReason?: string | null;
+  reviewNote?: string | null;
+};
+function guestDocReviewEmail(d: DnGuestDocReviewData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const ok = d.action === "approved";
+  const blocks: DnEmailBlock[] = [
+    {
+      type: "p",
+      html: es
+        ? `Tu <strong>${dnEsc(d.itemLabel)}</strong> de la reserva #${d.bookingId} en ${dnEsc(d.marinaName)} fue ${ok ? "aprobado" : "rechazado"}.`
+        : `Your <strong>${dnEsc(d.itemLabel)}</strong> for booking #${d.bookingId} at ${dnEsc(d.marinaName)} was ${ok ? "approved" : "rejected"}.`,
+    },
+  ];
+  if (ok && d.reviewNote) blocks.push({ type: "note", tone: "success", title: es ? "Nota de la marina" : "Marina note", html: dnEsc(d.reviewNote) });
+  if (!ok)
+    blocks.push({
+      type: "note",
+      tone: "warning",
+      title: es ? "Motivo" : "Reason",
+      html: dnEsc(d.rejectionReason || (es ? "Vuelve a subir este documento." : "Please re-upload this item.")),
+    });
+  blocks.push({ type: "button", label: es ? "Actualizar reserva" : "Update reservation", href: `https://docknow.com/reservations/${d.bookingId}/arrival` });
+  return dnRender(
+    es
+      ? ok ? `Documento aprobado — ${d.marinaName}` : `Tu documento necesita una actualización — ${d.marinaName}`
+      : ok ? `Document approved — ${d.marinaName}` : `Document needs update — ${d.marinaName}`,
+    {
+      locale: lang,
+      eyebrow: es ? `Reserva #${d.bookingId}` : `Booking #${d.bookingId}`,
+      title: es ? (ok ? "Documento aprobado" : "Tu documento necesita una actualización") : ok ? "Document approved" : "Document needs an update",
+      preheader: es ? `${d.itemLabel} · ${d.marinaName}` : `${d.itemLabel} · ${d.marinaName}`,
+      greeting: dnHello(lang, d.fullName),
+      blocks,
+    },
+  );
+}
+
+// ---------- Guest: arrival documents reminder ----------
+type DnGuestDocReminderData = {
+  fullName: string;
+  marinaName: string;
+  bookingId: number;
+  checkIn: string;
+  checkOut: string;
+  missingItems: Array<{ label: string; stepTitle?: string | null }>;
+  arrivalUrl?: string;
+};
+function guestDocumentReminderEmail(d: DnGuestDocReminderData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const n = d.missingItems.length;
+  const url = d.arrivalUrl || `https://docknow.com/reservations/${d.bookingId}/arrival`;
+  const dates = `${dnFmtDate(d.checkIn, lang)} → ${dnFmtDate(d.checkOut, lang)}`;
+  return dnRender(
+    es ? `Acción requerida — sube tus documentos de llegada para ${d.marinaName}` : `Action needed — upload arrival documents for ${d.marinaName}`,
+    {
+      locale: lang,
+      eyebrow: es ? `Reserva #${d.bookingId}` : `Booking #${d.bookingId}`,
+      title: es ? `Tu marina está esperando ${n} documento${n === 1 ? "" : "s"}` : `Your marina is waiting on ${n} document${n === 1 ? "" : "s"}`,
+      preheader: es ? `${d.marinaName} necesita tus documentos para tu llegada (${dates}).` : `${d.marinaName} needs your documents before you arrive (${dates}).`,
+      greeting: dnHello(lang, dnFirstName(d.fullName)),
+      blocks: [
+        {
+          type: "p",
+          html: es
+            ? `Ya casi estás listo para llegar a <strong>${dnEsc(d.marinaName)}</strong>. Sube los documentos pendientes para que el equipo de la marina pueda aprobar tu estancia (${dnEsc(dates)}).`
+            : `You're almost ready to arrive at <strong>${dnEsc(d.marinaName)}</strong>. Upload the remaining items below so the harbor team can approve your stay (${dnEsc(dates)}).`,
+        },
+        {
+          type: "list",
+          title: es ? "Pendientes" : "Still needed",
+          items: d.missingItems.map(
+            (it) => `<strong>${dnEsc(it.label)}</strong> <span style="font-size:12px;color:#64748B;">· ${dnEsc(it.stepTitle || (es ? "Documentos de llegada" : "Arrival documents"))}</span>`,
+          ),
+        },
+        { type: "button", label: es ? "Subir documentos →" : "Upload documents →", href: url },
+        { type: "p", muted: true, small: true, html: es ? "Carga segura · revisión en minutos · un solo enlace para toda tu tripulación" : "Secure upload · review in minutes · one link for your whole crew" },
+        { type: "p", muted: true, small: true, html: es ? `¿Tienes preguntas? ${DN_SUPPORT_LINK}` : `Questions? ${DN_SUPPORT_LINK}` },
+      ],
+    },
+  );
+}
+
+// ---------- Host: verification code ----------
+function hostVerificationEmail(d: { code: string; fullName?: string | null }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `${d.code} es tu código de verificación de DockNow Host` : `${d.code} is your DockNow Host verification code`, {
+    locale: lang,
+    eyebrow: es ? "Portal de anfitrión" : "Host portal",
+    title: es ? "Tu código de verificación" : "Your verification code",
+    preheader: es ? `Usa ${d.code} para entrar al portal de anfitrión. Vence en 15 minutos.` : `Use ${d.code} to sign in to the host portal. It expires in 15 minutes.`,
+    greeting: dnHello(lang, d.fullName),
+    blocks: [
+      { type: "p", html: es ? "Bienvenido de vuelta a tu portal de anfitrión de DockNow. Usa este código para entrar a tu panel:" : "Welcome back to your DockNow Host Portal. Use the verification code below to access your dashboard:" },
+      { type: "code", code: d.code, label: es ? "Código de verificación" : "Verification code", hint: es ? "Válido por 15 minutos" : "Valid for 15 minutes" },
+      { type: "note", tone: "warning", title: es ? "Cuenta de anfitrión protegida" : "Host account protected", html: es ? "Nunca compartas este código con nadie." : "Never share this code with anyone." },
+      {
+        type: "p",
+        muted: true,
+        small: true,
+        html: es ? `Si no solicitaste este código, contacta a nuestro equipo de soporte de inmediato: ${DN_SUPPORT_LINK}` : `If you didn't request this code, contact our support team immediately: ${DN_SUPPORT_LINK}`,
+      },
+    ],
+  });
+}
+
+// ---------- Host: manager welcome ----------
+type DnHostManagerWelcomeData = { fullName: string; marinaName: string; portalUrl?: string; listingUrl?: string };
+function hostManagerWelcomeEmail(d: DnHostManagerWelcomeData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const first = dnFirstName(d.fullName);
+  const m = dnEsc(d.marinaName);
+  const blocks: DnEmailBlock[] = [
+    {
+      type: "p",
+      html: es
+        ? `Te dimos acceso de <strong>gerente</strong> para <strong>${m}</strong>. Los visitantes ya pueden descubrir la marina y reservar desde DockNow. Tú operas calendario, amarres y documentos de llegada desde el portal.`
+        : `You now have <strong>manager</strong> access for <strong>${m}</strong>. Transient boaters can discover the marina and book on DockNow. You run the calendar, slips and arrival documents from the portal.`,
+    },
+    { type: "button", label: es ? "Abrir el portal de anfitrión →" : "Open the host portal →", href: d.portalUrl || "https://docknow.com/host/login" },
+    {
+      type: "p",
+      html: es
+        ? "Entra con <strong>tu correo de trabajo</strong>. Te enviamos un código de 6 dígitos. No hay contraseña que recordar."
+        : "Sign in with <strong>your work email</strong>. We send a 6-digit code. No password to remember.",
+    },
+    {
+      type: "list",
+      ordered: true,
+      title: es ? "Desde el portal" : "From the portal",
+      items: es
+        ? ["<strong>Reservas</strong> — calendario, bloqueos y huéspedes", "<strong>Amarres</strong> — disponibilidad y tarifas por espacio", "<strong>Llegada</strong> — cabotaje, FMM y archivos"]
+        : ["<strong>Bookings</strong> — calendar, blocks and guests", "<strong>Slips</strong> — availability and rates per slip", "<strong>Arrival</strong> — cabotage, FMM and files"],
+    },
+  ];
+  if (d.listingUrl) blocks.push({ type: "button", secondary: true, label: es ? `${d.marinaName} en DockNow` : `${d.marinaName} on DockNow`, href: d.listingUrl });
+  blocks.push({ type: "p", muted: true, small: true, html: es ? `¿Dudas? Escríbenos a ${DN_SUPPORT_LINK}.` : `Questions? Write us at ${DN_SUPPORT_LINK}.` });
+  return dnRender(es ? `Bienvenida a DockNow, ${first} — ${d.marinaName}` : `Welcome to DockNow, ${first} — ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: es ? "Portal de gerentes" : "Manager portal",
+    title: es ? `${d.marinaName} ya está en DockNow` : `${d.marinaName} is on DockNow`,
+    preheader: es ? "Tu acceso de gerente está listo. Sin contraseña." : "Your manager access is ready. No password needed.",
+    greeting: dnHello(lang, first),
+    blocks,
+  });
+}
+
+// ---------- Guest: client welcome (added by a marina) ----------
+type DnGuestClientWelcomeData = { fullName: string; marinaName: string; loginUrl?: string; listingUrl?: string };
+function guestClientWelcomeEmail(d: DnGuestClientWelcomeData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const first = dnFirstName(d.fullName);
+  const m = dnEsc(d.marinaName);
+  const blocks: DnEmailBlock[] = [
+    {
+      type: "p",
+      html: es
+        ? `El equipo de <strong>${m}</strong> te agregó como <strong>huésped de DockNow</strong>. Puedes reservar estancias, compartir documentos de llegada y tener el perfil de tu barco en un solo lugar.`
+        : `The team at <strong>${m}</strong> added you as a <strong>DockNow guest</strong>. You can book stays, share arrival documents and keep your boat profile in one place.`,
+    },
+    { type: "button", label: es ? "Abrir DockNow →" : "Open DockNow →", href: d.loginUrl || "https://docknow.com" },
+    {
+      type: "p",
+      html: es ? "Entra con <strong>este correo</strong>. Te enviamos un código de 6 dígitos. Sin contraseñas que recordar." : "Sign in with <strong>this email</strong>. We send a 6-digit code. No password to remember.",
+    },
+    {
+      type: "list",
+      items: es
+        ? [`<strong>Reserva estancias</strong> — reserva espacios en ${m}`, "<strong>Llegada</strong> — seguro, FMM y archivos", "<strong>Reservas</strong> — sigue tus viajes en un solo lugar"]
+        : [`<strong>Book stays</strong> — reserve slips at ${m}`, "<strong>Arrival</strong> — insurance, FMM and files", "<strong>Reservations</strong> — track trips in one inbox"],
+    },
+  ];
+  if (d.listingUrl) blocks.push({ type: "button", secondary: true, label: es ? `Ver ${d.marinaName} en DockNow` : `View ${d.marinaName} on DockNow`, href: d.listingUrl });
+  blocks.push({ type: "p", muted: true, small: true, html: es ? `¿Tienes preguntas? Escríbenos a ${DN_SUPPORT_LINK}.` : `Questions? Write us at ${DN_SUPPORT_LINK}.` });
+  return dnRender(es ? `Bienvenido a DockNow, ${first} — ${d.marinaName}` : `Welcome to DockNow, ${first} — ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: es ? "Cuenta de huésped" : "Guest account",
+    title: es ? "Bienvenido a DockNow" : "Welcome to DockNow",
+    preheader: es ? `Ya estás registrado en ${d.marinaName}. Entra con tu correo, sin contraseña.` : `You're on the list at ${d.marinaName}. Sign in with your email, no password.`,
+    greeting: dnHello(lang, first),
+    blocks,
+  });
+}
+
+// ---------- Guest: support ticket received ----------
+type DnSupportTicketData = { name?: string | null; ticketNumber: string; subject: string; message: string };
+function supportTicketEmail(d: DnSupportTicketData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `Ticket de soporte ${d.ticketNumber} - ${d.subject}` : `Support Ticket ${d.ticketNumber} - ${d.subject}`, {
+    locale: lang,
+    eyebrow: `Ticket ${d.ticketNumber}`,
+    title: es ? "Recibimos tu solicitud" : "We received your request",
+    preheader: es ? "Nuestro equipo ya está en ello. Normalmente respondemos en menos de 24 horas." : "Our team is on it. We typically reply within 24 hours.",
+    greeting: dnHello(lang, d.name),
+    blocks: [
+      { type: "p", html: es ? "Gracias por contactar al soporte de DockNow. Normalmente respondemos en menos de 24 horas." : "Thank you for contacting DockNow Support. We typically reply within 24 hours." },
+      {
+        type: "details",
+        rows: [
+          [es ? "Número de ticket" : "Ticket number", d.ticketNumber],
+          [es ? "Asunto" : "Subject", d.subject],
+        ],
+      },
+      { type: "quote", author: es ? "Tu mensaje" : "Your message", text: d.message },
+      {
+        type: "list",
+        ordered: true,
+        title: es ? "¿Qué sigue?" : "What happens next",
+        items: es
+          ? ["Nuestro equipo de soporte revisa tu solicitud.", "Recibes una respuesta por correo en menos de 24 horas.", "Si es urgente, responde directamente a este correo."]
+          : ["Our support team reviews your request.", "You receive an email response within 24 hours.", "For urgent issues, reply directly to this email."],
+      },
+      { type: "p", muted: true, small: true, html: es ? `Menciona el número de ticket en tus seguimientos. Equipo de soporte de DockNow · ${DN_SUPPORT_LINK}` : `Please reference your ticket number in follow-ups. DockNow Support Team · ${DN_SUPPORT_LINK}` },
+    ],
+  });
+}
+
+// ---------- Guest: account deactivation code ----------
+function deactivationCodeEmail(d: { code: string; fullName?: string | null; email: string }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `${d.code} — Tu código para desactivar tu cuenta de DockNow` : `${d.code} — Your DockNow account deactivation code`, {
+    locale: lang,
+    eyebrow: es ? "Eliminación de cuenta" : "Account deletion request",
+    title: es ? "Verifica tu identidad" : "Verify your identity",
+    preheader: es ? `Usa ${d.code} para confirmar la desactivación de tu cuenta.` : `Use ${d.code} to confirm your account deactivation.`,
+    greeting: dnHello(lang, d.fullName),
+    blocks: [
+      {
+        type: "p",
+        html: es
+          ? `Recibimos una solicitud para desactivar de forma permanente tu cuenta de DockNow asociada a <strong>${dnEsc(d.email)}</strong>. Usa este código para completar el proceso.`
+          : `We received a request to permanently deactivate the DockNow account associated with <strong>${dnEsc(d.email)}</strong>. Use the code below to complete this process.`,
+      },
+      { type: "code", code: d.code, label: es ? "Código de desactivación" : "Deactivation code", hint: es ? "Válido por 15 minutos" : "Valid for 15 minutes" },
+      {
+        type: "note",
+        tone: "danger",
+        title: es ? "Esta acción es irreversible" : "This action is irreversible",
+        html: es ? "Los datos de tu cuenta se desactivarán. Nunca compartas este código con nadie." : "Your account data will be deactivated. Never share this code with anyone.",
+      },
+      {
+        type: "p",
+        muted: true,
+        small: true,
+        html: es
+          ? `¿No solicitaste eliminar tu cuenta? Puedes ignorar este correo; tu cuenta está segura. Escribe a <a href="mailto:support@docknow.com" style="color:#0369A1;text-decoration:none;">support@docknow.com</a> si tienes dudas.`
+          : `Didn't request account deletion? You can safely ignore this email; your account is safe. Contact <a href="mailto:support@docknow.com" style="color:#0369A1;text-decoration:none;">support@docknow.com</a> if you have concerns.`,
+      },
+    ],
+  });
+}
+
+// ---------- Host: marina registration received ----------
+type DnMarinaRegistrationData = { hostName: string; hostEmail?: string; marinaName: string; businessTypeName: string; city: string; country: string };
+function marinaRegistrationWelcomeEmail(d: DnMarinaRegistrationData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const loc = [d.city, d.country].filter(Boolean).join(", ");
+  return dnRender(es ? `Bienvenido a DockNow — recibimos la solicitud de ${d.marinaName}` : `Welcome to DockNow — ${d.marinaName} application received`, {
+    locale: lang,
+    eyebrow: es ? "Solicitud de anfitrión" : "Host application",
+    title: es ? "Bienvenido a DockNow" : "Welcome to DockNow",
+    preheader: es ? `Recibimos tu solicitud para publicar ${d.marinaName}.` : `We received your application to list ${d.marinaName}.`,
+    greeting: dnHello(lang, d.hostName),
+    blocks: [
+      {
+        type: "p",
+        html: es
+          ? `Gracias por unirte a DockNow. Recibimos tu solicitud para publicar <strong>${dnEsc(d.marinaName)}</strong>, ${dnEsc(d.businessTypeName)} en ${dnEsc(loc)}.`
+          : `Thank you for joining DockNow! We've received your application to list <strong>${dnEsc(d.marinaName)}</strong>, a ${dnEsc(d.businessTypeName)} in ${dnEsc(loc)}.`,
+      },
+      {
+        type: "details",
+        title: es ? "Tu establecimiento" : "Your venue",
+        rows: [
+          [es ? "Nombre" : "Name", d.marinaName],
+          [es ? "Tipo" : "Type", d.businessTypeName],
+          [es ? "Ubicación" : "Location", loc],
+        ],
+      },
+      {
+        type: "list",
+        ordered: true,
+        title: es ? "¿Qué sigue?" : "What happens next",
+        items: es
+          ? [
+              "<strong>Revisión</strong> — nuestro equipo revisará tu ficha en 1 a 2 días hábiles.",
+              "<strong>Aprobación y acceso</strong> — recibirás tus datos de acceso al portal de anfitrión una vez aprobada.",
+              "<strong>Publicación</strong> — tu ficha se publica y navegantes de todo el mundo pueden empezar a reservar.",
+            ]
+          : [
+              "<strong>Review</strong> — our team will review your listing within 1–2 business days.",
+              "<strong>Approval and credentials</strong> — you'll receive your host portal login details once approved.",
+              "<strong>Go live</strong> — your listing goes live and boaters worldwide can start booking.",
+            ],
+      },
+      { type: "p", muted: true, small: true, html: es ? `Mientras tanto, si tienes preguntas escríbenos a ${DN_SUPPORT_LINK}.` : `In the meantime, if you have any questions reach out to us at ${DN_SUPPORT_LINK}.` },
+    ],
+  });
+}
+
+// ---------- Team: new marina registration (internal) ----------
+function adminMarinaRegistrationEmail(d: DnMarinaRegistrationData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `[DockNow Admin] Nuevo registro de marina: ${d.marinaName}` : `[DockNow Admin] New marina registration: ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: "DockNow Admin",
+    title: es ? "Nuevo registro de marina" : "New marina registration",
+    preheader: `${d.marinaName} · ${d.hostName}`,
+    blocks: [
+      {
+        type: "details",
+        rows: [
+          [es ? "Establecimiento" : "Venue name", d.marinaName],
+          [es ? "Tipo" : "Type", d.businessTypeName],
+          [es ? "Ubicación" : "Location", [d.city, d.country].filter(Boolean).join(", ")],
+          [es ? "Anfitrión" : "Host name", d.hostName],
+          [es ? "Correo del anfitrión" : "Host email", d.hostEmail || ""],
+        ],
+      },
+      { type: "p", html: es ? "Revisa y aprueba esta ficha en el panel de administración." : "Please review and approve this listing in the admin dashboard." },
+    ],
+  });
+}
+
+// ---------- Conversations: unread message digest ----------
+function dnMessagePreview(body: string | null | undefined, lang: DnEmailLocale): string {
+  const clean = String(body || "").replace(/\s+/g, " ").trim();
+  if (!clean) return lang === "es" ? "(archivo adjunto)" : "(attachment)";
+  return clean.length > 280 ? `${clean.slice(0, 277)}…` : clean;
+}
+type DnConvGuestData = { marinaName: string; fromName: string; count: number; lastBody: string | null; url: string };
+function conversationGuestUnreadEmail(d: DnConvGuestData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const n = d.count;
+  return dnRender(es ? `Nuevo mensaje de ${d.marinaName}` : `New message from ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: es ? "Mensajes" : "Messages",
+    title: es ? (n > 1 ? `Tienes ${n} mensajes nuevos` : "Tienes un mensaje nuevo") : n > 1 ? `You have ${n} new messages` : "You have a new message",
+    preheader: `${d.fromName}: ${dnMessagePreview(d.lastBody, lang)}`.slice(0, 140),
+    blocks: [
+      { type: "quote", author: d.fromName, text: dnMessagePreview(d.lastBody, lang) },
+      { type: "button", label: es ? "Responder" : "Reply", href: d.url },
+    ],
+  });
+}
+type DnConvHostData = { marinaName: string; guestName: string; lastBody: string | null; url: string };
+function conversationHostUnreadEmail(d: DnConvHostData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `${d.guestName} te escribió · ${d.marinaName}` : `${d.guestName} sent a message · ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: d.marinaName,
+    title: es ? "Mensaje sin responder" : "Unanswered guest message",
+    preheader: `${d.guestName}: ${dnMessagePreview(d.lastBody, lang)}`.slice(0, 140),
+    blocks: [
+      { type: "quote", author: `${d.guestName} · ${d.marinaName}`, text: dnMessagePreview(d.lastBody, lang) },
+      { type: "button", label: es ? "Abrir conversación" : "Open conversation", href: d.url },
+    ],
+  });
+}
+
+// ---------- Guest: message a host wrote with Host Ask ----------
+type DnHostAiGuestData = { subject: string; body: string; marinaName?: string | null; replyTo?: string | null };
+function hostAskGuestEmail(d: DnHostAiGuestData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const from = d.marinaName || "DockNow";
+  const foot = [es ? "Enviado con DockNow Host Ask" : "Sent via DockNow Host Ask", d.marinaName ? dnEsc(d.marinaName) : "", d.replyTo ? `${es ? "Las respuestas llegan a" : "Replies go to"} ${dnEsc(d.replyTo)}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  return dnRender(d.subject, {
+    locale: lang,
+    eyebrow: from,
+    title: es ? `Mensaje de ${from}` : `A message from ${from}`,
+    preheader: d.body.replace(/\s+/g, " ").slice(0, 140),
+    blocks: [{ type: "p", html: dnEsc(d.body).replace(/\r?\n/g, "<br>") }],
+    footerNote: foot,
+  });
+}
+
+// ---------- Team: platform MCP bug / suggestion ----------
+type DnMcpFeedbackData = { kind: "bug" | "suggestion"; title: string; details: string; evidence?: string | null; hostId: number; reporterName?: string | null; reporterEmail?: string | null };
+function platformMcpFeedbackEmail(d: DnMcpFeedbackData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const kindLabel = d.kind === "bug" ? (es ? "Error" : "Bug") : es ? "Sugerencia" : "Suggestion";
+  const blocks: DnEmailBlock[] = [{ type: "quote", author: es ? "Detalles" : "Details", text: d.details }];
+  if (d.evidence) blocks.push({ type: "quote", author: es ? "Evidencia" : "Evidence", text: d.evidence });
+  blocks.push({
+    type: "details",
+    title: es ? "Reportado por" : "Reporter",
+    rows: [
+      [es ? "Anfitrión" : "Host", `#${d.hostId}`],
+      [es ? "Nombre" : "Name", d.reporterName || ""],
+      [es ? "Correo" : "Email", d.reporterEmail || ""],
+    ],
+  });
+  return dnRender(`[DockNow MCP ${d.kind === "bug" ? "Bug" : es ? "Sugerencia" : "Suggestion"}] ${d.title}`, {
+    locale: lang,
+    eyebrow: `Platform MCP · ${kindLabel}`,
+    title: d.title,
+    preheader: d.details.replace(/\s+/g, " ").slice(0, 140),
+    blocks,
+  });
+}
+
+// ---------- Host: task assigned / reminder ----------
+type DnTaskAssignedData = { taskKey: string; title: string; fullName?: string | null; dueAt?: string | Date | null; marinaName: string; taskUrl: string };
+function taskAssignedEmail(d: DnTaskAssignedData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(`${es ? "Asignada" : "Assigned"}: ${d.taskKey} ${d.title}`.slice(0, 200), {
+    locale: lang,
+    eyebrow: d.marinaName,
+    title: d.taskKey,
+    preheader: es ? `Te asignaron: ${d.title}` : `You were assigned: ${d.title}`,
+    greeting: dnHello(lang, d.fullName),
+    blocks: [
+      { type: "p", html: es ? `Te asignaron <strong>${dnEsc(d.title)}</strong>.` : `You were assigned <strong>${dnEsc(d.title)}</strong>.` },
+      {
+        type: "details",
+        rows: [
+          [es ? "Tarea" : "Task", d.taskKey],
+          ["Marina", d.marinaName],
+          [es ? "Vence" : "Due", dnFmtDateTime(d.dueAt, lang)],
+        ],
+      },
+      { type: "button", label: es ? "Abrir tarea" : "Open task", href: d.taskUrl },
+    ],
+  });
+}
+type DnTaskReminderData = { subject: string; body: string; taskKey: string; marinaName?: string | null; taskUrl: string; escalation?: boolean };
+function taskReminderEmail(d: DnTaskReminderData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const blocks: DnEmailBlock[] = [];
+  if (d.body.trim()) blocks.push({ type: "p", html: dnEsc(d.body).replace(/\r?\n/g, "<br>") });
+  blocks.push({ type: "button", label: es ? "Abrir tarea" : "Open task", href: d.taskUrl });
+  return dnRender(d.subject.slice(0, 200), {
+    locale: lang,
+    eyebrow: [es ? `Tarea ${d.taskKey}` : `Task ${d.taskKey}`, d.marinaName || ""].filter(Boolean).join(" · "),
+    title: d.escalation ? (es ? "Tarea escalada" : "Task escalated") : es ? "Recordatorio de tarea" : "Task reminder",
+    preheader: d.subject,
+    blocks,
+  });
+}
+
+// ---------- Marina ops: documents requested / invoice / contract message ----------
+type DnOpsDocsRequestedData = { marinaName: string; clientName?: string | null; requestNumber: string; boatName?: string | null; arrivalDate?: string | null; departureDate?: string | null; names: string[]; message?: string | null };
+function opsDocumentsRequestedEmail(d: DnOpsDocsRequestedData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const blocks: DnEmailBlock[] = [
+    {
+      type: "p",
+      html: es
+        ? `Para confirmar tu solicitud de amarre <strong>${dnEsc(d.requestNumber)}</strong> para <strong>${dnEsc(d.boatName)}</strong> (${dnEsc(dnFmtDate(d.arrivalDate, lang))} → ${dnEsc(dnFmtDate(d.departureDate, lang))}), envíanos:`
+        : `To confirm your berth request <strong>${dnEsc(d.requestNumber)}</strong> for <strong>${dnEsc(d.boatName)}</strong> (${dnEsc(dnFmtDate(d.arrivalDate, lang))} → ${dnEsc(dnFmtDate(d.departureDate, lang))}), please send us:`,
+    },
+    { type: "list", items: d.names.map((n) => dnEsc(n)) },
+  ];
+  if (d.message) blocks.push({ type: "quote", author: d.marinaName, text: d.message });
+  blocks.push({ type: "p", muted: true, html: es ? "Puedes responder a este correo con los archivos adjuntos." : "You can reply to this email with the files attached." });
+  return dnRender(es ? `${d.marinaName} · Documentos requeridos para ${d.requestNumber}` : `${d.marinaName} · Documents needed for ${d.requestNumber}`, {
+    locale: lang,
+    eyebrow: d.marinaName,
+    title: es ? "Documentos solicitados" : "Documents requested",
+    preheader: es ? `${d.names.length} documento(s) para confirmar ${d.requestNumber}` : `${d.names.length} document(s) to confirm ${d.requestNumber}`,
+    greeting: dnHello(lang, d.clientName),
+    blocks,
+  });
+}
+
+type DnOpsInvoiceData = {
+  marinaName: string;
+  docType: string;
+  docNumber?: string | null;
+  clientName?: string | null;
+  boatName?: string | null;
+  currencyCode: string;
+  items: Array<{ description: string; quantity: number; unitPrice: number; lineTotal: number }>;
+  subtotal: number;
+  discountTotal: number;
+  taxTotal: number;
+  total: number;
+  amountPaid: number;
+  balance: number;
+  dueDate?: string | null;
+  notes?: string | null;
+};
+function opsInvoiceEmail(d: DnOpsInvoiceData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const money = (n: number) => dnFmtMoney(n, lang, d.currencyCode);
+  const label =
+    d.docType === "quote" ? (es ? "Cotización" : "Quote")
+    : d.docType === "proforma" ? (es ? "Factura proforma" : "Proforma invoice")
+    : d.docType === "credit_note" ? (es ? "Nota de crédito" : "Credit note")
+    : es ? "Factura" : "Invoice";
+  const qty = (n: number) => n.toLocaleString(dnIntlLocale(lang), { maximumFractionDigits: 3 });
+  const blocks: DnEmailBlock[] = [
+    {
+      type: "p",
+      html: es
+        ? `Aquí tienes tu ${label.toLowerCase()}${d.boatName ? ` para <strong>${dnEsc(d.boatName)}</strong>` : ""}.`
+        : `Please find your ${label.toLowerCase()} below${d.boatName ? ` for <strong>${dnEsc(d.boatName)}</strong>` : ""}.`,
+    },
+    {
+      type: "details",
+      title: es ? "Conceptos" : "Items",
+      rows: d.items.map((it) => [`${it.description} · ${qty(it.quantity)} × ${money(it.unitPrice)}`, money(it.lineTotal)] as [string, string]),
+    },
+    {
+      type: "details",
+      rows: [
+        ["Subtotal", money(d.subtotal - d.discountTotal)],
+        [es ? "Impuestos" : "Tax", money(d.taxTotal)],
+        ["Total", d.amountPaid > 0 ? money(d.total) : null],
+        [es ? "Pagado" : "Paid", d.amountPaid > 0 ? money(d.amountPaid) : null],
+        [es ? "Fecha de vencimiento" : "Due date", d.dueDate && d.docType !== "quote" ? dnFmtDate(d.dueDate, lang, false) : null],
+      ],
+      total: d.amountPaid > 0 ? [es ? "Saldo pendiente" : "Balance due", money(d.balance)] : ["Total", money(d.total)],
+    },
+  ];
+  if (d.notes) blocks.push({ type: "quote", author: es ? "Notas" : "Notes", text: d.notes });
+  const docName = `${label} ${d.docNumber || ""}`.trim();
+  return dnRender(`${d.marinaName} · ${d.docNumber || (es ? "Documento" : "Document")}`, {
+    locale: lang,
+    eyebrow: d.marinaName,
+    title: docName,
+    preheader: `${docName} · ${money(d.amountPaid > 0 ? d.balance : d.total)}`,
+    greeting: dnHello(lang, d.clientName),
+    blocks,
+  });
+}
+
+type DnOpsContractData = { marinaName: string; subject: string; message: string; contractNumber: string; boatName?: string | null; startDate?: string | null; endDate?: string | null };
+function opsContractMessageEmail(d: DnOpsContractData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(d.subject, {
+    locale: lang,
+    eyebrow: d.marinaName,
+    title: d.subject,
+    preheader: d.message.replace(/\s+/g, " ").slice(0, 140),
+    blocks: [
+      { type: "p", html: dnEsc(d.message).replace(/\r?\n/g, "<br>") },
+      {
+        type: "details",
+        rows: [
+          [es ? "Contrato" : "Contract", d.contractNumber],
+          [es ? "Embarcación" : "Boat", d.boatName || ""],
+          [es ? "Vigencia" : "Term", `${dnFmtDate(d.startDate, lang, false)} → ${dnFmtDate(d.endDate, lang, false)}`],
+        ],
+      },
+    ],
+  });
+}
+
+// ---------- Claimant: marina claim flow ----------
+function claimVerificationCodeEmail(d: { code: string; marinaName: string; ttlMinutes: number }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `${d.code} es tu código de verificación de DockNow` : `${d.code} is your DockNow verification code`, {
+    locale: lang,
+    eyebrow: es ? "Reclamo de marina" : "Marina claim",
+    title: es ? "Verifica tu reclamo" : "Verify your marina claim",
+    preheader: es ? `Usa ${d.code} para confirmar tu reclamo de ${d.marinaName}.` : `Use ${d.code} to confirm your claim for ${d.marinaName}.`,
+    blocks: [
+      { type: "p", html: es ? `Usa este código para confirmar tu reclamo de <strong>${dnEsc(d.marinaName)}</strong>:` : `Use this code to confirm your claim for <strong>${dnEsc(d.marinaName)}</strong>:` },
+      { type: "code", code: d.code, label: es ? "Código de verificación" : "Verification code", hint: es ? `Vence en ${d.ttlMinutes} minutos` : `Expires in ${d.ttlMinutes} minutes` },
+      { type: "p", muted: true, small: true, html: es ? "Si no lo solicitaste, ignora este correo." : "If you didn't request this, ignore this email." },
+    ],
+  });
+}
+function claimReceivedEmail(d: { fullName: string; marinaName?: string | null }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const m = d.marinaName || "";
+  return dnRender(es ? `Recibimos tu reclamo de ${m || "tu marina"}` : `We received your claim for ${m || "your marina"}`, {
+    locale: lang,
+    eyebrow: es ? "Reclamo de marina" : "Marina claim",
+    title: es ? "Reclamo recibido" : "Claim received",
+    preheader: es ? "Te escribiremos en 1 a 2 días hábiles." : "We'll email you within 1–2 business days.",
+    greeting: es ? `Gracias, ${dnFirstName(d.fullName)}.` : `Thanks, ${dnFirstName(d.fullName)}.`,
+    blocks: [
+      {
+        type: "p",
+        html: es
+          ? `Alguien del equipo de DockNow llamará a <strong>${dnEsc(m || "la marina")}</strong> a su teléfono publicado para confirmar y te escribirá en 1 a 2 días hábiles.`
+          : `A DockNow team member will call <strong>${dnEsc(m || "the marina")}</strong> at its listed phone number to confirm, then email you within 1–2 business days.`,
+      },
+    ],
+  });
+}
+function claimApprovedEmail(d: { marinaName: string; loginUrl: string }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  return dnRender(es ? `Aprobado: ${d.marinaName} en DockNow` : `You're approved: ${d.marinaName} on DockNow`, {
+    locale: lang,
+    eyebrow: es ? "Reclamo de marina" : "Marina claim",
+    title: es ? "Tu marina ya es tuya en DockNow" : "Your marina is now yours on DockNow",
+    preheader: es ? `Tu reclamo de ${d.marinaName} fue aprobado.` : `Your claim for ${d.marinaName} was approved.`,
+    blocks: [
+      {
+        type: "p",
+        html: es
+          ? `Tu reclamo de <strong>${dnEsc(d.marinaName)}</strong> fue aprobado. Entra con este correo para agregar tus espacios y precios; tu ficha empieza a recibir reservas en cuanto completes la lista de configuración.`
+          : `Your claim for <strong>${dnEsc(d.marinaName)}</strong> was approved. Sign in with this email to add your slips and prices; your listing starts taking bookings as soon as the setup checklist is complete.`,
+      },
+      { type: "button", label: es ? "Abrir mi marina" : "Open my marina", href: d.loginUrl },
+    ],
+  });
+}
+function claimRejectedEmail(d: { marinaName: string; note?: string | null }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const blocks: DnEmailBlock[] = [
+    { type: "p", html: es ? `No pudimos confirmar tu reclamo de <strong>${dnEsc(d.marinaName)}</strong>.` : `We weren't able to confirm your claim for <strong>${dnEsc(d.marinaName)}</strong>.` },
+  ];
+  if (d.note) blocks.push({ type: "quote", author: es ? "Nota del equipo de DockNow" : "Note from the DockNow team", text: d.note });
+  blocks.push({ type: "p", muted: true, html: es ? "Responde a este correo si crees que es un error." : "Reply to this email if you think this is a mistake." });
+  return dnRender(es ? `Novedades sobre tu reclamo de ${d.marinaName}` : `Update on your claim for ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: es ? "Reclamo de marina" : "Marina claim",
+    title: es ? "No pudimos aprobar tu reclamo" : "We couldn't approve your claim",
+    preheader: es ? `Novedades sobre ${d.marinaName}` : `An update on ${d.marinaName}`,
+    blocks,
+  });
+}
+
+// ---------- Guest: "notify me" — marina now bookable ----------
+function marinaNowBookableEmail(d: { marinaName?: string | null; url: string }, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const m = d.marinaName || "";
+  return dnRender(es ? `${m || "Una marina"} ya se puede reservar en DockNow` : `${m || "A marina"} is now bookable on DockNow`, {
+    locale: lang,
+    eyebrow: es ? "Aviso de disponibilidad" : "Availability alert",
+    title: es ? "Buenas noticias: ya puedes reservar" : "Good news: you can book now",
+    preheader: es ? `${m} ya acepta reservas en DockNow.` : `${m} now takes bookings on DockNow.`,
+    blocks: [
+      { type: "p", html: es ? `<strong>${dnEsc(m)}</strong> ya acepta reservas en DockNow.` : `<strong>${dnEsc(m)}</strong> now takes bookings on DockNow.` },
+      { type: "button", label: es ? "Reservar un espacio" : "Book a slip", href: d.url },
+    ],
+  });
+}
+
+// ---------- Locale + transport ----------
+/** Language of a host's emails: hosts.preferred_locale (by id or email), English by default. */
+async function hostEmailLocale(emailOrId: string | number | null | undefined): Promise<DnEmailLocale> {
+  if (emailOrId === null || emailOrId === undefined || emailOrId === "") return "en";
+  try {
+    const byId = typeof emailOrId === "number";
+    const [h] = await query<RowDataPacket[]>(
+      byId ? `SELECT preferred_locale FROM hosts WHERE id = ? LIMIT 1` : `SELECT preferred_locale FROM hosts WHERE LOWER(email) = LOWER(?) LIMIT 1`,
+      [emailOrId],
+    );
+    return String(h?.preferred_locale || "").startsWith("es") ? "es" : "en";
+  } catch {
+    return "en";
+  }
+}
+
+/** Group recipient emails by their host locale (one send per language). */
+async function dnHostLocaleGroups(emails: string[]): Promise<Array<[DnEmailLocale, string[]]>> {
+  const groups: Record<DnEmailLocale, string[]> = { en: [], es: [] };
+  for (const e of emails) groups[await hostEmailLocale(e)].push(e);
+  return (Object.entries(groups) as Array<[DnEmailLocale, string[]]>).filter(([, list]) => list.length > 0);
+}
+
+/** Send a rendered email (html + text part). Throws on transport errors, like resend.emails.send. */
+async function dnSendEmail(to: string | string[], email: DnRenderedEmail, opts: { from?: string; replyTo?: string } = {}) {
+  const payload: { from: string; to: string | string[]; subject: string; html: string; text: string; replyTo?: string } = {
+    from: opts.from || process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
+    to,
+    subject: email.subject,
+    html: email.html,
+    text: email.text,
+  };
+  if (opts.replyTo) payload.replyTo = opts.replyTo;
+  return resend.emails.send(payload);
+}
+
+// =====================================================
+// EMAIL CATALOG — every email DockNow sends, with realistic sample data (preview + tests).
+// Renders through the SAME builders the senders use.
+// =====================================================
+const DN_EMAIL_SAMPLE = {
+  guest: "Alex Gomez",
+  email: "alex@example.com",
+  marina: "Marina Club Topolobampo",
+  bookingId: 72015,
+  checkIn: "2026-12-11",
+  checkOut: "2026-12-18",
+  total: 8776.18,
+  code: "559269",
+} as const;
+
+const DN_EMAIL_CATALOG: Array<{
+  id: string;
+  audience: "guest" | "host" | "claimant" | "team";
+  trigger: string;
+  render: (lang: "en" | "es") => { subject: string; html: string; text: string };
+}> = [
+  { id: "guest-verification-code", audience: "guest", trigger: "Guest requests a sign-in code", render: (l) => guestVerificationEmail({ code: DN_EMAIL_SAMPLE.code, fullName: DN_EMAIL_SAMPLE.guest }, l) },
+  {
+    id: "booking-confirmed",
+    audience: "guest",
+    trigger: "Booking is paid / confirmed",
+    render: (l) => bookingConfirmedEmail({ fullName: DN_EMAIL_SAMPLE.guest, marinaName: DN_EMAIL_SAMPLE.marina, checkIn: DN_EMAIL_SAMPLE.checkIn, checkOut: DN_EMAIL_SAMPLE.checkOut, slipNumber: "B-14", totalAmount: DN_EMAIL_SAMPLE.total, bookingId: DN_EMAIL_SAMPLE.bookingId }, l),
+  },
+  {
+    id: "booking-request-submitted",
+    audience: "guest",
+    trigger: "Guest submits a request-to-book (card saved, not charged)",
+    render: (l) => bookingRequestSubmittedEmail({ fullName: DN_EMAIL_SAMPLE.guest, marinaName: DN_EMAIL_SAMPLE.marina, checkIn: DN_EMAIL_SAMPLE.checkIn, checkOut: DN_EMAIL_SAMPLE.checkOut, totalAmount: DN_EMAIL_SAMPLE.total, bookingId: DN_EMAIL_SAMPLE.bookingId }, l),
+  },
+  {
+    id: "guest-doc-approved",
+    audience: "guest",
+    trigger: "Marina approves an arrival document",
+    render: (l) => guestDocReviewEmail({ fullName: DN_EMAIL_SAMPLE.guest, marinaName: DN_EMAIL_SAMPLE.marina, bookingId: DN_EMAIL_SAMPLE.bookingId, itemLabel: "Civil liability insurance", action: "approved", reviewNote: "Valid through 2027." }, l),
+  },
+  {
+    id: "guest-doc-rejected",
+    audience: "guest",
+    trigger: "Marina rejects an arrival document",
+    render: (l) => guestDocReviewEmail({ fullName: DN_EMAIL_SAMPLE.guest, marinaName: DN_EMAIL_SAMPLE.marina, bookingId: DN_EMAIL_SAMPLE.bookingId, itemLabel: "Vessel registration", action: "rejected", rejectionReason: "The photo is blurry; please upload a clear scan." }, l),
+  },
+  {
+    id: "guest-document-reminder",
+    audience: "guest",
+    trigger: "Arrival documents still missing before check-in",
+    render: (l) =>
+      guestDocumentReminderEmail(
+        {
+          fullName: DN_EMAIL_SAMPLE.guest,
+          marinaName: DN_EMAIL_SAMPLE.marina,
+          bookingId: DN_EMAIL_SAMPLE.bookingId,
+          checkIn: DN_EMAIL_SAMPLE.checkIn,
+          checkOut: DN_EMAIL_SAMPLE.checkOut,
+          missingItems: [
+            { label: "Vessel flag", stepTitle: "Arrival documents (cabotage)" },
+            { label: "Civil liability insurance", stepTitle: "Arrival documents" },
+          ],
+        },
+        l,
+      ),
+  },
+  {
+    id: "guest-client-welcome",
+    audience: "guest",
+    trigger: "Marina adds a guest client in the host portal",
+    render: (l) => guestClientWelcomeEmail({ fullName: DN_EMAIL_SAMPLE.guest, marinaName: DN_EMAIL_SAMPLE.marina, loginUrl: "https://docknow.com", listingUrl: "https://docknow.com/discover/marina-club-topolobampo" }, l),
+  },
+  {
+    id: "support-ticket-received",
+    audience: "guest",
+    trigger: "Guest opens a support ticket",
+    render: (l) => supportTicketEmail({ name: DN_EMAIL_SAMPLE.guest, ticketNumber: "TKT-20261203-0042", subject: "Change my arrival date", message: "Hi! Can I arrive on Dec 12 instead of Dec 11?\nThanks." }, l),
+  },
+  { id: "account-deactivation-code", audience: "guest", trigger: "Guest asks to delete their account", render: (l) => deactivationCodeEmail({ code: DN_EMAIL_SAMPLE.code, fullName: DN_EMAIL_SAMPLE.guest, email: DN_EMAIL_SAMPLE.email }, l) },
+  {
+    id: "conversation-unread-guest",
+    audience: "guest",
+    trigger: "Unread marina message after the quiet period",
+    render: (l) => conversationGuestUnreadEmail({ marinaName: DN_EMAIL_SAMPLE.marina, fromName: DN_EMAIL_SAMPLE.marina, count: 2, lastBody: "Welcome aboard! Your slip B-14 is ready; the dock office opens at 8 am.", url: "https://docknow.com/messages/381" }, l),
+  },
+  {
+    id: "host-ask-guest-message",
+    audience: "guest",
+    trigger: "Host sends a guest email through Host Ask (AI)",
+    render: (l) => hostAskGuestEmail({ subject: "Your arrival on Dec 11", body: "Hi Alex,\nThe fuel dock is open from 7 am to 5 pm.\nSee you soon!", marinaName: DN_EMAIL_SAMPLE.marina, replyTo: "Laura Ruiz <laura@marinaclub.mx>" }, l),
+  },
+  {
+    id: "ops-documents-requested",
+    audience: "guest",
+    trigger: "Marina requests documents for a berth request",
+    render: (l) => opsDocumentsRequestedEmail({ marinaName: DN_EMAIL_SAMPLE.marina, clientName: DN_EMAIL_SAMPLE.guest, requestNumber: "BR-2026-0117", boatName: "Sea Breeze", arrivalDate: DN_EMAIL_SAMPLE.checkIn, departureDate: DN_EMAIL_SAMPLE.checkOut, names: ["Vessel registration", "Insurance certificate"], message: "Please send them before Dec 9." }, l),
+  },
+  {
+    id: "ops-invoice",
+    audience: "guest",
+    trigger: "Marina issues and emails an invoice / quote / credit note",
+    render: (l) =>
+      opsInvoiceEmail(
+        {
+          marinaName: DN_EMAIL_SAMPLE.marina,
+          docType: "invoice",
+          docNumber: "INV-0042",
+          clientName: DN_EMAIL_SAMPLE.guest,
+          boatName: "Sea Breeze",
+          currencyCode: "USD",
+          items: [
+            { description: "Slip B-14 (7 nights)", quantity: 7, unitPrice: 1085, lineTotal: 7595 },
+            { description: "Shore power", quantity: 7, unitPrice: 26.5, lineTotal: 185.5 },
+          ],
+          subtotal: 7780.5,
+          discountTotal: 0,
+          taxTotal: 995.68,
+          total: DN_EMAIL_SAMPLE.total,
+          amountPaid: 2000,
+          balance: 6776.18,
+          dueDate: "2026-12-11",
+          notes: "Total includes IVA (16% on taxable items).",
+        },
+        l,
+      ),
+  },
+  {
+    id: "ops-contract-message",
+    audience: "guest",
+    trigger: "Marina emails a contract holder from the contract page",
+    render: (l) => opsContractMessageEmail({ marinaName: DN_EMAIL_SAMPLE.marina, subject: "Annual contract renewal", message: "Hi Alex,\nYour annual contract renews on Jan 1. Reply to confirm.", contractNumber: "CT-2026-008", boatName: "Sea Breeze", startDate: "2026-01-01", endDate: "2026-12-31" }, l),
+  },
+  { id: "marina-now-bookable", audience: "guest", trigger: "A marina a guest is watching becomes bookable", render: (l) => marinaNowBookableEmail({ marinaName: DN_EMAIL_SAMPLE.marina, url: "https://docknow.com/discover/marina-club-topolobampo" }, l) },
+  { id: "host-verification-code", audience: "host", trigger: "Host requests a portal sign-in code", render: (l) => hostVerificationEmail({ code: DN_EMAIL_SAMPLE.code, fullName: "Laura Ruiz" }, l) },
+  {
+    id: "host-manager-welcome",
+    audience: "host",
+    trigger: "A manager is added to a marina",
+    render: (l) => hostManagerWelcomeEmail({ fullName: "Laura Ruiz", marinaName: DN_EMAIL_SAMPLE.marina, portalUrl: "https://docknow.com/host/login", listingUrl: "https://docknow.com/discover/marina-club-topolobampo" }, l),
+  },
+  {
+    id: "marina-new-booking-request",
+    audience: "host",
+    trigger: "Guest submits a request-to-book",
+    render: (l) => marinaNewBookingRequestEmail({ marinaName: DN_EMAIL_SAMPLE.marina, guestName: DN_EMAIL_SAMPLE.guest, checkIn: DN_EMAIL_SAMPLE.checkIn, checkOut: DN_EMAIL_SAMPLE.checkOut, totalAmount: DN_EMAIL_SAMPLE.total, bookingId: DN_EMAIL_SAMPLE.bookingId, hasConflict: true }, l),
+  },
+  { id: "marina-doc-uploaded", audience: "host", trigger: "Guest uploads an arrival document", render: (l) => marinaDocUploadEmail({ marinaName: DN_EMAIL_SAMPLE.marina, guestName: DN_EMAIL_SAMPLE.guest, bookingId: DN_EMAIL_SAMPLE.bookingId, itemLabel: "Civil liability insurance" }, l) },
+  {
+    id: "marina-registration-welcome",
+    audience: "host",
+    trigger: "Host registers a new marina",
+    render: (l) => marinaRegistrationWelcomeEmail({ hostName: "Laura Ruiz", hostEmail: "laura@marinaclub.mx", marinaName: DN_EMAIL_SAMPLE.marina, businessTypeName: "Marina", city: "Topolobampo", country: "Mexico" }, l),
+  },
+  {
+    id: "conversation-unread-host",
+    audience: "host",
+    trigger: "Unanswered guest message after the quiet period",
+    render: (l) => conversationHostUnreadEmail({ marinaName: DN_EMAIL_SAMPLE.marina, guestName: DN_EMAIL_SAMPLE.guest, lastBody: "Hi! Is there fuel available at the dock on arrival?", url: "https://docknow.com/admin/conversations/381" }, l),
+  },
+  {
+    id: "task-assigned",
+    audience: "host",
+    trigger: "A marina task is assigned to a host",
+    render: (l) => taskAssignedEmail({ taskKey: "OPS-118", title: "Inspect slip B-14 power pedestal", fullName: "Laura Ruiz", dueAt: "2026-12-10T16:00:00.000Z", marinaName: DN_EMAIL_SAMPLE.marina, taskUrl: "https://docknow.com/admin/tasks?open=tsk_118" }, l),
+  },
+  {
+    id: "task-reminder",
+    audience: "host",
+    trigger: "Task reminder / escalation job fires",
+    render: (l) => taskReminderEmail({ subject: "OPS-118: Inspect slip B-14 power pedestal", body: "This task is due on 2026-12-10.\nAssignee: Laura Ruiz", taskKey: "OPS-118", marinaName: DN_EMAIL_SAMPLE.marina, taskUrl: "https://docknow.com/admin/tasks?open=tsk_118" }, l),
+  },
+  { id: "claim-verification-code", audience: "claimant", trigger: "Someone starts (or resends) a marina claim", render: (l) => claimVerificationCodeEmail({ code: DN_EMAIL_SAMPLE.code, marinaName: DN_EMAIL_SAMPLE.marina, ttlMinutes: 15 }, l) },
+  { id: "claim-received", audience: "claimant", trigger: "Claimant verifies their email", render: (l) => claimReceivedEmail({ fullName: "Laura Ruiz", marinaName: DN_EMAIL_SAMPLE.marina }, l) },
+  { id: "claim-approved", audience: "claimant", trigger: "DockNow approves a marina claim", render: (l) => claimApprovedEmail({ marinaName: DN_EMAIL_SAMPLE.marina, loginUrl: "https://docknow.com/host/login" }, l) },
+  { id: "claim-rejected", audience: "claimant", trigger: "DockNow rejects a claim under review", render: (l) => claimRejectedEmail({ marinaName: DN_EMAIL_SAMPLE.marina, note: "We couldn't reach the marina at its listed phone number." }, l) },
+  {
+    id: "admin-marina-registration",
+    audience: "team",
+    trigger: "New marina registration (ADMIN_EMAIL inbox)",
+    render: (l) => adminMarinaRegistrationEmail({ hostName: "Laura Ruiz", hostEmail: "laura@marinaclub.mx", marinaName: DN_EMAIL_SAMPLE.marina, businessTypeName: "Marina", city: "Topolobampo", country: "Mexico" }, l),
+  },
+  {
+    id: "platform-mcp-feedback",
+    audience: "team",
+    trigger: "Host reports a bug / suggestion via the platform MCP",
+    render: (l) => platformMcpFeedbackEmail({ kind: "bug", title: "Calendar drag fails on Safari", details: "Dragging a booking to a new slip does nothing on Safari 18.", evidence: "TypeError: calendar.onDrop is not a function (calendar.tsx:212)", hostId: 42, reporterName: "Laura Ruiz", reporterEmail: "laura@marinaclub.mx" }, l),
+  },
+];
+
 
 /**
  * Send guest/user verification email with code
@@ -2060,43 +3361,6 @@ async function sendGuestVerificationEmail(
 ): Promise<void> {
   try {
     console.log("📧 Sending guest verification email");
-    const lang = locale ?? (await guestEmailLocale(email));
-    const t = {
-      en: {
-        title: "Verification Code",
-        hello: "Hello",
-        message: "Welcome to DockNow! To complete your login, please use the verification code below:",
-        codeLabel: "Your Verification Code",
-        validTitle: "Valid for 15 minutes",
-        validBody: "This code will expire soon for your security",
-        privateTitle: "Keep it private",
-        privateBody: "Never share this code with anyone, including DockNow staff",
-        ignore: "If you didn't request this code, please ignore this email. Your account remains secure.",
-        tagline: "Your trusted marina booking platform",
-        rights: "All rights reserved.",
-        help: "Help Center",
-        privacy: "Privacy Policy",
-        terms: "Terms of Service",
-        subject: `${code} is your verification code - DockNow`,
-      },
-      es: {
-        title: "Código de verificación",
-        hello: "Hola",
-        message: "¡Bienvenido a DockNow! Para completar tu inicio de sesión, usa el siguiente código de verificación:",
-        codeLabel: "Tu código de verificación",
-        validTitle: "Válido por 15 minutos",
-        validBody: "Por tu seguridad, este código caducará pronto",
-        privateTitle: "Mantenlo en privado",
-        privateBody: "Nunca compartas este código con nadie, ni siquiera con el equipo de DockNow",
-        ignore: "Si no solicitaste este código, ignora este correo. Tu cuenta sigue segura.",
-        tagline: "Tu plataforma de confianza para reservar marinas",
-        rights: "Todos los derechos reservados.",
-        help: "Centro de ayuda",
-        privacy: "Política de privacidad",
-        terms: "Términos del servicio",
-        subject: `${code} es tu código de verificación - DockNow`,
-      },
-    }[lang];
     console.log("   Email:", email);
     console.log("   Name:", fullName);
 
@@ -2105,227 +3369,8 @@ async function sendGuestVerificationEmail(
       console.log("📋 DEV MODE: Verification code:", code);
       return;
     }
-
-    const emailBody = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-        <style>
-          * { margin: 0; padding: 0; box-sizing: border-box; }
-          body { 
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
-            background: linear-gradient(135deg, #020617 0%, #0f1729 100%);
-            padding: 40px 20px;
-            line-height: 1.6;
-          }
-          .email-wrapper { max-width: 600px; margin: 0 auto; }
-          .container { 
-            background: #0f1729; 
-            border-radius: 20px; 
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(14, 165, 233, 0.1);
-            overflow: hidden;
-          }
-          .header { 
-            background: linear-gradient(135deg, #020617 0%, #1d2839 60%, #344156 100%);
-            color: white; 
-            padding: 45px 30px;
-            text-align: center;
-            border-bottom: 1px solid rgba(14, 165, 233, 0.2);
-          }
-          .logo-img {
-            width: 120px;
-            height: auto;
-            margin: 0 auto 20px;
-            display: block;
-          }
-          .header h1 { 
-            font-size: 32px; 
-            font-weight: 700; 
-            margin: 10px 0 5px;
-            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-          }
-          .header p { 
-            font-size: 16px; 
-            color: rgba(148, 163, 184, 0.95);
-            font-weight: 500;
-          }
-          .content { 
-            padding: 40px 30px;
-            background: #0f1729;
-          }
-          .greeting {
-            font-size: 24px;
-            color: #f1f5f9;
-            font-weight: 700;
-            margin-bottom: 10px;
-          }
-          .message {
-            font-size: 16px;
-            color: #94a3b8;
-            margin-bottom: 30px;
-          }
-          .code-container {
-            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-            border-radius: 16px;
-            padding: 40px 30px;
-            text-align: center;
-            margin: 35px 0;
-            box-shadow: 0 8px 40px rgba(14, 165, 233, 0.35);
-            border: 1px solid rgba(14, 165, 233, 0.3);
-          }
-          .code-label {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: rgba(255, 255, 255, 0.9);
-            font-weight: 600;
-            margin-bottom: 15px;
-          }
-          .code { 
-            font-size: 48px; 
-            font-weight: 800; 
-            color: #ffffff;
-            letter-spacing: 16px;
-            font-family: 'Courier New', monospace;
-            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-            padding: 15px;
-            background: rgba(255, 255, 255, 0.15);
-            border-radius: 12px;
-            display: inline-block;
-          }
-          .info-box {
-            background: #1d2839;
-            border: 1px solid #344156;
-            border-radius: 12px;
-            padding: 25px;
-            margin: 30px 0;
-          }
-          .info-item {
-            display: flex;
-            align-items: flex-start;
-            margin-bottom: 12px;
-            font-size: 14px;
-            color: #94a3b8;
-            background: #0f1729;
-            padding: 12px 16px;
-            border-radius: 8px;
-            border-left: 3px solid #0ea5e9;
-          }
-          .info-item strong { color: #f1f5f9; }
-          .info-item:last-child {
-            margin-bottom: 0;
-          }
-          .info-icon {
-            width: 22px;
-            height: 22px;
-            margin-right: 10px;
-            border-radius: 999px;
-            border: 1px solid rgba(14, 165, 233, 0.45);
-            background: rgba(14, 165, 233, 0.16);
-            color: #7dd3fc;
-            font-size: 11px;
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-          }
-          .security-note {
-            background: #1d2839;
-            border: 1px solid #344156;
-            border-radius: 8px;
-            padding: 16px;
-            margin-top: 25px;
-            font-size: 14px;
-            color: #64748b;
-            text-align: center;
-          }
-          .footer { 
-            background: #020617;
-            color: #475569; 
-            font-size: 13px; 
-            text-align: center; 
-            padding: 30px;
-            border-top: 1px solid #1d2839;
-          }
-          .footer-brand {
-            font-size: 16px;
-            font-weight: 700;
-            color: #0ea5e9;
-            margin-bottom: 5px;
-          }
-          .footer-tagline {
-            color: #475569;
-            margin-bottom: 15px;
-          }
-          .footer-links {
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid #1d2839;
-          }
-          .footer-link {
-            color: #38bdf8;
-            text-decoration: none;
-            margin: 0 10px;
-          }
-        </style>
-      </head>
-      <body>
-        <div class="email-wrapper">
-          <div class="container">
-            <div class="header">
-              <img src="https://docknow.com/images/logo.png" alt="DockNow Logo" class="logo-img">
-              <p>${t.title}</p>
-            </div>
-            <div class="content">
-              <div class="greeting">${t.hello} ${escapeHtml(String(fullName ?? ""))},</div>
-              <div class="message">${t.message}</div>
-              
-              <div class="code-container">
-                <div class="code-label">${t.codeLabel}</div>
-                <div class="code">${code}</div>
-              </div>
-
-              <div class="info-box">
-                <div class="info-item">
-                  <span class="info-icon">15M</span>
-                  <div><strong>${t.validTitle}</strong><br>${t.validBody}</div>
-                </div>
-                <div class="info-item">
-                  <span class="info-icon">SEC</span>
-                  <div><strong>${t.privateTitle}</strong><br>${t.privateBody}</div>
-                </div>
-              </div>
-
-              <div class="security-note">
-                ${t.ignore}
-              </div>
-            </div>
-            <div class="footer">
-              <div class="footer-brand">DockNow</div>
-              <div class="footer-tagline">${t.tagline}</div>
-              <div>© ${new Date().getFullYear()} DockNow. ${t.rights}</div>
-              <div class="footer-links">
-                <a href="#" class="footer-link">${t.help}</a> • 
-                <a href="#" class="footer-link">${t.privacy}</a> • 
-                <a href="#" class="footer-link">${t.terms}</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    await resend.emails.send({
-      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-      to: email,
-      subject: t.subject,
-      html: emailBody,
-    });
+    const lang = locale ?? (await guestEmailLocale(email));
+    await dnSendEmail(email, guestVerificationEmail({ code, fullName }, lang));
 
     console.log("✅ Guest verification email sent successfully!");
   } catch (error) {
@@ -2353,61 +3398,6 @@ async function sendBookingConfirmationEmail(
 ): Promise<void> {
   try {
     console.log("📧 Sending booking confirmation email");
-    const lang = locale ?? (await guestEmailLocale(email));
-    const dateLocale = lang === "es" ? "es-MX" : "en-US";
-    const fmtDate = (d: string) =>
-      new Date(d).toLocaleDateString(dateLocale, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
-    const amountText = lang === "es" ? bookingDetails.totalAmount.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : bookingDetails.totalAmount.toFixed(2);
-    const t = {
-      en: {
-        h1: "Booking Confirmed!",
-        sub: "Your slip has been successfully reserved",
-        hello: "Hello",
-        msgA: "Great news! Your booking at",
-        msgB: "has been confirmed. Get ready for an amazing experience on the water!",
-        bookingNo: "BOOKING",
-        slip: "Slip Number",
-        checkIn: "Check-In",
-        checkOut: "Check-Out",
-        total: "Total Amount",
-        manage: "Manage Online",
-        updates: "Get Updates",
-        support: "24/7 Support",
-        cta: "View Booking Details",
-        needHelp: "Need Help?",
-        helpText: "Our support team is here for you!",
-        tagline: "Your trusted marina booking platform",
-        rights: "All rights reserved.",
-        myBookings: "My Bookings",
-        helpCenter: "Help Center",
-        contact: "Contact Us",
-        subject: `Booking Confirmed - ${bookingDetails.marinaName} | DockNow`,
-      },
-      es: {
-        h1: "¡Reserva confirmada!",
-        sub: "Tu espacio quedó reservado con éxito",
-        hello: "Hola",
-        msgA: "¡Buenas noticias! Tu reserva en",
-        msgB: "está confirmada. ¡Prepárate para una experiencia increíble en el agua!",
-        bookingNo: "RESERVA",
-        slip: "Número de espacio",
-        checkIn: "Llegada",
-        checkOut: "Salida",
-        total: "Monto total",
-        manage: "Gestiona en línea",
-        updates: "Recibe novedades",
-        support: "Soporte 24/7",
-        cta: "Ver detalles de la reserva",
-        needHelp: "¿Necesitas ayuda?",
-        helpText: "¡Nuestro equipo de soporte está para ayudarte!",
-        tagline: "Tu plataforma de confianza para reservar marinas",
-        rights: "Todos los derechos reservados.",
-        myBookings: "Mis reservas",
-        helpCenter: "Centro de ayuda",
-        contact: "Contáctanos",
-        subject: `Reserva confirmada - ${bookingDetails.marinaName} | DockNow`,
-      },
-    }[lang];
     console.log("   Email:", email);
     console.log("   Booking ID:", bookingDetails.bookingId);
 
@@ -2415,322 +3405,8 @@ async function sendBookingConfirmationEmail(
       console.error("❌ RESEND_API_KEY not configured!");
       return;
     }
-
-    const emailBody = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-        <style>
-          * { margin: 0; padding: 0; box-sizing: border-box; }
-          body { 
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
-            background: linear-gradient(135deg, #020617 0%, #0f1729 100%);
-            padding: 40px 20px;
-            line-height: 1.6;
-          }
-          .email-wrapper { max-width: 650px; margin: 0 auto; }
-          .container { 
-            background: #0f1729; 
-            border-radius: 20px; 
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(14, 165, 233, 0.12);
-            overflow: hidden;
-          }
-          .header { 
-            background: linear-gradient(135deg, #020617 0%, #1d2839 60%, #344156 100%);
-            color: white; 
-            padding: 50px 40px;
-            text-align: center;
-            position: relative;
-            border-bottom: 1px solid rgba(14, 165, 233, 0.2);
-          }
-          .success-icon {
-            width: 100px;
-            height: 100px;
-            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-            border-radius: 50%;
-            margin: 0 auto 25px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 52px;
-            box-shadow: 0 8px 40px rgba(14, 165, 233, 0.4);
-            border: 3px solid rgba(56, 189, 248, 0.4);
-            color: white;
-            font-weight: bold;
-          }
-          .header h1 { 
-            font-size: 36px; 
-            font-weight: 800; 
-            margin-bottom: 10px;
-            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-          }
-          .header p { 
-            font-size: 18px; 
-            color: rgba(148, 163, 184, 0.95);
-            font-weight: 500;
-          }
-          .content { 
-            padding: 45px 40px;
-            background: #0f1729;
-          }
-          .greeting {
-            font-size: 28px;
-            color: #f1f5f9;
-            font-weight: 700;
-            margin-bottom: 15px;
-          }
-          .message {
-            font-size: 17px;
-            color: #94a3b8;
-            margin-bottom: 35px;
-            line-height: 1.7;
-          }
-          .message strong { color: #38bdf8; }
-          .booking-card {
-            background: #1d2839;
-            border-radius: 16px;
-            padding: 35px;
-            margin: 35px 0;
-            border: 1px solid #344156;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-          }
-          .booking-id {
-            display: inline-block;
-            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-            color: white;
-            padding: 8px 20px;
-            border-radius: 20px;
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            margin-bottom: 25px;
-            box-shadow: 0 4px 16px rgba(14, 165, 233, 0.35);
-          }
-          .detail-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 18px 0;
-            border-bottom: 1px solid #344156;
-          }
-          .detail-row:last-child {
-            border-bottom: none;
-          }
-          .detail-label {
-            font-size: 14px;
-            color: #64748b;
-            font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-          }
-          .detail-value {
-            font-size: 16px;
-            color: #f1f5f9;
-            font-weight: 700;
-          }
-          .total-row {
-            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-            margin: 25px -35px -35px;
-            padding: 25px 35px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-radius: 0 0 14px 14px;
-            box-shadow: 0 -4px 20px rgba(14, 165, 233, 0.2);
-          }
-          .total-label {
-            font-size: 16px;
-            color: rgba(255, 255, 255, 0.95);
-            font-weight: 600;
-          }
-          .total-value {
-            font-size: 32px;
-            color: white;
-            font-weight: 800;
-          }
-          .features-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 16px;
-            margin: 35px 0;
-          }
-          .feature-card {
-            text-align: center;
-            padding: 25px 20px;
-            background: #1d2839;
-            border-radius: 12px;
-            border: 1px solid #344156;
-          }
-          .feature-icon {
-            width: 50px;
-            height: 50px;
-            margin: 0 auto 12px;
-            border-radius: 999px;
-            border: 1px solid rgba(56, 189, 248, 0.35);
-            background: rgba(56, 189, 248, 0.14);
-            color: #7dd3fc;
-            font-size: 12px;
-            font-weight: 700;
-            letter-spacing: 0.8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-          }
-          .feature-title {
-            font-size: 14px;
-            font-weight: 700;
-            color: #38bdf8;
-          }
-          .cta-button {
-            display: block;
-            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-            color: white;
-            text-decoration: none;
-            padding: 18px 40px;
-            border-radius: 12px;
-            font-weight: 700;
-            font-size: 16px;
-            text-align: center;
-            margin: 35px 0;
-            box-shadow: 0 8px 32px rgba(14, 165, 233, 0.4);
-          }
-          .support-box {
-            background: #1d2839;
-            border: 1px solid #344156;
-            border-radius: 12px;
-            padding: 25px;
-            margin-top: 30px;
-            text-align: center;
-          }
-          .support-text {
-            font-size: 14px;
-            color: #94a3b8;
-            margin-bottom: 15px;
-          }
-          .support-text strong { color: #f1f5f9; }
-          .footer { 
-            background: #020617;
-            color: #475569; 
-            font-size: 13px; 
-            text-align: center; 
-            padding: 35px 40px;
-            border-top: 1px solid #1d2839;
-          }
-          .footer-brand {
-            font-size: 18px;
-            font-weight: 700;
-            color: #0ea5e9;
-            margin-bottom: 8px;
-          }
-          .footer-tagline {
-            color: #475569;
-            margin-bottom: 20px;
-            font-size: 14px;
-          }
-          .footer-links {
-            margin-top: 20px;
-            padding-top: 20px;
-            border-top: 1px solid #1d2839;
-          }
-          .footer-link {
-            color: #38bdf8;
-            text-decoration: none;
-            margin: 0 12px;
-            font-weight: 500;
-          }
-        </style>
-      </head>
-      <body>
-        <div class="email-wrapper">
-          <div class="container">
-            <div class="header">
-              <div class="success-icon">✓</div>
-              <h1>${t.h1}</h1>
-              <p>${t.sub}</p>
-            </div>
-            <div class="content">
-              <div class="greeting">${t.hello} ${escapeHtml(String(fullName ?? ""))},</div>
-              <div class="message">
-                ${t.msgA} <strong>${escapeHtml(String(bookingDetails.marinaName ?? ""))}</strong> ${t.msgB}
-              </div>
-              
-              <div class="booking-card">
-                <span class="booking-id">${t.bookingNo} #${bookingDetails.bookingId}</span>
-                
-                <div class="detail-row">
-                  <div class="detail-label">Marina</div>
-                  <div class="detail-value">${bookingDetails.marinaName}</div>
-                </div>
-                
-                <div class="detail-row">
-                  <div class="detail-label">${t.slip}</div>
-                  <div class="detail-value">#${escapeHtml(String(bookingDetails.slipNumber ?? ""))}</div>
-                </div>
-                
-                <div class="detail-row">
-                  <div class="detail-label">${t.checkIn}</div>
-                  <div class="detail-value">${fmtDate(bookingDetails.checkIn)}</div>
-                </div>
-                
-                <div class="detail-row">
-                  <div class="detail-label">${t.checkOut}</div>
-                  <div class="detail-value">${fmtDate(bookingDetails.checkOut)}</div>
-                </div>
-
-                <div class="total-row">
-                  <div class="total-label">${t.total}</div>
-                  <div class="total-value">$${amountText}</div>
-                </div>
-              </div>
-
-              <div class="features-grid">
-                <div class="feature-card">
-                  <div class="feature-icon">WEB</div>
-                  <div class="feature-title">${t.manage}</div>
-                </div>
-                <div class="feature-card">
-                  <div class="feature-icon">ALRT</div>
-                  <div class="feature-title">${t.updates}</div>
-                </div>
-                <div class="feature-card">
-                  <div class="feature-icon">SUP</div>
-                  <div class="feature-title">${t.support}</div>
-                </div>
-              </div>
-
-              <a href="#" class="cta-button">${t.cta}</a>
-
-              <div class="support-box">
-                <div class="support-text"><strong>${t.needHelp}</strong> ${t.helpText}</div>
-                <div class="support-text">support@docknow.com • 1-800-DOCKNOW</div>
-              </div>
-            </div>
-            <div class="footer">
-              <div class="footer-brand">DockNow</div>
-              <div class="footer-tagline">${t.tagline}</div>
-              <div>© ${new Date().getFullYear()} DockNow. ${t.rights}</div>
-              <div class="footer-links">
-                <a href="#" class="footer-link">${t.myBookings}</a> • 
-                <a href="#" class="footer-link">${t.helpCenter}</a> • 
-                <a href="#" class="footer-link">${t.contact}</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    await resend.emails.send({
-      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-      to: email,
-      subject: t.subject,
-      html: emailBody,
-    });
+    const lang = locale ?? (await guestEmailLocale(email));
+    await dnSendEmail(email, bookingConfirmedEmail({ fullName, ...bookingDetails }, lang));
 
     console.log("✅ Booking confirmation email sent successfully!");
   } catch (error) {
@@ -2784,6 +3460,10 @@ async function getMarinaHostEmails(marinaId: number): Promise<string[]> {
     .filter((email) => email.length > 0);
 }
 
+/**
+ * Generic DockNow email (kept for compatibility). Prefer a builder + dnSendEmail().
+ * `bodyHtml` is trusted markup; it is wrapped in the shared light layout.
+ */
 async function sendSimpleDockNowEmail(options: {
   to: string | string[];
   subject: string;
@@ -2791,6 +3471,7 @@ async function sendSimpleDockNowEmail(options: {
   bodyHtml: string;
   ctaLabel?: string;
   ctaUrl?: string;
+  locale?: DnEmailLocale;
 }): Promise<void> {
   if (!process.env.RESEND_API_KEY) {
     console.log("Skipping email (no RESEND_API_KEY):", options.subject);
@@ -2798,17 +3479,15 @@ async function sendSimpleDockNowEmail(options: {
   }
   const recipients = Array.isArray(options.to) ? options.to : [options.to];
   if (recipients.length === 0) return;
-  const ctaBlock =
-    options.ctaLabel && options.ctaUrl
-      ? `<p style="margin-top:24px"><a href="${options.ctaUrl}" style="background:#0ea5e9;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600">${options.ctaLabel}</a></p>`
-      : "";
-  const html = `<!DOCTYPE html><html><body style="font-family:Inter,sans-serif;background:#f8fafc;padding:32px"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;border:1px solid #e2e8f0"><h1 style="color:#0f172a;font-size:22px;margin:0 0 16px">${options.heading}</h1>${options.bodyHtml}${ctaBlock}</div></body></html>`;
-  await resend.emails.send({
-    from: "DockNow <bookings@docknow.com>",
-    to: recipients,
-    subject: options.subject,
-    html,
-  });
+  const o: DnEmailOptions = {
+    locale: options.locale,
+    title: options.heading,
+    blocks: [
+      { type: "html", html: options.bodyHtml },
+      ...(options.ctaLabel && options.ctaUrl ? [{ type: "button" as const, label: options.ctaLabel, href: options.ctaUrl }] : []),
+    ],
+  };
+  await dnSendEmail(recipients, dnRender(options.subject, o), { from: "DockNow <bookings@docknow.com>" });
 }
 
 async function sendBookingRequestSubmittedEmail(
@@ -2823,38 +3502,12 @@ async function sendBookingRequestSubmittedEmail(
   },
   locale?: "en" | "es",
 ): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("Skipping email (no RESEND_API_KEY): request submitted", details.bookingId);
+    return;
+  }
   const lang = locale ?? (await guestEmailLocale(email));
-  const amountText = lang === "es" ? details.totalAmount.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : details.totalAmount.toFixed(2);
-  const t =
-    lang === "es"
-      ? {
-          subject: `Solicitud enviada — ${details.marinaName}`,
-          heading: "Tu solicitud de reserva ya está con la marina",
-          bodyHtml: `<p>Hola${fullName ? ` ${fullName}` : ""},</p>
-      <p>Recibimos tu solicitud de reserva en <strong>${details.marinaName}</strong> (${details.checkIn} → ${details.checkOut}).</p>
-      <p>Tu tarjeta quedó guardada, pero <strong>no se te cobrará</strong> hasta que la marina apruebe tu solicitud y tus documentos.</p>
-      <p>Total estimado: <strong>$${amountText}</strong></p>
-      <p>Referencia de la reserva: #${details.bookingId}</p>`,
-          ctaLabel: "Ver mis reservas",
-        }
-      : {
-          subject: `Request submitted — ${details.marinaName}`,
-          heading: "Your booking request is with the marina",
-          bodyHtml: `<p>Hi ${fullName || "there"},</p>
-      <p>We received your reservation request at <strong>${details.marinaName}</strong> (${details.checkIn} → ${details.checkOut}).</p>
-      <p>Your card is saved but <strong>you will not be charged</strong> until the marina approves your request and documents.</p>
-      <p>Estimated total: <strong>$${amountText}</strong></p>
-      <p>Booking reference: #${details.bookingId}</p>`,
-          ctaLabel: "View my reservations",
-        };
-  await sendSimpleDockNowEmail({
-    to: email,
-    subject: t.subject,
-    heading: t.heading,
-    bodyHtml: t.bodyHtml,
-    ctaLabel: t.ctaLabel,
-    ctaUrl: "https://docknow.com/reservations",
-  });
+  await dnSendEmail(email, bookingRequestSubmittedEmail({ fullName, ...details }, lang), { from: "DockNow <bookings@docknow.com>" });
 }
 
 async function sendMarinaNewBookingRequestEmail(
@@ -2869,22 +3522,14 @@ async function sendMarinaNewBookingRequestEmail(
     hasConflict: boolean;
   },
 ): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("Skipping email (no RESEND_API_KEY): new booking request", details.bookingId);
+    return;
+  }
   const hostEmails = await getMarinaHostEmails(marinaId);
-  if (hostEmails.length === 0) return;
-  const conflictNote = details.hasConflict
-    ? `<p style="color:#b45309"><strong>Note:</strong> This request overlaps another pending request on the same slip/dates.</p>`
-    : "";
-  await sendSimpleDockNowEmail({
-    to: hostEmails,
-    subject: `New booking request — ${details.guestName}`,
-    heading: "New reservation request",
-    bodyHtml: `<p><strong>${details.guestName}</strong> submitted a booking request at ${details.marinaName}.</p>
-      <p>Dates: ${details.checkIn} → ${details.checkOut}<br/>Estimated total: $${details.totalAmount.toFixed(2)}<br/>Booking #${details.bookingId}</p>
-      ${conflictNote}
-      <p>Review documents and confirm to charge the guest.</p>`,
-    ctaLabel: "Review in host portal",
-    ctaUrl: "https://docknow.com/admin/bookings",
-  });
+  for (const [lang, to] of await dnHostLocaleGroups(hostEmails)) {
+    await dnSendEmail(to, marinaNewBookingRequestEmail(details, lang), { from: "DockNow <bookings@docknow.com>" });
+  }
 }
 
 async function sendMarinaDocUploadEmail(
@@ -2896,16 +3541,14 @@ async function sendMarinaDocUploadEmail(
     itemLabel: string;
   },
 ): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("Skipping email (no RESEND_API_KEY): document uploaded", details.bookingId);
+    return;
+  }
   const hostEmails = await getMarinaHostEmails(marinaId);
-  if (hostEmails.length === 0) return;
-  await sendSimpleDockNowEmail({
-    to: hostEmails,
-    subject: `Document uploaded — booking #${details.bookingId}`,
-    heading: "Guest uploaded a document",
-    bodyHtml: `<p><strong>${details.guestName}</strong> uploaded <strong>${details.itemLabel}</strong> for booking #${details.bookingId} at ${details.marinaName}.</p>`,
-    ctaLabel: "Review documents",
-    ctaUrl: "https://docknow.com/admin/bookings",
-  });
+  for (const [lang, to] of await dnHostLocaleGroups(hostEmails)) {
+    await dnSendEmail(to, marinaDocUploadEmail(details, lang), { from: "DockNow <bookings@docknow.com>" });
+  }
 }
 
 async function sendGuestDocReviewEmail(
@@ -2921,45 +3564,12 @@ async function sendGuestDocReviewEmail(
   },
   locale?: "en" | "es",
 ): Promise<void> {
-  const isApproved = details.action === "approved";
-  const lang = locale ?? (await guestEmailLocale(email));
-  if (lang === "es") {
-    const extraEs = isApproved
-      ? details.reviewNote
-        ? `<p>Nota de la marina: ${details.reviewNote}</p>`
-        : ""
-      : `<p>Motivo: ${details.rejectionReason || "Vuelve a subir este documento."}</p>`;
-    await sendSimpleDockNowEmail({
-      to: email,
-      subject: isApproved
-        ? `Documento aprobado — ${details.marinaName}`
-        : `Tu documento necesita una actualización — ${details.marinaName}`,
-      heading: isApproved ? "Documento aprobado" : "Tu documento necesita una actualización",
-      bodyHtml: `<p>Hola${fullName ? ` ${fullName}` : ""},</p>
-      <p>Tu <strong>${details.itemLabel}</strong> de la reserva #${details.bookingId} en ${details.marinaName} fue ${isApproved ? "aprobado" : "rechazado"}.</p>
-      ${extraEs}`,
-      ctaLabel: "Actualizar reserva",
-      ctaUrl: `https://docknow.com/reservations/${details.bookingId}/arrival`,
-    });
+  if (!process.env.RESEND_API_KEY) {
+    console.log("Skipping email (no RESEND_API_KEY): document review", details.bookingId);
     return;
   }
-  const extra = isApproved
-    ? details.reviewNote
-      ? `<p>Marina note: ${details.reviewNote}</p>`
-      : ""
-    : `<p>Reason: ${details.rejectionReason || "Please re-upload this item."}</p>`;
-  await sendSimpleDockNowEmail({
-    to: email,
-    subject: isApproved
-      ? `Document approved — ${details.marinaName}`
-      : `Document needs update — ${details.marinaName}`,
-    heading: isApproved ? "Document approved" : "Document needs an update",
-    bodyHtml: `<p>Hi ${fullName || "there"},</p>
-      <p>Your <strong>${details.itemLabel}</strong> for booking #${details.bookingId} at ${details.marinaName} was ${isApproved ? "approved" : "rejected"}.</p>
-      ${extra}`,
-    ctaLabel: "Update reservation",
-    ctaUrl: `https://docknow.com/reservations/${details.bookingId}/arrival`,
-  });
+  const lang = locale ?? (await guestEmailLocale(email));
+  await dnSendEmail(email, guestDocReviewEmail({ fullName, ...details }, lang), { from: "DockNow <bookings@docknow.com>" });
 }
 
 async function loadBookingDocReviewItems(
@@ -3112,10 +3722,10 @@ function guestDocumentReminderSubjectInline(input: {
   marinaName: string;
   lang?: "en" | "es";
 }): string {
-  if (input.lang === "es") {
-    return `Acción requerida — sube tus documentos de llegada para ${input.marinaName}`;
-  }
-  return `Action needed — upload arrival documents for ${input.marinaName}`;
+  return guestDocumentReminderEmail(
+    { fullName: "", marinaName: input.marinaName, bookingId: 0, checkIn: "", checkOut: "", missingItems: [] },
+    input.lang === "es" ? "es" : "en",
+  ).subject;
 }
 
 function buildGuestDocumentReminderHtmlInline(input: {
@@ -3128,27 +3738,7 @@ function buildGuestDocumentReminderHtmlInline(input: {
   arrivalUrl?: string;
   lang?: "en" | "es";
 }): string {
-  if (input.lang === "es") return buildGuestDocumentReminderHtmlEsInline(input);
-  const name = escapeHtml(hostFirstName(input.fullName));
-  const marina = escapeHtml(input.marinaName);
-  const checkIn = escapeHtml(input.checkIn);
-  const checkOut = escapeHtml(input.checkOut);
-  const arrivalUrl = escapeHtml(
-    input.arrivalUrl ||
-      `https://docknow.com/reservations/${input.bookingId}/arrival`,
-  );
-  const year = new Date().getFullYear();
-  const count = input.missingItems.length;
-  const listHtml = input.missingItems
-    .map((item) => {
-      const label = escapeHtml(item.label);
-      const step = item.stepTitle
-        ? escapeHtml(item.stepTitle)
-        : "Arrival documents";
-      return `<tr><td style="padding:12px 0;border-bottom:1px solid #1e293b;"><div style="color:#f8fafc;font-size:14px;font-weight:600;">${label}</div><div style="color:#64748b;font-size:12px;margin-top:2px;">${step}</div></td></tr>`;
-    })
-    .join("");
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Upload your arrival documents</title></head><body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);"><tr><td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;"><img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" /><div style="display:inline-block;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.45);color:#fcd34d;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Documents needed</div><h1 style="margin:12px 0 8px;color:#ffffff;font-size:26px;line-height:1.25;font-weight:700;">Your marina is waiting on ${count} document${count === 1 ? "" : "s"}</h1><p style="margin:0;color:#bae6fd;font-size:15px;">${marina} · Booking #${input.bookingId}</p></td></tr><tr><td style="padding:36px 36px 8px;"><p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hi ${name},</p><p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">You're almost ready to arrive at <strong style="color:#e2e8f0;">${marina}</strong>. Please upload the remaining items below so the harbor team can approve your stay (<strong style="color:#e2e8f0;">${checkIn}</strong> → <strong style="color:#e2e8f0;">${checkOut}</strong>).</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;background:#1d2839;border:1px solid #344156;border-radius:14px;padding:4px 18px;">${listHtml}</table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;"><a href="${arrivalUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Upload documents →</a></td></tr></table><p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">Secure upload · review in minutes · one link for your whole crew</p><p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">Español</p><p style="margin:0 0 20px;color:#64748b;font-size:13px;line-height:1.65;">${marina} necesita ${count} documento${count === 1 ? "" : "s"} más para tu llegada (${checkIn} – ${checkOut}). Sube los archivos desde el enlace de arriba.</p><p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">Questions? <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a></p></td></tr><tr><td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;"><p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p><p style="margin:0;color:#475569;font-size:12px;">Marinas, transients, and arrivals — one bridge.<br />© ${year} DockNow</p></td></tr></table></td></tr></table></body></html>`;
+  return guestDocumentReminderEmail(input, input.lang === "es" ? "es" : "en").html;
 }
 
 function buildGuestDocumentReminderHtmlEsInline(input: {
@@ -3160,26 +3750,7 @@ function buildGuestDocumentReminderHtmlEsInline(input: {
   missingItems: Array<{ label: string; stepTitle?: string | null }>;
   arrivalUrl?: string;
 }): string {
-  const name = escapeHtml(hostFirstName(input.fullName));
-  const marina = escapeHtml(input.marinaName);
-  const checkIn = escapeHtml(input.checkIn);
-  const checkOut = escapeHtml(input.checkOut);
-  const arrivalUrl = escapeHtml(
-    input.arrivalUrl ||
-      `https://docknow.com/reservations/${input.bookingId}/arrival`,
-  );
-  const year = new Date().getFullYear();
-  const count = input.missingItems.length;
-  const listHtml = input.missingItems
-    .map((item) => {
-      const label = escapeHtml(item.label);
-      const step = item.stepTitle
-        ? escapeHtml(item.stepTitle)
-        : "Documentos de llegada";
-      return `<tr><td style="padding:12px 0;border-bottom:1px solid #1e293b;"><div style="color:#f8fafc;font-size:14px;font-weight:600;">${label}</div><div style="color:#64748b;font-size:12px;margin-top:2px;">${step}</div></td></tr>`;
-    })
-    .join("");
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Sube tus documentos de llegada</title></head><body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);"><tr><td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;"><img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" /><div style="display:inline-block;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.45);color:#fcd34d;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Documentos pendientes</div><h1 style="margin:12px 0 8px;color:#ffffff;font-size:26px;line-height:1.25;font-weight:700;">Tu marina está esperando ${count} documento${count === 1 ? "" : "s"}</h1><p style="margin:0;color:#bae6fd;font-size:15px;">${marina} · Reserva #${input.bookingId}</p></td></tr><tr><td style="padding:36px 36px 8px;"><p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hola ${name},</p><p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">Ya casi estás listo para llegar a <strong style="color:#e2e8f0;">${marina}</strong>. Sube los documentos pendientes para que el equipo de la marina pueda aprobar tu estancia (<strong style="color:#e2e8f0;">${checkIn}</strong> → <strong style="color:#e2e8f0;">${checkOut}</strong>).</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;background:#1d2839;border:1px solid #344156;border-radius:14px;padding:4px 18px;">${listHtml}</table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;"><a href="${arrivalUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Subir documentos →</a></td></tr></table><p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">Carga segura · revisión en minutos · un solo enlace para toda tu tripulación</p><p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">¿Tienes preguntas? <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a></p></td></tr><tr><td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;"><p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p><p style="margin:0;color:#475569;font-size:12px;">Marinas, visitantes y llegadas — un solo puente.<br />© ${year} DockNow</p></td></tr></table></td></tr></table></body></html>`;
+  return guestDocumentReminderEmail(input, "es").html;
 }
 
 async function sendGuestDocumentReminderEmail(
@@ -3203,23 +3774,7 @@ async function sendGuestDocumentReminderEmail(
   }
   if (!email?.trim()) return;
   const lang = locale ?? (await guestEmailLocale(email));
-  await resend.emails.send({
-    from: "DockNow <bookings@docknow.com>",
-    to: email,
-    subject: guestDocumentReminderSubjectInline({
-      marinaName: details.marinaName,
-      lang,
-    }),
-    html: buildGuestDocumentReminderHtmlInline({
-      fullName,
-      marinaName: details.marinaName,
-      bookingId: details.bookingId,
-      checkIn: details.checkIn,
-      checkOut: details.checkOut,
-      missingItems: details.missingItems,
-      lang,
-    }),
-  });
+  await dnSendEmail(email, guestDocumentReminderEmail({ fullName, ...details }, lang), { from: "DockNow <bookings@docknow.com>" });
 }
 
 async function syncFieldReviewsForSubmission(
@@ -3402,6 +3957,7 @@ async function sendHostVerificationEmail(
   email: string,
   code: string,
   fullName: string,
+  locale?: "en" | "es",
 ): Promise<void> {
   try {
     console.log("📧 Sending host verification email");
@@ -3413,288 +3969,8 @@ async function sendHostVerificationEmail(
       console.log("📋 DEV MODE: Verification code:", code);
       return;
     }
-
-    const emailBody = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-        <style>
-          * { margin: 0; padding: 0; box-sizing: border-box; }
-          body { 
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
-            background: linear-gradient(135deg, #020617 0%, #0f1729 100%);
-            padding: 40px 20px;
-            line-height: 1.6;
-          }
-          .email-wrapper { max-width: 600px; margin: 0 auto; }
-          .container { 
-            background: #0f1729; 
-            border-radius: 20px; 
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(14, 165, 233, 0.1);
-            overflow: hidden;
-          }
-          .header { 
-            background: linear-gradient(135deg, #020617 0%, #1d2839 60%, #344156 100%);
-            color: white; 
-            padding: 45px 30px;
-            text-align: center;
-            border-bottom: 1px solid rgba(14, 165, 233, 0.2);
-          }
-          .logo-img {
-            width: 120px;
-            height: auto;
-            margin: 0 auto 20px;
-            display: block;
-          }
-          .badge {
-            display: inline-block;
-            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 10px;
-            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
-          }
-          .header h1 { 
-            font-size: 32px; 
-            font-weight: 700; 
-            margin: 10px 0 5px;
-            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-          }
-          .header p { 
-            font-size: 16px; 
-            color: rgba(148, 163, 184, 0.95);
-            font-weight: 500;
-          }
-          .content { 
-            padding: 40px 30px;
-            background: #0f1729;
-          }
-          .greeting {
-            font-size: 24px;
-            color: #f1f5f9;
-            font-weight: 700;
-            margin-bottom: 10px;
-          }
-          .message {
-            font-size: 16px;
-            color: #94a3b8;
-            margin-bottom: 30px;
-          }
-          .code-container {
-            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-            border-radius: 16px;
-            padding: 40px 30px;
-            text-align: center;
-            margin: 35px 0;
-            box-shadow: 0 8px 40px rgba(14, 165, 233, 0.35);
-            border: 1px solid rgba(14, 165, 233, 0.3);
-          }
-          .code-label {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: rgba(255, 255, 255, 0.9);
-            font-weight: 600;
-            margin-bottom: 15px;
-          }
-          .code { 
-            font-size: 48px; 
-            font-weight: 800; 
-            color: #ffffff;
-            letter-spacing: 16px;
-            font-family: 'Courier New', monospace;
-            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-            padding: 15px;
-            background: rgba(255, 255, 255, 0.15);
-            border-radius: 12px;
-            display: inline-block;
-          }
-          .info-box {
-            background: #1d2839;
-            border: 1px solid #344156;
-            border-radius: 12px;
-            padding: 25px;
-            margin: 30px 0;
-          }
-          .info-item {
-            display: flex;
-            align-items: flex-start;
-            margin-bottom: 12px;
-            font-size: 14px;
-            color: #94a3b8;
-            background: #0f1729;
-            padding: 12px 16px;
-            border-radius: 8px;
-            border-left: 3px solid #0ea5e9;
-          }
-          .info-item strong { color: #f1f5f9; }
-          .info-item:last-child {
-            margin-bottom: 0;
-          }
-          .info-icon {
-            width: 22px;
-            height: 22px;
-            margin-right: 10px;
-            border-radius: 999px;
-            border: 1px solid rgba(14, 165, 233, 0.45);
-            background: rgba(14, 165, 233, 0.16);
-            color: #7dd3fc;
-            font-size: 11px;
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-          }
-          .features {
-            display: flex;
-            gap: 15px;
-            margin: 30px 0;
-          }
-          .feature {
-            flex: 1;
-            text-align: center;
-            padding: 20px 15px;
-            background: #1d2839;
-            border-radius: 10px;
-            border: 1px solid #344156;
-          }
-          .feature-icon {
-            width: 44px;
-            height: 44px;
-            margin: 0 auto 8px;
-            border-radius: 999px;
-            border: 1px solid rgba(56, 189, 248, 0.35);
-            background: rgba(56, 189, 248, 0.14);
-            color: #7dd3fc;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.7px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-          }
-          .feature-title {
-            font-size: 13px;
-            font-weight: 600;
-            color: #38bdf8;
-          }
-          .security-note {
-            background: #1d2839;
-            border: 1px solid #344156;
-            border-radius: 8px;
-            padding: 16px;
-            margin-top: 25px;
-            font-size: 14px;
-            color: #64748b;
-            text-align: center;
-          }
-          .footer { 
-            background: #020617;
-            color: #475569; 
-            font-size: 13px; 
-            text-align: center; 
-            padding: 30px;
-            border-top: 1px solid #1d2839;
-          }
-          .footer-brand {
-            font-size: 16px;
-            font-weight: 700;
-            color: #0ea5e9;
-            margin-bottom: 5px;
-          }
-          .footer-tagline {
-            color: #475569;
-            margin-bottom: 15px;
-          }
-          .footer-links {
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid #1d2839;
-          }
-          .footer-link {
-            color: #38bdf8;
-            text-decoration: none;
-            margin: 0 10px;
-          }
-        </style>
-      </head>
-      <body>
-        <div class="email-wrapper">
-          <div class="container">
-            <div class="header">
-              <img src="https://docknow.com/images/logo.png" alt="DockNow Logo" class="logo-img">
-              <p>Host Management Portal</p>
-              <span class="badge">Secure Access</span>
-            </div>
-            <div class="content">
-              <div class="greeting">Hello ${fullName},</div>
-              <div class="message">Welcome back to your DockNow Host Portal! Please use the verification code below to access your dashboard:</div>
-              
-              <div class="code-container">
-                <div class="code-label">Your Verification Code</div>
-                <div class="code">${code}</div>
-              </div>
-
-              <div class="features">
-                <div class="feature">
-                  <div class="feature-icon">OPS</div>
-                  <div class="feature-title">Manage Bookings</div>
-                </div>
-                <div class="feature">
-                  <div class="feature-icon">REV</div>
-                  <div class="feature-title">Track Revenue</div>
-                </div>
-                <div class="feature">
-                  <div class="feature-icon">GUEST</div>
-                  <div class="feature-title">View Guests</div>
-                </div>
-              </div>
-
-              <div class="info-box">
-                <div class="info-item">
-                  <span class="info-icon">15M</span>
-                  <div><strong>Valid for 15 minutes</strong><br>This code will expire soon for your security</div>
-                </div>
-                <div class="info-item">
-                  <span class="info-icon">SEC</span>
-                  <div><strong>Host Account Protected</strong><br>Never share this code with anyone</div>
-                </div>
-              </div>
-
-              <div class="security-note">
-                If you didn't request this code, please contact our support team immediately.
-              </div>
-            </div>
-            <div class="footer">
-              <div class="footer-brand">DockNow Host Portal</div>
-              <div class="footer-tagline">Professional marina management tools</div>
-              <div>© ${new Date().getFullYear()} DockNow. All rights reserved.</div>
-              <div class="footer-links">
-                <a href="#" class="footer-link">Host Support</a> • 
-                <a href="#" class="footer-link">Resources</a> • 
-                <a href="#" class="footer-link">Host Agreement</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    await resend.emails.send({
-      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-      to: email,
-      subject: `${code} is your verification code - DockNow Host`,
-      html: emailBody,
-    });
+    const lang = locale ?? (await hostEmailLocale(email));
+    await dnSendEmail(email, hostVerificationEmail({ code, fullName }, lang));
 
     console.log("✅ Host verification email sent successfully!");
   } catch (error) {
@@ -3720,8 +3996,9 @@ function hostFirstName(fullName: string): string {
 function hostManagerWelcomeSubject(input: {
   fullName: string;
   marinaName: string;
+  lang?: "en" | "es";
 }): string {
-  return `Bienvenida a DockNow, ${hostFirstName(input.fullName)} — ${input.marinaName}`;
+  return hostManagerWelcomeEmail(input, input.lang === "en" ? "en" : "es").subject;
 }
 
 function buildHostManagerWelcomeHtml(input: {
@@ -3729,110 +4006,9 @@ function buildHostManagerWelcomeHtml(input: {
   marinaName: string;
   portalUrl?: string;
   listingUrl?: string;
+  lang?: "en" | "es";
 }): string {
-  const name = escapeHtml(hostFirstName(input.fullName));
-  const marina = escapeHtml(input.marinaName);
-  const portalUrl = escapeHtml(
-    input.portalUrl || "https://docknow.com/host/login",
-  );
-  const listingUrl = input.listingUrl ? escapeHtml(input.listingUrl) : "";
-  const year = new Date().getFullYear();
-
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DockNow Host Portal</title>
-</head>
-<body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);">
-          <tr>
-            <td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;">
-              <img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" />
-              <div style="display:inline-block;background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Portal de gerentes</div>
-              <h1 style="margin:12px 0 8px;color:#ffffff;font-size:28px;line-height:1.25;font-weight:700;">${marina} ya está en DockNow</h1>
-              <p style="margin:0;color:#bae6fd;font-size:15px;">Tu acceso de gerente está listo. Sin contraseña.</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:36px 36px 8px;">
-              <p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hola ${name},</p>
-              <p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">
-                Te dimos acceso de <strong style="color:#e2e8f0;">gerente</strong> para
-                <strong style="color:#e2e8f0;">${marina}</strong>. Los transientes ya pueden descubrir
-                la marina y reservar desde DockNow. Tú operas calendario, amarres y documentos de llegada
-                desde el portal.
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;">
-                <tr>
-                  <td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;">
-                    <a href="${portalUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Abrir el portal de anfitrión →</a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">
-                Entra con <strong style="color:#cbd5e1;">tu correo de trabajo</strong>. Te enviamos un código de 6 dígitos. No hay contraseña que recordar.
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td width="33%" valign="top" style="padding:0 6px 16px 0;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">01</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Reservas</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Calendario, bloqueos y huéspedes</div>
-                    </div>
-                  </td>
-                  <td width="33%" valign="top" style="padding:0 3px 16px;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">02</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Amarres</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Disponibilidad y tarifas por slip</div>
-                    </div>
-                  </td>
-                  <td width="33%" valign="top" style="padding:0 0 16px 6px;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">03</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Llegada</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Cabotaje, FMM y archivos</div>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-              ${
-                listingUrl
-                  ? `<div style="background:rgba(14,165,233,0.08);border:1px solid rgba(14,165,233,0.2);border-radius:14px;padding:18px 20px;margin-bottom:24px;">
-                <div style="color:#38bdf8;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">Listing público</div>
-                <a href="${listingUrl}" style="color:#e0f2fe;font-size:15px;font-weight:700;text-decoration:none;">${marina} en DockNow</a>
-              </div>`
-                  : ""
-              }
-              <p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">English</p>
-              <p style="margin:0 0 20px;color:#64748b;font-size:13px;line-height:1.65;">
-                You are a DockNow manager for ${marina}. Sign in at the host portal with this work email —
-                we send a 6-digit code, no password. From there you can run bookings, slips, and arrival documents.
-              </p>
-              <p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">
-                ¿Dudas? Escríbenos a
-                <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a>.
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;">
-              <p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p>
-              <p style="margin:0;color:#475569;font-size:12px;">Marinas, transientes y llegadas — en un solo puente.<br />© ${year} DockNow</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return hostManagerWelcomeEmail(input, input.lang === "en" ? "en" : "es").html;
 }
 
 async function sendHostManagerWelcomeEmail(options: {
@@ -3841,26 +4017,21 @@ async function sendHostManagerWelcomeEmail(options: {
   marinaName: string;
   portalUrl?: string;
   listingUrl?: string;
+  locale?: "en" | "es";
 }): Promise<void> {
   try {
     if (!process.env.RESEND_API_KEY) {
       console.log("Skipping host manager welcome email (no RESEND_API_KEY)");
       return;
     }
-
-    const payload = {
-      fullName: options.fullName,
-      marinaName: options.marinaName,
-      portalUrl: options.portalUrl,
-      listingUrl: options.listingUrl,
-    };
-
-    await resend.emails.send({
-      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-      to: options.email,
-      subject: hostManagerWelcomeSubject(payload),
-      html: buildHostManagerWelcomeHtml(payload),
-    });
+    const lang = options.locale ?? (await hostEmailLocale(options.email));
+    await dnSendEmail(
+      options.email,
+      hostManagerWelcomeEmail(
+        { fullName: options.fullName, marinaName: options.marinaName, portalUrl: options.portalUrl, listingUrl: options.listingUrl },
+        lang,
+      ),
+    );
   } catch (error) {
     console.error("Error sending host manager welcome email:", error);
   }
@@ -3904,10 +4075,7 @@ function guestClientWelcomeSubject(input: {
   marinaName: string;
   lang?: "en" | "es";
 }): string {
-  if (input.lang === "es") {
-    return `Bienvenido a DockNow, ${hostFirstName(input.fullName)} — ${input.marinaName}`;
-  }
-  return `Welcome to DockNow, ${hostFirstName(input.fullName)} — ${input.marinaName}`;
+  return guestClientWelcomeEmail(input, input.lang === "es" ? "es" : "en").subject;
 }
 
 function buildGuestClientWelcomeHtml(input: {
@@ -3917,163 +4085,7 @@ function buildGuestClientWelcomeHtml(input: {
   listingUrl?: string;
   lang?: "en" | "es";
 }): string {
-  const es = input.lang === "es";
-  const t = es
-    ? {
-        title: "Bienvenido a DockNow",
-        badge: "Cuenta de huésped",
-        onList: "Ya estás registrado en",
-        signInNoPw: "Entra con tu correo. Sin contraseña.",
-        hello: "Hola",
-        teamAt: "El equipo de",
-        addedYou: "te agregó como",
-        guest: "huésped de DockNow",
-        canDo: "Puedes reservar estancias, compartir documentos de llegada y tener el perfil de tu barco en un solo lugar.",
-        open: "Abrir DockNow →",
-        signInWith: "Entra con",
-        thisEmail: "este correo",
-        codeNote: "Te enviamos un código de 6 dígitos. Sin contraseñas que recordar.",
-        f1: "Reserva estancias",
-        f1d: "Reserva espacios en",
-        f2: "Llegada",
-        f2d: "Seguro, FMM y archivos",
-        f3: "Reservas",
-        f3d: "Sigue tus viajes en un solo lugar",
-        listing: "Ficha de la marina",
-        viewA: "Ver",
-        viewB: "en DockNow",
-        questions: "¿Tienes preguntas? Escríbenos a",
-        footer: "Marinas, visitantes y llegadas — un solo puente.",
-      }
-    : {
-        title: "Welcome to DockNow",
-        badge: "Guest account",
-        onList: "You're on the list at",
-        signInNoPw: "Sign in with your email. No password.",
-        hello: "Hello",
-        teamAt: "The team at",
-        addedYou: "added you as a",
-        guest: "DockNow guest",
-        canDo: "You can book stays, share arrival\n                documents, and keep your boat profile in one place.",
-        open: "Open DockNow →",
-        signInWith: "Sign in with",
-        thisEmail: "this email",
-        codeNote: "We send a 6-digit code. No password to remember.",
-        f1: "Book stays",
-        f1d: "Reserve slips at",
-        f2: "Arrival",
-        f2d: "Insurance, FMM, and files",
-        f3: "Reservations",
-        f3d: "Track trips in one inbox",
-        listing: "Marina listing",
-        viewA: "View",
-        viewB: "on DockNow",
-        questions: "Questions? Write us at",
-        footer: "Marinas, transients, and arrivals — one bridge.",
-      };
-  const name = escapeHtml(hostFirstName(input.fullName));
-  const marina = escapeHtml(input.marinaName);
-  const loginUrl = escapeHtml(input.loginUrl || "https://docknow.com");
-  const listingUrl = input.listingUrl ? escapeHtml(input.listingUrl) : "";
-  const year = new Date().getFullYear();
-
-  return `<!DOCTYPE html>
-<html lang="${es ? "es" : "en"}">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${t.title}</title>
-</head>
-<body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);">
-          <tr>
-            <td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;">
-              <img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" />
-              <div style="display:inline-block;background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">${t.badge}</div>
-              <h1 style="margin:12px 0 8px;color:#ffffff;font-size:28px;line-height:1.25;font-weight:700;">${t.onList} ${marina}</h1>
-              <p style="margin:0;color:#bae6fd;font-size:15px;">${t.signInNoPw}</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:36px 36px 8px;">
-              <p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">${t.hello} ${name},</p>
-              <p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">
-                ${t.teamAt} <strong style="color:#e2e8f0;">${marina}</strong> ${t.addedYou}
-                <strong style="color:#e2e8f0;">${t.guest}</strong>. ${t.canDo}
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;">
-                <tr>
-                  <td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;">
-                    <a href="${loginUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">${t.open}</a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">
-                ${t.signInWith} <strong style="color:#cbd5e1;">${t.thisEmail}</strong>. ${t.codeNote}
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td width="33%" valign="top" style="padding:0 6px 16px 0;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">01</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">${t.f1}</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">${t.f1d} ${marina}</div>
-                    </div>
-                  </td>
-                  <td width="33%" valign="top" style="padding:0 3px 16px 3px;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">02</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">${t.f2}</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">${t.f2d}</div>
-                    </div>
-                  </td>
-                  <td width="33%" valign="top" style="padding:0 0 16px 6px;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">03</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">${t.f3}</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">${t.f3d}</div>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-              ${
-                listingUrl
-                  ? `<div style="background:rgba(14,165,233,0.08);border:1px solid rgba(14,165,233,0.2);border-radius:14px;padding:18px 20px;margin-bottom:24px;">
-                <div style="color:#38bdf8;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">${t.listing}</div>
-                <a href="${listingUrl}" style="color:#e0f2fe;font-size:15px;font-weight:700;text-decoration:none;">${t.viewA} ${marina} ${t.viewB}</a>
-              </div>`
-                  : ""
-              }
-              ${
-                es
-                  ? ""
-                  : `<p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">Español</p>
-              <p style="margin:0 0 20px;color:#64748b;font-size:13px;line-height:1.65;">
-                El equipo de ${marina} te agregó como huésped en DockNow. Entra con este correo —
-                te enviamos un código de 6 dígitos, sin contraseña. Desde ahí reservas, documentos de llegada y tu perfil.
-              </p>`
-              }
-              <p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">
-                ${t.questions}
-                <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a>.
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;">
-              <p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p>
-              <p style="margin:0;color:#475569;font-size:12px;">${t.footer}<br />© ${year} DockNow</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return guestClientWelcomeEmail(input, input.lang === "es" ? "es" : "en").html;
 }
 
 async function sendGuestClientWelcomeEmail(options: {
@@ -4089,19 +4101,14 @@ async function sendGuestClientWelcomeEmail(options: {
       console.log("Skipping guest client welcome email (no RESEND_API_KEY)");
       return;
     }
-    const payload = {
-      fullName: options.fullName,
-      marinaName: options.marinaName,
-      loginUrl: options.loginUrl,
-      listingUrl: options.listingUrl,
-      lang: options.locale ?? (await guestEmailLocale(options.email)),
-    };
-    await resend.emails.send({
-      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-      to: options.email,
-      subject: guestClientWelcomeSubject(payload),
-      html: buildGuestClientWelcomeHtml(payload),
-    });
+    const lang = options.locale ?? (await guestEmailLocale(options.email));
+    await dnSendEmail(
+      options.email,
+      guestClientWelcomeEmail(
+        { fullName: options.fullName, marinaName: options.marinaName, loginUrl: options.loginUrl, listingUrl: options.listingUrl },
+        lang,
+      ),
+    );
   } catch (error) {
     console.error("Error sending guest client welcome email:", error);
   }
@@ -17811,222 +17818,10 @@ async function sendSupportTicketConfirmationEmail(
   locale?: "en" | "es",
 ): Promise<void> {
   const lang = locale ?? (await guestEmailLocale(email));
-  const t = {
-    en: {
-      h1: "Support Ticket Received",
-      sub: "We have your request and our team is on it",
-      intro: `Hello ${escapeHtml(String(name ?? ""))}, thank you for contacting DockNow Support. We typically reply within 24 hours.`,
-      ticketLabel: "Ticket Number",
-      ticketNote: "Please reference this number for follow-ups.",
-      subjectLabel: "Subject",
-      messageLabel: "Your Message",
-      next: "What happens next",
-      s1: "Our support team reviews your request.",
-      s2: "You receive an email response within 24 hours.",
-      s3: "For urgent issues, reply directly to this email.",
-      team: "DockNow Support Team",
-      avail: "Available 24/7",
-      rights: "All rights reserved.",
-      subject: `Support Ticket ${ticketNumber} - ${subject}`,
-    },
-    es: {
-      h1: "Recibimos tu solicitud de soporte",
-      sub: "Ya tenemos tu solicitud y nuestro equipo está en ello",
-      intro: `Hola ${escapeHtml(String(name ?? ""))}, gracias por contactar al soporte de DockNow. Normalmente respondemos en menos de 24 horas.`,
-      ticketLabel: "Número de ticket",
-      ticketNote: "Menciona este número en tus seguimientos.",
-      subjectLabel: "Asunto",
-      messageLabel: "Tu mensaje",
-      next: "¿Qué sigue?",
-      s1: "Nuestro equipo de soporte revisa tu solicitud.",
-      s2: "Recibes una respuesta por correo en menos de 24 horas.",
-      s3: "Si es urgente, responde directamente a este correo.",
-      team: "Equipo de soporte de DockNow",
-      avail: "Disponible 24/7",
-      rights: "Todos los derechos reservados.",
-      subject: `Ticket de soporte ${ticketNumber} - ${subject}`,
-    },
-  }[lang];
-  const emailBody = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-      <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-          background: linear-gradient(135deg, #020617 0%, #0f1729 100%);
-          padding: 40px 20px;
-          line-height: 1.6;
-        }
-        .email-wrapper { max-width: 620px; margin: 0 auto; }
-        .container {
-          background: #0f1729;
-          border-radius: 18px;
-          box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(14, 165, 233, 0.12);
-          overflow: hidden;
-        }
-        .header {
-          background: linear-gradient(135deg, #020617 0%, #1d2839 60%, #344156 100%);
-          border-bottom: 1px solid rgba(14, 165, 233, 0.22);
-          padding: 40px 32px;
-          text-align: center;
-        }
-        .header h1 {
-          color: #f8fafc;
-          font-size: 30px;
-          font-weight: 700;
-          margin-bottom: 8px;
-        }
-        .header p {
-          color: #94a3b8;
-          font-size: 15px;
-        }
-        .content { padding: 36px 32px; }
-        .intro {
-          color: #cbd5e1;
-          font-size: 15px;
-          margin-bottom: 24px;
-        }
-        .ticket-box {
-          background: rgba(14, 165, 233, 0.08);
-          border: 1px solid rgba(14, 165, 233, 0.25);
-          border-radius: 12px;
-          padding: 20px;
-          text-align: center;
-          margin-bottom: 24px;
-        }
-        .ticket-label {
-          color: #7dd3fc;
-          font-size: 11px;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-          font-weight: 600;
-        }
-        .ticket-number {
-          color: #f8fafc;
-          font-size: 28px;
-          font-weight: 800;
-          margin: 8px 0 6px;
-        }
-        .ticket-note {
-          color: #94a3b8;
-          font-size: 12px;
-        }
-        .message-box {
-          background: #1d2839;
-          border: 1px solid #334155;
-          border-radius: 12px;
-          padding: 20px;
-          margin-bottom: 24px;
-        }
-        .field-label {
-          color: #7dd3fc;
-          font-size: 11px;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-          font-weight: 600;
-          margin-bottom: 4px;
-        }
-        .field-value {
-          color: #f1f5f9;
-          font-size: 15px;
-          font-weight: 600;
-          margin-bottom: 14px;
-        }
-        .field-body {
-          color: #94a3b8;
-          font-size: 14px;
-          white-space: pre-wrap;
-        }
-        .next-title {
-          color: #f8fafc;
-          font-size: 16px;
-          font-weight: 700;
-          margin-bottom: 12px;
-        }
-        .steps {
-          color: #94a3b8;
-          font-size: 14px;
-          padding-left: 18px;
-          margin-bottom: 24px;
-        }
-        .steps li { margin-bottom: 6px; }
-        .support {
-          background: #1d2839;
-          border: 1px solid #334155;
-          border-radius: 10px;
-          padding: 16px;
-          text-align: center;
-        }
-        .support strong { color: #f1f5f9; }
-        .support p {
-          color: #94a3b8;
-          font-size: 13px;
-          margin-top: 4px;
-        }
-        .footer {
-          border-top: 1px solid #1d2839;
-          padding: 24px 32px 30px;
-          text-align: center;
-          color: #64748b;
-          font-size: 12px;
-        }
-      </style>
-    </head>
-    <body>
-      <div class="email-wrapper">
-        <div class="container">
-          <div class="header">
-            <h1>${t.h1}</h1>
-            <p>${t.sub}</p>
-          </div>
-          <div class="content">
-            <p class="intro">${t.intro}</p>
-
-            <div class="ticket-box">
-              <div class="ticket-label">${t.ticketLabel}</div>
-              <div class="ticket-number">${ticketNumber}</div>
-              <div class="ticket-note">${t.ticketNote}</div>
-            </div>
-
-            <div class="message-box">
-              <div class="field-label">${t.subjectLabel}</div>
-              <div class="field-value">${escapeHtml(String(subject ?? ""))}</div>
-              <div class="field-label">${t.messageLabel}</div>
-              <div class="field-body">${escapeHtml(String(message ?? "")).replace(/\n/g, "<br>")}</div>
-            </div>
-
-            <div class="next-title">${t.next}</div>
-            <ul class="steps">
-              <li>${t.s1}</li>
-              <li>${t.s2}</li>
-              <li>${t.s3}</li>
-            </ul>
-
-            <div class="support">
-              <strong>${t.team}</strong>
-              <p>support@docknow.app • ${t.avail}</p>
-            </div>
-          </div>
-          <div class="footer">
-            &copy; ${new Date().getFullYear()} DockNow. ${t.rights}
-          </div>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
-  await resend.emails.send({
-    from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-    to: email,
-    subject: t.subject,
-    html: emailBody,
-  });
+  await dnSendEmail(
+    email,
+    supportTicketEmail({ name: String(name ?? ""), ticketNumber, subject: String(subject ?? ""), message: String(message ?? "") }, lang),
+  );
 }
 
 // =====================================================
@@ -18050,119 +17845,13 @@ async function sendMarinaRegistrationEmails(
     );
     return;
   }
-
-  const welcomeHtml = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-      <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Inter', sans-serif; background: #020617; padding: 40px 20px; }
-        .container { max-width: 600px; margin: 0 auto; background: #0f1729; border-radius: 20px; overflow: hidden; border: 1px solid rgba(14,165,233,0.15); }
-        .header { background: linear-gradient(135deg, #020617 0%, #0c4a6e 100%); padding: 50px 40px; text-align: center; }
-        .logo { width: 120px; height: auto; margin: 0 auto 20px; display: block; }
-        .header h1 { color: #fff; font-size: 28px; font-weight: 700; margin-bottom: 8px; }
-        .header p { color: rgba(148,163,184,0.9); font-size: 16px; }
-        .content { padding: 40px; }
-        .greeting { font-size: 22px; color: #f1f5f9; font-weight: 700; margin-bottom: 12px; }
-        .text { color: #94a3b8; font-size: 15px; line-height: 1.7; margin-bottom: 20px; }
-        .card { background: rgba(14,165,233,0.08); border: 1px solid rgba(14,165,233,0.2); border-radius: 14px; padding: 24px; margin: 24px 0; }
-        .card-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #0ea5e9; margin-bottom: 6px; }
-        .card-value { font-size: 20px; font-weight: 700; color: #fff; }
-        .steps { list-style: none; padding: 0; margin: 0; }
-        .steps li { padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
-        .steps li:last-child { border: none; }
-        .step-num { font-size: 22px; font-weight: 800; color: #0ea5e9; width: 32px; vertical-align: top; padding-top: 1px; }
-        .step-text { color: #94a3b8; font-size: 14px; line-height: 1.6; padding-left: 10px; vertical-align: top; }
-        .step-text strong { color: #e2e8f0; }
-        .footer { text-align: center; padding: 30px 40px; border-top: 1px solid rgba(255,255,255,0.05); }
-        .footer p { color: #475569; font-size: 13px; }
-      </style>
-    </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <img src="https://docknow.com/images/logo.png" alt="DockNow" class="logo" />
-          <h1>Welcome to DockNow!</h1>
-          <p>Your application has been received</p>
-        </div>
-        <div class="content">
-          <div class="greeting">Hi ${hostName},</div>
-          <p class="text">
-            Thank you for joining DockNow! We've received your application to list
-            <strong style="color: #e2e8f0;">${marinaName}</strong> — a ${businessTypeName} in ${city}, ${country}.
-          </p>
-          <div class="card">
-            <div class="card-label">Your Venue</div>
-            <div class="card-value">${marinaName}</div>
-            <div style="color: #64748b; font-size: 14px; margin-top: 6px;">${businessTypeName} · ${city}, ${country}</div>
-          </div>
-          <p class="text">Here's what happens next:</p>
-          <ul class="steps">
-            <li>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-                <td class="step-num">1.</td>
-                <td class="step-text"><strong>Review</strong> — Our team will review your listing within 1–2 business days.</td>
-              </tr></table>
-            </li>
-            <li>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-                <td class="step-num">2.</td>
-                <td class="step-text"><strong>Approval &amp; credentials</strong> — You'll receive your host portal login details once approved.</td>
-              </tr></table>
-            </li>
-            <li>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-                <td class="step-num">3.</td>
-                <td class="step-text"><strong>Go live</strong> — Your listing goes live and boaters worldwide can start booking.</td>
-              </tr></table>
-            </li>
-          </ul>
-          <p class="text" style="margin-top: 20px;">
-            In the meantime, if you have any questions don't hesitate to reach out to us at
-            <a href="mailto:support@docknow.app" style="color: #0ea5e9;">support@docknow.app</a>.
-          </p>
-        </div>
-        <div class="footer">
-          <p><strong style="color: #94a3b8;">DockNow Team</strong></p>
-          <p style="margin-top: 4px;">&copy; ${new Date().getFullYear()} DockNow. All rights reserved.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
+  const data: DnMarinaRegistrationData = { hostName, hostEmail, marinaName, businessTypeName, city, country };
   // Welcome email to host
-  await resend.emails.send({
-    from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-    to: hostEmail,
-    subject: `Welcome to DockNow — ${marinaName} application received`,
-    html: welcomeHtml,
-  });
-
-  // Admin notification
+  await dnSendEmail(hostEmail, marinaRegistrationWelcomeEmail(data, await hostEmailLocale(hostEmail)));
+  // Admin notification (internal inbox: English)
   const adminEmail = process.env.ADMIN_EMAIL;
   if (adminEmail) {
-    await resend.emails.send({
-      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-      to: adminEmail,
-      subject: `[DockNow Admin] New marina registration: ${marinaName}`,
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #0ea5e9;">New Marina Registration</h2>
-          <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
-            <tr><td style="padding: 8px; border: 1px solid #e2e8f0; font-weight: bold;">Venue Name</td><td style="padding: 8px; border: 1px solid #e2e8f0;">${marinaName}</td></tr>
-            <tr><td style="padding: 8px; border: 1px solid #e2e8f0; font-weight: bold;">Type</td><td style="padding: 8px; border: 1px solid #e2e8f0;">${businessTypeName}</td></tr>
-            <tr><td style="padding: 8px; border: 1px solid #e2e8f0; font-weight: bold;">Location</td><td style="padding: 8px; border: 1px solid #e2e8f0;">${city}, ${country}</td></tr>
-            <tr><td style="padding: 8px; border: 1px solid #e2e8f0; font-weight: bold;">Host Name</td><td style="padding: 8px; border: 1px solid #e2e8f0;">${hostName}</td></tr>
-            <tr><td style="padding: 8px; border: 1px solid #e2e8f0; font-weight: bold;">Host Email</td><td style="padding: 8px; border: 1px solid #e2e8f0;">${hostEmail}</td></tr>
-          </table>
-          <p style="margin-top: 16px; color: #64748b;">Please review and approve this listing in the admin dashboard.</p>
-        </div>
-      `,
-    });
+    await dnSendEmail(adminEmail, adminMarinaRegistrationEmail(data, "en"));
   }
 }
 
@@ -23656,179 +23345,7 @@ async function sendDeactivationVerificationEmail(
       return;
     }
     const lang = locale ?? (await guestEmailLocale(email));
-    const t = {
-      en: {
-        badge: "Account Deletion Request",
-        h1: "Verify Your Identity",
-        sub: "Use the code below to confirm account deactivation",
-        hello: "Hello",
-        msgA: "We received a request to permanently deactivate your DockNow account associated with",
-        msgB: "Use the verification code below to complete this process. If you did not request this, please ignore this email — your account is safe.",
-        codeLabel: "Your Deactivation Code",
-        w1a: "Valid for 15 minutes",
-        w1b: "this code expires soon",
-        w2a: "This action is irreversible",
-        w2b: "your account data will be deactivated",
-        w3a: "Keep it private",
-        w3b: "never share this code with anyone",
-        note: "Didn't request account deletion? You can safely ignore this email. Contact support@docknow.com if you have concerns.",
-        tagline: "Your trusted marina booking platform",
-        rights: "All rights reserved.",
-        subject: `${code} — Your DockNow account deactivation code`,
-      },
-      es: {
-        badge: "Solicitud de eliminación de cuenta",
-        h1: "Verifica tu identidad",
-        sub: "Usa el siguiente código para confirmar la desactivación de tu cuenta",
-        hello: "Hola",
-        msgA: "Recibimos una solicitud para desactivar de forma permanente tu cuenta de DockNow asociada a",
-        msgB: "Usa el siguiente código de verificación para completar el proceso. Si no lo solicitaste, ignora este correo — tu cuenta está segura.",
-        codeLabel: "Tu código de desactivación",
-        w1a: "Válido por 15 minutos",
-        w1b: "este código caduca pronto",
-        w2a: "Esta acción es irreversible",
-        w2b: "los datos de tu cuenta se desactivarán",
-        w3a: "Mantenlo en privado",
-        w3b: "nunca compartas este código con nadie",
-        note: "¿No solicitaste eliminar tu cuenta? Puedes ignorar este correo sin problema. Escribe a support@docknow.com si tienes dudas.",
-        tagline: "Tu plataforma de confianza para reservar marinas",
-        rights: "Todos los derechos reservados.",
-        subject: `${code} — Tu código para desactivar tu cuenta de DockNow`,
-      },
-    }[lang];
-
-    const emailBody = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-        <style>
-          * { margin: 0; padding: 0; box-sizing: border-box; }
-          body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            background: #020617;
-            padding: 40px 20px;
-            line-height: 1.6;
-          }
-          .email-wrapper { max-width: 600px; margin: 0 auto; }
-          .container {
-            background: #0f1729;
-            border-radius: 20px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(239,68,68,0.15);
-            overflow: hidden;
-          }
-          .header {
-            background: linear-gradient(135deg, #1a0a0a 0%, #2d1515 60%, #3d1a1a 100%);
-            color: white;
-            padding: 40px 30px;
-            text-align: center;
-            border-bottom: 1px solid rgba(239,68,68,0.25);
-          }
-          .logo-img { width: 120px; height: auto; margin: 0 auto 20px; display: block; }
-          .warning-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: rgba(239,68,68,0.15);
-            border: 1px solid rgba(239,68,68,0.35);
-            padding: 6px 16px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #fca5a5;
-            margin-bottom: 16px;
-          }
-          .header h1 { font-size: 26px; font-weight: 700; color: #fff; margin-bottom: 6px; }
-          .header p { font-size: 14px; color: #94a3b8; }
-          .content { padding: 40px 30px; background: #0f1729; }
-          .greeting { font-size: 22px; color: #f1f5f9; font-weight: 700; margin-bottom: 10px; }
-          .message { font-size: 15px; color: #94a3b8; margin-bottom: 28px; line-height: 1.7; }
-          .code-container {
-            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-            border-radius: 16px; padding: 36px 30px; text-align: center; margin: 28px 0;
-            box-shadow: 0 8px 40px rgba(220,38,38,0.3);
-            border: 1px solid rgba(220,38,38,0.4);
-          }
-          .code-label { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: rgba(255,255,255,0.85); font-weight: 600; margin-bottom: 14px; }
-          .code { font-size: 44px; font-weight: 800; color: #fff; letter-spacing: 14px; font-family: 'Courier New', monospace; padding: 14px; background: rgba(255,255,255,0.12); border-radius: 12px; display: inline-block; }
-          .warning-box {
-            background: rgba(239,68,68,0.06);
-            border: 1px solid rgba(239,68,68,0.2);
-            border-radius: 12px; padding: 20px; margin: 24px 0;
-          }
-          .warning-item { display: flex; align-items: flex-start; margin-bottom: 10px; font-size: 14px; color: #94a3b8; }
-          .warning-item:last-child { margin-bottom: 0; }
-          .warning-icon {
-            width: 22px;
-            height: 22px;
-            margin-right: 10px;
-            border-radius: 999px;
-            border: 1px solid rgba(239, 68, 68, 0.4);
-            background: rgba(239, 68, 68, 0.14);
-            color: #fca5a5;
-            font-size: 10px;
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-          }
-          .warning-item strong { color: #fca5a5; }
-          .security-note { background: #1d2839; border: 1px solid #344156; border-radius: 8px; padding: 14px; margin-top: 22px; font-size: 13px; color: #64748b; text-align: center; }
-          .footer { background: #020617; color: #475569; font-size: 13px; text-align: center; padding: 28px 30px; border-top: 1px solid #1d2839; }
-          .footer-brand { font-size: 15px; font-weight: 700; color: #0ea5e9; margin-bottom: 4px; }
-          .footer-tagline { color: #475569; margin-bottom: 12px; }
-        </style>
-      </head>
-      <body>
-        <div class="email-wrapper">
-          <div class="container">
-            <div class="header">
-              <img src="https://docknow.com/images/logo.png" alt="DockNow Logo" class="logo-img">
-              <div class="warning-badge">${t.badge}</div>
-              <h1>${t.h1}</h1>
-              <p>${t.sub}</p>
-            </div>
-            <div class="content">
-              <div class="greeting">${t.hello} ${fullName},</div>
-              <div class="message">
-                ${t.msgA} <strong style="color:#f1f5f9;">${email}</strong>.
-                ${t.msgB}
-              </div>
-              <div class="code-container">
-                <div class="code-label">${t.codeLabel}</div>
-                <div class="code">${code}</div>
-              </div>
-              <div class="warning-box">
-                <div class="warning-item"><span class="warning-icon">15M</span><div><strong>${t.w1a}</strong> — ${t.w1b}</div></div>
-                <div class="warning-item"><span class="warning-icon">IRR</span><div><strong>${t.w2a}</strong> — ${t.w2b}</div></div>
-                <div class="warning-item"><span class="warning-icon">SEC</span><div><strong>${t.w3a}</strong> — ${t.w3b}</div></div>
-              </div>
-              <div class="security-note">
-                ${t.note}
-              </div>
-            </div>
-            <div class="footer">
-              <div class="footer-brand">DockNow</div>
-              <div class="footer-tagline">${t.tagline}</div>
-              <div>© ${new Date().getFullYear()} DockNow, LLC. ${t.rights}</div>
-            </div>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    await resend.emails.send({
-      from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-      to: email,
-      subject: t.subject,
-      html: emailBody,
-    });
+    await dnSendEmail(email, deactivationCodeEmail({ code, fullName, email }, lang));
 
     console.log("✅ Deactivation verification email sent to:", email);
   } catch (error) {
@@ -26470,41 +25987,12 @@ async function executeHostAiTool(
           );
         }
 
-        const escapeHtml = (s: string) =>
-          s
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-        const bodyHtml = escapeHtml(body).replace(/\n/g, "<br/>");
-        const html = `<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.5;color:#0f172a;background:#f8fafc;padding:24px;">
-<div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;">
-  <div style="font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#0284c7;margin-bottom:12px;">DockNow</div>
-  <div style="font-size:15px;color:#0f172a;">${bodyHtml}</div>
-  <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
-    Sent via DockNow Host Ask${recipient.marina_name ? ` · ${escapeHtml(recipient.marina_name)}` : ""}${preview.reply_to ? ` · Replies go to ${escapeHtml(preview.reply_to)}` : ""}
-  </div>
-</div>
-</body></html>`;
-
         try {
-          const sendPayload: {
-            from: string;
-            to: string;
-            subject: string;
-            html: string;
-            replyTo?: string;
-          } = {
-            from:
-              process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-            to: recipient.to,
-            subject,
-            html,
-          };
-          if (preview.reply_to) {
-            sendPayload.replyTo = preview.reply_to;
-          }
-          const sent = await resend.emails.send(sendPayload);
+          const rendered = hostAskGuestEmail(
+            { subject, body, marinaName: recipient.marina_name, replyTo: preview.reply_to },
+            await guestEmailLocale(recipient.to),
+          );
+          const sent = await dnSendEmail(recipient.to, rendered, preview.reply_to ? { replyTo: preview.reply_to } : {});
           return hostAiToolOk({
             sent: true,
             dry_run: false,
@@ -27859,45 +27347,16 @@ async function executeHostAiTool(
             "RESEND_API_KEY is not configured",
           );
         }
-        const escapeHtml = (s: string) =>
-          s
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-        const evidenceBlock = evidence
-          ? `<h3 style="font-size:14px;margin:20px 0 8px;color:#334155">Evidence</h3>
-<pre style="white-space:pre-wrap;font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;color:#0f172a">${escapeHtml(evidence)}</pre>`
-          : "";
-        const html = `<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.5;color:#0f172a;background:#f8fafc;padding:24px;">
-<div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;">
-  <div style="font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#0284c7;margin-bottom:8px;">DockNow Platform MCP</div>
-  <div style="display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:4px 8px;border-radius:6px;background:${kind === "bug" ? "#fef2f2" : "#f0f9ff"};color:${kind === "bug" ? "#b91c1c" : "#0369a1"};margin-bottom:12px">${escapeHtml(kindLabel)}</div>
-  <h1 style="font-size:20px;margin:0 0 16px;color:#0f172a">${escapeHtml(title)}</h1>
-  <div style="font-size:14px;color:#0f172a;white-space:pre-wrap">${escapeHtml(details).replace(/\n/g, "<br/>")}</div>
-  ${evidenceBlock}
-  <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b">
-    Reporter: host #${hostId}${reporterName ? ` · ${escapeHtml(reporterName)}` : ""}${reporterEmail ? ` · ${escapeHtml(reporterEmail)}` : ""}
-  </div>
-</div>
-</body></html>`;
         try {
-          const sendPayload: {
-            from: string;
-            to: string;
-            subject: string;
-            html: string;
-            replyTo?: string;
-          } = {
-            from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-            to: notifyTo,
-            subject,
-            html,
-          };
-          if (reporterEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail)) {
-            sendPayload.replyTo = reporterEmail;
-          }
-          const sent = await resend.emails.send(sendPayload);
+          const rendered = platformMcpFeedbackEmail(
+            { kind: kind === "bug" ? "bug" : "suggestion", title, details, evidence: evidence || null, hostId, reporterName, reporterEmail },
+            "en",
+          );
+          const sent = await dnSendEmail(
+            notifyTo,
+            rendered,
+            reporterEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail) ? { replyTo: reporterEmail } : {},
+          );
           if ((sent as any)?.error) {
             return hostAiToolError(
               "email_failed",
@@ -29787,23 +29246,14 @@ async function fireTaskAssignedNotifications(task: {
 
   if (hostNotifyPrefOn(prefs, "email", "task_assigned") && hosts[0].email) {
     if (!process.env.RESEND_API_KEY) return;
-    const subject = `Assigned: ${task.task_key} ${task.title}`.slice(0, 200);
-    const html = `<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.5;color:#0f172a;padding:24px;">
-<div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;">
-  <div style="font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#0284c7;margin-bottom:12px;">DockNow</div>
-  <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;">${String(task.task_key).replace(/</g, "")}</h1>
-  <p>Hi ${String(hosts[0].full_name || "").replace(/</g, "")}, you were assigned <strong>${String(task.title).replace(/</g, "")}</strong>.</p>
-  ${dueAt ? `<p style="color:#64748b">Due: ${dueAt}</p>` : ""}
-  <p style="color:#64748b">Marina: ${marinaName.replace(/</g, "")}</p>
-  <p><a href="${taskUrl}" style="color:#0284c7">Open task</a></p>
-</div></body></html>`;
     try {
-      await resend.emails.send({
-        from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-        to: String(hosts[0].email),
-        subject,
-        html,
-      });
+      await dnSendEmail(
+        String(hosts[0].email),
+        taskAssignedEmail(
+          { taskKey: String(task.task_key), title: String(task.title), fullName: String(hosts[0].full_name || ""), dueAt: dueAt || null, marinaName, taskUrl },
+          await hostEmailLocale(assigneeId),
+        ),
+      );
     } catch (e) {
       console.error("[tasks] assign email", e);
     }
@@ -30089,18 +29539,13 @@ async function processHostReminderJobs(limit = 50): Promise<number> {
           targetEmail &&
           process.env.RESEND_API_KEY
         ) {
-          const html = `<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.5;color:#0f172a;padding:24px;">
-<div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;">
-  <div style="font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#0284c7;margin-bottom:12px;">DockNow</div>
-  <p>${body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>")}</p>
-  <p><a href="${taskUrl}" style="color:#0284c7">Open task</a></p>
-</div></body></html>`;
-          await resend.emails.send({
-            from: process.env.SMTP_FROM || "DockNow <no-reply@docknow.app>",
-            to: targetEmail,
-            subject: subject.slice(0, 200),
-            html,
-          });
+          await dnSendEmail(
+            targetEmail,
+            taskReminderEmail(
+              { subject, body, taskKey, marinaName, taskUrl, escalation: !!isEscalation },
+              await hostEmailLocale(targetHostId),
+            ),
+          );
         }
       }
 
@@ -30468,16 +29913,9 @@ async function opsResolveClientAndBoat(
   return { ok: true, userId: userId!, boatId: boatId! };
 }
 
+/** Legacy ops wrapper, now rendered with the shared light layout. Prefer an ops*Email builder. */
 function opsEmailShell(marinaName: string, title: string, bodyHtml: string): string {
-  return `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
-  <div style="max-width:620px;margin:0 auto;padding:24px">
-    <div style="background:#0284c7;color:#fff;border-radius:12px 12px 0 0;padding:20px 24px">
-      <div style="font-size:13px;opacity:.85">${opsEscape(marinaName)}</div>
-      <div style="font-size:20px;font-weight:700;margin-top:4px">${opsEscape(title)}</div>
-    </div>
-    <div style="background:#fff;border-radius:0 0 12px 12px;padding:24px;font-size:14px;line-height:1.55">${bodyHtml}</div>
-    <div style="text-align:center;font-size:11px;color:#64748b;margin-top:16px">Sent via DockNow</div>
-  </div></body></html>`;
+  return dnEmail({ eyebrow: marinaName, title, blocks: [{ type: "html", html: bodyHtml }] });
 }
 
 async function opsSendEmail(to: string | null, subject: string, html: string): Promise<boolean> {
@@ -30489,6 +29927,18 @@ async function opsSendEmail(to: string | null, subject: string, html: string): P
       subject,
       html,
     });
+    return true;
+  } catch (error) {
+    console.error("Ops suite email failed:", error);
+    return false;
+  }
+}
+
+/** Send a rendered DockNow email to an ops client; false when there is no address or the send fails. */
+async function opsSendRendered(to: string | null, email: DnRenderedEmail): Promise<boolean> {
+  if (!to) return false;
+  try {
+    await dnSendEmail(to, email);
     return true;
   } catch (error) {
     console.error("Ops suite email failed:", error);
@@ -31431,20 +30881,21 @@ const handleOpsRequestDocuments = async (req: Request, res: Response) => {
     let emailed = false;
     if (notifyEmail) {
       const marina = await opsMarinaRow(marinaId);
-      const list = names.map((n) => `<li style="margin:4px 0">${opsEscape(n)}</li>`).join("");
-      emailed = await opsSendEmail(
-        row.client_email ? String(row.client_email) : null,
-        `${marina?.name || "Marina"} · Documents needed for ${row.request_number}`,
-        opsEmailShell(
-          String(marina?.name || "Marina"),
-          "Documents requested",
-          `<p>Hello ${opsEscape(row.client_name || "")},</p>
-           <p>To confirm your berth request <strong>${opsEscape(row.request_number)}</strong>
-           for <strong>${opsEscape(row.boat_name)}</strong>
-           (${opsEscape(opsDateOut(row.arrival_date))} → ${opsEscape(opsDateOut(row.departure_date))}),
-           please send us:</p><ul>${list}</ul>
-           ${message ? `<p style="white-space:pre-line">${opsEscape(message)}</p>` : ""}
-           <p>You can reply to this email with the files attached.</p>`,
+      const clientEmail = row.client_email ? String(row.client_email) : null;
+      emailed = await opsSendRendered(
+        clientEmail,
+        opsDocumentsRequestedEmail(
+          {
+            marinaName: String(marina?.name || "Marina"),
+            clientName: row.client_name ? String(row.client_name) : null,
+            requestNumber: String(row.request_number),
+            boatName: row.boat_name ? String(row.boat_name) : null,
+            arrivalDate: opsDateOut(row.arrival_date),
+            departureDate: opsDateOut(row.departure_date),
+            names,
+            message: message || null,
+          },
+          await guestEmailLocale(clientEmail),
         ),
       );
     }
@@ -31664,45 +31115,28 @@ async function opsLoadInvoiceDetail(marinaId: number, publicId: string) {
   };
 }
 
-function opsInvoiceEmailHtml(detail: NonNullable<Awaited<ReturnType<typeof opsLoadInvoiceDetail>>>): string {
-  const money = (n: number) => `${detail.currencyCode} ${n.toFixed(2)}`;
-  const rows = detail.items
-    .map(
-      (it) => `<tr>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0">${opsEscape(it.description)}</td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right">${it.quantity}</td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right">${money(it.unitPrice)}</td>
-        <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right">${money(it.lineTotal)}</td>
-      </tr>`,
-    )
-    .join("");
-  const label =
-    detail.docType === "quote"
-      ? "Quote"
-      : detail.docType === "proforma"
-        ? "Proforma invoice"
-        : detail.docType === "credit_note"
-          ? "Credit note"
-          : "Invoice";
-  return opsEmailShell(
-    detail.marina.name,
-    `${label} ${detail.docNumber || ""}`.trim(),
-    `<p>Hello ${opsEscape(detail.client.fullName || "")},</p>
-     <p>Please find your ${label.toLowerCase()} below${detail.boatName ? ` for <strong>${opsEscape(detail.boatName)}</strong>` : ""}.</p>
-     <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0">
-       <thead><tr style="background:#f1f5f9">
-         <th style="padding:8px;text-align:left">Description</th><th style="padding:8px;text-align:right">Qty</th>
-         <th style="padding:8px;text-align:right">Price</th><th style="padding:8px;text-align:right">Total</th>
-       </tr></thead><tbody>${rows}</tbody></table>
-     <table style="margin-left:auto;font-size:13px">
-       <tr><td style="padding:4px 12px">Subtotal</td><td style="text-align:right">${money(detail.subtotal - detail.discountTotal)}</td></tr>
-       <tr><td style="padding:4px 12px">Tax</td><td style="text-align:right">${money(detail.taxTotal)}</td></tr>
-       <tr><td style="padding:4px 12px;font-weight:700">Total</td><td style="text-align:right;font-weight:700">${money(detail.total)}</td></tr>
-       ${detail.amountPaid > 0 ? `<tr><td style="padding:4px 12px">Balance due</td><td style="text-align:right">${money(detail.balance)}</td></tr>` : ""}
-     </table>
-     ${detail.dueDate && detail.docType !== "quote" ? `<p>Due date: <strong>${opsEscape(detail.dueDate)}</strong></p>` : ""}
-     ${detail.notes ? `<p style="white-space:pre-line;color:#475569">${opsEscape(detail.notes)}</p>` : ""}`,
-  );
+function opsInvoiceEmailData(detail: NonNullable<Awaited<ReturnType<typeof opsLoadInvoiceDetail>>>): DnOpsInvoiceData {
+  return {
+    marinaName: detail.marina.name,
+    docType: String(detail.docType),
+    docNumber: detail.docNumber || null,
+    clientName: detail.client.fullName || null,
+    boatName: detail.boatName || null,
+    currencyCode: String(detail.currencyCode),
+    items: detail.items.map((it) => ({ description: it.description, quantity: it.quantity, unitPrice: it.unitPrice, lineTotal: it.lineTotal })),
+    subtotal: detail.subtotal,
+    discountTotal: detail.discountTotal,
+    taxTotal: detail.taxTotal,
+    total: detail.total,
+    amountPaid: detail.amountPaid,
+    balance: detail.balance,
+    dueDate: detail.dueDate || null,
+    notes: detail.notes,
+  };
+}
+
+function opsInvoiceEmailHtml(detail: NonNullable<Awaited<ReturnType<typeof opsLoadInvoiceDetail>>>, lang: DnEmailLocale = "en"): string {
+  return opsInvoiceEmail(opsInvoiceEmailData(detail), lang).html;
 }
 
 /** Assign a number (if missing), mark sent and optionally email the client. */
@@ -31731,10 +31165,9 @@ async function opsIssueInvoice(
   if (!sendEmail) return false;
   const detail = await opsLoadInvoiceDetail(marinaId, publicId);
   if (!detail) return false;
-  const sent = await opsSendEmail(
+  const sent = await opsSendRendered(
     detail.client.email,
-    `${detail.marina.name} · ${detail.docNumber || "Document"}`,
-    opsInvoiceEmailHtml(detail),
+    opsInvoiceEmail(opsInvoiceEmailData(detail), await guestEmailLocale(detail.client.email)),
   );
   if (sent) {
     await query(`UPDATE marina_invoices SET sent_at = NOW() WHERE id = ?`, [invoiceId]);
@@ -33422,15 +32855,20 @@ const handleOpsContractEmail = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: "Subject and message are required" });
     }
     const marina = await opsMarinaRow(marinaId);
-    const sent = await opsSendEmail(
-      row.client_email ? String(row.client_email) : null,
-      subject,
-      opsEmailShell(
-        String(marina?.name || "Marina"),
-        subject,
-        `<p style="white-space:pre-line">${opsEscape(message)}</p>
-         <p style="color:#64748b;font-size:12px">Contract ${opsEscape(row.contract_number)} ·
-         ${opsEscape(row.boat_name)} · ${opsEscape(opsDateOut(row.start_date))} → ${opsEscape(opsDateOut(row.end_date))}</p>`,
+    const contractEmail = row.client_email ? String(row.client_email) : null;
+    const sent = await opsSendRendered(
+      contractEmail,
+      opsContractMessageEmail(
+        {
+          marinaName: String(marina?.name || "Marina"),
+          subject,
+          message,
+          contractNumber: String(row.contract_number),
+          boatName: row.boat_name ? String(row.boat_name) : null,
+          startDate: opsDateOut(row.start_date),
+          endDate: opsDateOut(row.end_date),
+        },
+        await guestEmailLocale(contractEmail),
       ),
     );
     if (!sent) return res.status(502).json({ success: false, error: "Email could not be sent" });
@@ -35736,21 +35174,23 @@ async function convSendUnreadEmails(): Promise<number> {
       await convNotifyCursor(Number(t.id), "guest", Number(t.user_id), Number(t.max_id));
       if (!t.email) continue;
       const [last] = await query<RowDataPacket[]>(`SELECT body, sender_type FROM marina_conversation_messages WHERE id = ?`, [t.max_id]);
-      const es = String(t.guest_locale || "").startsWith("es");
-      const marina = escapeHtml(String(t.marina_name || "DockNow"));
-      const from = last?.sender_type === "admin" ? CONV_ADMIN_NAME : marina;
-      const n = Number(t.n);
-      await sendSimpleDockNowEmail({
-        to: t.email,
-        subject: es ? `Nuevo mensaje de ${t.marina_name}` : `New message from ${t.marina_name}`,
-        heading: es
-          ? n > 1 ? `Tienes ${n} mensajes nuevos` : "Tienes un mensaje nuevo"
-          : n > 1 ? `You have ${n} new messages` : "You have a new message",
-        bodyHtml: `<p style="color:#475569;margin:0 0 8px"><strong>${from}</strong></p>
-          <blockquote style="margin:0;padding:12px 16px;background:#f1f5f9;border-radius:8px;color:#0f172a">${convEmailPreview(last?.body) || "📎"}</blockquote>`,
-        ctaLabel: es ? "Responder" : "Reply",
-        ctaUrl: `${appUrl}/messages/${t.id}`,
-      });
+      const lang: DnEmailLocale = String(t.guest_locale || "").startsWith("es") ? "es" : "en";
+      const marinaName = String(t.marina_name || "DockNow");
+      if (!process.env.RESEND_API_KEY) continue;
+      await dnSendEmail(
+        String(t.email),
+        conversationGuestUnreadEmail(
+          {
+            marinaName,
+            fromName: last?.sender_type === "admin" ? CONV_ADMIN_NAME : marinaName,
+            count: Number(t.n),
+            lastBody: last?.body ?? null,
+            url: `${appUrl}/messages/${t.id}`,
+          },
+          lang,
+        ),
+        { from: "DockNow <bookings@docknow.com>" },
+      );
       sent++;
     } catch (error) {
       console.error(`Unread email (guest) failed for conversation ${t.id}:`, error);
@@ -35789,17 +35229,21 @@ async function convSendUnreadEmails(): Promise<number> {
       for (const h of recipients) {
         await convNotifyCursor(Number(t.id), "host", Number(h.id), Number(t.max_id));
         if (!h.email) continue;
-        const es = String(h.preferred_locale || "").startsWith("es");
-        const guest = escapeHtml(String(t.guest_name || "Guest"));
-        await sendSimpleDockNowEmail({
-          to: h.email,
-          subject: es ? `${t.guest_name} te escribió · ${t.marina_name}` : `${t.guest_name} sent a message · ${t.marina_name}`,
-          heading: es ? "Mensaje sin responder" : "Unanswered guest message",
-          bodyHtml: `<p style="color:#475569;margin:0 0 8px"><strong>${guest}</strong> · ${escapeHtml(String(t.marina_name || ""))}</p>
-            <blockquote style="margin:0;padding:12px 16px;background:#f1f5f9;border-radius:8px;color:#0f172a">${convEmailPreview(last?.body) || "📎"}</blockquote>`,
-          ctaLabel: es ? "Abrir conversación" : "Open conversation",
-          ctaUrl: `${appUrl}/admin/conversations/${t.id}`,
-        });
+        const lang: DnEmailLocale = String(h.preferred_locale || "").startsWith("es") ? "es" : "en";
+        if (!process.env.RESEND_API_KEY) continue;
+        await dnSendEmail(
+          String(h.email),
+          conversationHostUnreadEmail(
+            {
+              marinaName: String(t.marina_name || ""),
+              guestName: String(t.guest_name || (lang === "es" ? "Huésped" : "Guest")),
+              lastBody: last?.body ?? null,
+              url: `${appUrl}/admin/conversations/${t.id}`,
+            },
+            lang,
+          ),
+          { from: "DockNow <bookings@docknow.com>" },
+        );
         sent++;
       }
     } catch (error) {
@@ -37177,15 +36621,22 @@ function claimEmailMatchesWebsite(email: string, website: string | null): boolea
   }
 }
 
-async function claimSendCode(email: string, marinaName: string, code: string) {
-  await sendSimpleDockNowEmail({
-    to: email,
-    subject: `Your DockNow verification code: ${code}`,
-    heading: "Verify your marina claim",
-    bodyHtml: `<p style="color:#475569">Use this code to confirm your claim for <strong>${escapeHtml(marinaName)}</strong>:</p>
-      <p style="font-size:32px;letter-spacing:8px;font-weight:700;color:#0f172a;margin:16px 0">${code}</p>
-      <p style="color:#64748b;font-size:13px">It expires in ${CLAIM_CODE_TTL_MIN} minutes. If you didn't request this, ignore this email.</p>`,
-  });
+async function claimSendCode(email: string, marinaName: string, code: string, locale?: DnEmailLocale) {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("Skipping email (no RESEND_API_KEY): claim verification code");
+    return;
+  }
+  const lang = locale ?? (await guestEmailLocale(email));
+  await dnSendEmail(email, claimVerificationCodeEmail({ code, marinaName, ttlMinutes: CLAIM_CODE_TTL_MIN }, lang), { from: "DockNow <bookings@docknow.com>" });
+}
+
+/** Claim-flow email in the claimant's language (their DockNow site language if they have an account, else English). */
+async function claimSendEmail(email: string, build: (lang: DnEmailLocale) => DnRenderedEmail): Promise<void> {
+  if (!process.env.RESEND_API_KEY) {
+    console.log("Skipping claim email (no RESEND_API_KEY)");
+    return;
+  }
+  await dnSendEmail(email, build(await guestEmailLocale(email)), { from: "DockNow <bookings@docknow.com>" });
 }
 
 function claimNewCode(): string {
@@ -37260,21 +36711,20 @@ async function marinaMaybeGoLive(marinaId: number): Promise<boolean> {
   if (!r.affectedRows) return false;
   const [m] = await query<RowDataPacket[]>(`SELECT name, slug FROM marinas WHERE id = ?`, [marinaId]);
   const watchers = await query<RowDataPacket[]>(
-    `SELECT id, email FROM marina_listing_watchers WHERE marina_id = ? AND notified_at IS NULL LIMIT 500`,
+    `SELECT id, email, locale FROM marina_listing_watchers WHERE marina_id = ? AND notified_at IS NULL LIMIT 500`,
     [marinaId],
   );
   const url = `${resolvePublicAppUrl()}/discover/${m?.slug || ""}`;
   for (const w of watchers) {
     try {
       await query(`UPDATE marina_listing_watchers SET notified_at = UTC_TIMESTAMP() WHERE id = ? AND notified_at IS NULL`, [w.id]);
-      await sendSimpleDockNowEmail({
-        to: w.email,
-        subject: `${m?.name || "A marina"} is now bookable on DockNow`,
-        heading: "Good news: you can book now",
-        bodyHtml: `<p style="color:#475569"><strong>${escapeHtml(String(m?.name || ""))}</strong> now takes bookings on DockNow.</p>`,
-        ctaLabel: "Book a slip",
-        ctaUrl: url,
-      });
+      if (process.env.RESEND_API_KEY) {
+        await dnSendEmail(
+          String(w.email),
+          marinaNowBookableEmail({ marinaName: m?.name ? String(m.name) : null, url }, String(w.locale || "").startsWith("es") ? "es" : "en"),
+          { from: "DockNow <bookings@docknow.com>" },
+        );
+      }
     } catch (error) {
       console.error(`Go-live watcher email failed (${w.id}):`, error);
     }
@@ -37418,12 +36868,9 @@ const handleMarinaClaimVerify = async (req: Request, res: Response) => {
       ),
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]).catch(() => undefined);
-    await sendSimpleDockNowEmail({
-      to: c.email,
-      subject: `We received your claim for ${m?.name || "your marina"}`,
-      heading: "Claim received",
-      bodyHtml: `<p style="color:#475569">Thanks, ${escapeHtml(String(c.full_name).split(" ")[0])}. A DockNow team member will call <strong>${escapeHtml(m?.name || "the marina")}</strong> at its listed phone number to confirm, then email you within 1–2 business days.</p>`,
-    }).catch((e) => console.error("Claim received email failed:", e));
+    await claimSendEmail(String(c.email), (lang) =>
+      claimReceivedEmail({ fullName: String(c.full_name || ""), marinaName: m?.name ? String(m.name) : null }, lang),
+    ).catch((e) => console.error("Claim received email failed:", e));
     return res.json({ success: true, data: { status: "pending_review", emailDomainMatch: !!c.email_domain_match } });
   } catch (error) {
     return opsFail(res, "verify marina claim", error);
@@ -37605,14 +37052,9 @@ const handlePlatformClaimApprove = async (req: Request, res: Response) => {
        WHERE marina_id = ? AND id <> ? AND status IN ('email_pending','pending_review')`,
       [opsHostId(req), marinaId, c.id],
     );
-    await sendSimpleDockNowEmail({
-      to: c.email,
-      subject: `You're approved: ${c.marina_name} on DockNow`,
-      heading: "Your marina is now yours on DockNow",
-      bodyHtml: `<p style="color:#475569">Your claim for <strong>${escapeHtml(c.marina_name)}</strong> was approved. Sign in with this email to add your slips and prices; your listing starts taking bookings as soon as the setup checklist is complete.</p>`,
-      ctaLabel: "Open my marina",
-      ctaUrl: `${resolvePublicAppUrl()}/host/login`,
-    }).catch((e) => console.error("Claim approved email failed:", e));
+    await claimSendEmail(String(c.email), (lang) =>
+      claimApprovedEmail({ marinaName: String(c.marina_name || ""), loginUrl: `${resolvePublicAppUrl()}/host/login` }, lang),
+    ).catch((e) => console.error("Claim approved email failed:", e));
     const [fresh] = await query<RowDataPacket[]>(`${CLAIM_LIST_SELECT} WHERE c.id = ?`, [c.id]);
     return res.json({ success: true, data: claimMap(fresh) });
   } catch (error) {
@@ -37634,14 +37076,9 @@ const handlePlatformClaimReject = async (req: Request, res: Response) => {
       [opsHostId(req), note, c.id],
     );
     if (c.status === "pending_review") {
-      await sendSimpleDockNowEmail({
-        to: c.email,
-        subject: `Update on your claim for ${c.marina_name}`,
-        heading: "We couldn't approve your claim",
-        bodyHtml: `<p style="color:#475569">We weren't able to confirm your claim for <strong>${escapeHtml(c.marina_name)}</strong>.${
-          note ? ` ${escapeHtml(note)}` : ""
-        } Reply to this email if you think this is a mistake.</p>`,
-      }).catch((e) => console.error("Claim rejected email failed:", e));
+      await claimSendEmail(String(c.email), (lang) => claimRejectedEmail({ marinaName: String(c.marina_name || ""), note: note || null }, lang)).catch((e) =>
+        console.error("Claim rejected email failed:", e),
+      );
     }
     const [fresh] = await query<RowDataPacket[]>(`${CLAIM_LIST_SELECT} WHERE c.id = ?`, [c.id]);
     return res.json({ success: true, data: claimMap(fresh) });
@@ -39700,6 +39137,8 @@ function getApp() {
 
 // Export createServer for development use
 export { createServer };
+/** Every email DockNow sends, rendered with sample data (api/emails.test.ts + previews). */
+export const __dnEmailCatalog = DN_EMAIL_CATALOG;
 
 // Export handler for Vercel serverless (returns Promise so platform waits for response)
 export default (req: VercelRequest, res: VercelResponse) => {

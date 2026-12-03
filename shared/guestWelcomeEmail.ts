@@ -1,132 +1,67 @@
 /**
- * Test-only copy of the guest welcome template.
- * Production send is inlined in api/index.ts — never import this file from the API.
+ * Guest client welcome email (scripts + tests). Production copy lives inline in api/index.ts
+ * (guestClientWelcomeEmail) — never import this file from the API. Keep the copy in sync.
  */
+import {
+  dnEsc,
+  dnFirstName,
+  dnFmtDate,
+  dnHello,
+  dnRender,
+  DN_SUPPORT_LINK,
+  type DnEmailBlock,
+  type DnEmailLocale,
+  type DnRenderedEmail,
+} from "./emailLayout";
+
 export type GuestClientWelcomeInput = {
   fullName: string;
   marinaName: string;
   loginUrl?: string;
   listingUrl?: string;
+  lang?: DnEmailLocale;
 };
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function firstName(fullName: string): string {
-  const token = fullName.trim().split(/\s+/)[0];
-  return token || fullName;
+export type DnGuestClientWelcomeData = { fullName: string; marinaName: string; loginUrl?: string; listingUrl?: string };
+export function guestClientWelcomeEmail(d: DnGuestClientWelcomeData, lang: DnEmailLocale): DnRenderedEmail {
+  const es = lang === "es";
+  const first = dnFirstName(d.fullName);
+  const m = dnEsc(d.marinaName);
+  const blocks: DnEmailBlock[] = [
+    {
+      type: "p",
+      html: es
+        ? `El equipo de <strong>${m}</strong> te agregó como <strong>huésped de DockNow</strong>. Puedes reservar estancias, compartir documentos de llegada y tener el perfil de tu barco en un solo lugar.`
+        : `The team at <strong>${m}</strong> added you as a <strong>DockNow guest</strong>. You can book stays, share arrival documents and keep your boat profile in one place.`,
+    },
+    { type: "button", label: es ? "Abrir DockNow →" : "Open DockNow →", href: d.loginUrl || "https://docknow.com" },
+    {
+      type: "p",
+      html: es ? "Entra con <strong>este correo</strong>. Te enviamos un código de 6 dígitos. Sin contraseñas que recordar." : "Sign in with <strong>this email</strong>. We send a 6-digit code. No password to remember.",
+    },
+    {
+      type: "list",
+      items: es
+        ? [`<strong>Reserva estancias</strong> — reserva espacios en ${m}`, "<strong>Llegada</strong> — seguro, FMM y archivos", "<strong>Reservas</strong> — sigue tus viajes en un solo lugar"]
+        : [`<strong>Book stays</strong> — reserve slips at ${m}`, "<strong>Arrival</strong> — insurance, FMM and files", "<strong>Reservations</strong> — track trips in one inbox"],
+    },
+  ];
+  if (d.listingUrl) blocks.push({ type: "button", secondary: true, label: es ? `Ver ${d.marinaName} en DockNow` : `View ${d.marinaName} on DockNow`, href: d.listingUrl });
+  blocks.push({ type: "p", muted: true, small: true, html: es ? `¿Tienes preguntas? Escríbenos a ${DN_SUPPORT_LINK}.` : `Questions? Write us at ${DN_SUPPORT_LINK}.` });
+  return dnRender(es ? `Bienvenido a DockNow, ${first} — ${d.marinaName}` : `Welcome to DockNow, ${first} — ${d.marinaName}`, {
+    locale: lang,
+    eyebrow: es ? "Cuenta de huésped" : "Guest account",
+    title: es ? "Bienvenido a DockNow" : "Welcome to DockNow",
+    preheader: es ? `Ya estás registrado en ${d.marinaName}. Entra con tu correo, sin contraseña.` : `You're on the list at ${d.marinaName}. Sign in with your email, no password.`,
+    greeting: dnHello(lang, first),
+    blocks,
+  });
 }
 
 export function guestClientWelcomeSubject(input: GuestClientWelcomeInput): string {
-  return `Welcome to DockNow, ${firstName(input.fullName)} — ${input.marinaName}`;
+  return guestClientWelcomeEmail(input, input.lang ?? "en").subject;
 }
 
-export function buildGuestClientWelcomeHtml(
-  input: GuestClientWelcomeInput,
-): string {
-  const name = escapeHtml(firstName(input.fullName));
-  const marina = escapeHtml(input.marinaName);
-  const loginUrl = escapeHtml(input.loginUrl || "https://docknow.com");
-  const listingUrl = input.listingUrl ? escapeHtml(input.listingUrl) : "";
-  const year = new Date().getFullYear();
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome to DockNow</title>
-</head>
-<body style="margin:0;padding:0;background:#020617;font-family:Inter,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#020617;padding:40px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#0f1729;border-radius:20px;overflow:hidden;border:1px solid rgba(14,165,233,0.18);">
-          <tr>
-            <td style="background:linear-gradient(135deg,#020617 0%,#0c4a6e 55%,#0369a1 100%);padding:44px 36px 36px;text-align:center;">
-              <img src="https://docknow.com/images/logo.png" alt="DockNow" width="120" style="width:120px;height:auto;margin-bottom:18px;display:block;margin-left:auto;margin-right:auto;" />
-              <div style="display:inline-block;background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:14px;">Guest account</div>
-              <h1 style="margin:12px 0 8px;color:#ffffff;font-size:28px;line-height:1.25;font-weight:700;">You're on the list at ${marina}</h1>
-              <p style="margin:0;color:#bae6fd;font-size:15px;">Sign in with your email. No password.</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:36px 36px 8px;">
-              <p style="margin:0 0 8px;color:#f8fafc;font-size:22px;font-weight:700;">Hello ${name},</p>
-              <p style="margin:0 0 20px;color:#94a3b8;font-size:15px;line-height:1.7;">
-                The team at <strong style="color:#e2e8f0;">${marina}</strong> added you as a
-                <strong style="color:#e2e8f0;">DockNow guest</strong>. You can book stays, share arrival
-                documents, and keep your boat profile in one place.
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;">
-                <tr>
-                  <td align="center" style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);border-radius:14px;padding:16px 24px;">
-                    <a href="${loginUrl}" style="display:inline-block;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:0.2px;">Open DockNow →</a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:0 0 22px;color:#64748b;font-size:13px;text-align:center;">
-                Sign in with <strong style="color:#cbd5e1;">this email</strong>. We send a 6-digit code. No password to remember.
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td width="33%" valign="top" style="padding:0 6px 16px 0;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">01</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Book stays</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Reserve slips at ${marina}</div>
-                    </div>
-                  </td>
-                  <td width="33%" valign="top" style="padding:0 3px 16px 3px;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">02</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Arrival</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Insurance, FMM, and files</div>
-                    </div>
-                  </td>
-                  <td width="33%" valign="top" style="padding:0 0 16px 6px;">
-                    <div style="background:#1d2839;border:1px solid #344156;border-radius:12px;padding:16px 12px;text-align:center;">
-                      <div style="color:#38bdf8;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px;">03</div>
-                      <div style="color:#f1f5f9;font-size:13px;font-weight:700;">Reservations</div>
-                      <div style="color:#64748b;font-size:12px;line-height:1.45;margin-top:4px;">Track trips in one inbox</div>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-              ${
-                listingUrl
-                  ? `<div style="background:rgba(14,165,233,0.08);border:1px solid rgba(14,165,233,0.2);border-radius:14px;padding:18px 20px;margin-bottom:24px;">
-                <div style="color:#38bdf8;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">Marina listing</div>
-                <a href="${listingUrl}" style="color:#e0f2fe;font-size:15px;font-weight:700;text-decoration:none;">View ${marina} on DockNow</a>
-              </div>`
-                  : ""
-              }
-              <p style="margin:0 0 8px;color:#cbd5e1;font-size:13px;font-weight:700;">Español</p>
-              <p style="margin:0 0 20px;color:#64748b;font-size:13px;line-height:1.65;">
-                El equipo de ${marina} te agregó como huésped en DockNow. Entra con este correo —
-                te enviamos un código de 6 dígitos, sin contraseña. Desde ahí reservas, documentos de llegada y tu perfil.
-              </p>
-              <p style="margin:0;color:#94a3b8;font-size:14px;line-height:1.7;">
-                Questions? Write us at
-                <a href="mailto:support@docknow.app" style="color:#38bdf8;text-decoration:none;">support@docknow.app</a>.
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:28px 36px 36px;border-top:1px solid #1d2839;text-align:center;">
-              <p style="margin:0 0 4px;color:#0ea5e9;font-size:15px;font-weight:700;">DockNow</p>
-              <p style="margin:0;color:#475569;font-size:12px;">Marinas, transients, and arrivals — one bridge.<br />© ${year} DockNow</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+export function buildGuestClientWelcomeHtml(input: GuestClientWelcomeInput): string {
+  return guestClientWelcomeEmail(input, input.lang ?? "en").html;
 }

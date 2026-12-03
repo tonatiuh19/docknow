@@ -30,5 +30,12 @@ describe("guestDocumentReminderEmail", () => {
     expect(html).toContain("Upload documents");
     expect(html).toContain("/reservations/42/arrival");
     expect(html).toContain("Alex");
+    expect(html).toContain("logo-email.png");
+  });
+
+  it("renders Spanish when asked", () => {
+    const es = { ...input, lang: "es" as const };
+    expect(guestDocumentReminderSubject(es)).toContain("sube tus documentos");
+    expect(buildGuestDocumentReminderHtml(es)).toContain("Subir documentos");
   });
 });
