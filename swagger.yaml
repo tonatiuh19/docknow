@@ -91,6 +91,10 @@ components:
         default_locale: { type: string, enum: [en, es], nullable: true }
         sms_enabled: { type: boolean }
         voice_enabled: { type: boolean }
+        voice_engine:
+          type: string
+          enum: [classic, natural]
+          description: "classic = keypad menu + Polly voice; natural = Twilio ConversationRelay (streamed, interruptible, ~$0.07/min extra), falls back to classic automatically"
         is_active: { type: boolean }
         is_primary: { type: boolean }
         webhooks_connected_at: { type: string, format: date-time, nullable: true }
@@ -4148,6 +4152,13 @@ paths:
                       twilio: { type: object, properties: { configured: { type: boolean }, reachable: { type: boolean } } }
                       phone_enabled: { type: boolean }
                       webhooks: { type: object, properties: { sms: { type: string }, voice: { type: string } } }
+                      natural_voice:
+                        type: object
+                        description: "Natural-voice circuit breaker: unhealthy (≥3 relay failures in 15 min) sends new calls to classic"
+                        properties:
+                          healthy: { type: boolean }
+                          failures_15m: { type: integer }
+                          calls_24h: { type: integer }
         "401": { description: Not signed in }
         "403": { description: "code platform_admin_required" }
     post:
@@ -4194,6 +4205,7 @@ paths:
                 default_locale: { type: string, enum: [en, es], nullable: true }
                 sms_enabled: { type: boolean }
                 voice_enabled: { type: boolean }
+                voice_engine: { type: string, enum: [classic, natural] }
                 is_active: { type: boolean }
                 is_primary: { type: boolean, enum: [true], description: "Makes this the only primary line" }
       responses:
@@ -4301,10 +4313,12 @@ paths:
   /webhooks/twilio/voice/language:
     post:
       tags: [Support Assistant]
-      summary: "Call language chosen (Digits 1 = English, 2 = Spanish) → menu: 1 help, 2 list your marina, 3 a person texts you back, or speak"
+      summary: "Call language chosen (Digits 1 / say English, 2 / say español) → menu: 1 help, 2 list your marina, 3 a person texts you back, 9 switch language, or speak"
+      description: No choice asks once more (tries=1); then Spanish-speaking country codes default to Spanish, others to English.
       operationId: twilioSupportVoiceLanguage
       parameters:
         - { in: query, name: lang, schema: { type: string, enum: [en, es] } }
+        - { in: query, name: tries, schema: { type: integer } }
       requestBody:
         required: true
         content:
@@ -4320,6 +4334,80 @@ paths:
       responses:
         "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
         "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /webhooks/twilio/voice/relay-end:
+    post:
+      tags: [Support Assistant]
+      summary: "Natural voice: ConversationRelay session ended (Connect action)"
+      description: |
+        HandoffData.reason person → ticket + text-back; end_call/handoff → hang up; silence → goodbye.
+        A failure (ErrorCode, SessionStatus failed, reason fallback) records relay_failed_at and continues the same call
+        on the classic flow. A session that just stopped reconnects (n < 2) while the breaker is healthy.
+      operationId: twilioSupportVoiceRelayEnd
+      parameters:
+        - { in: query, name: lang, schema: { type: string, enum: [en, es] } }
+        - { in: query, name: n, schema: { type: integer }, description: Re-entries so far }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                CallSid: { type: string }
+                CallStatus: { type: string }
+                SessionStatus: { type: string }
+                HandoffData: { type: string, description: 'JSON {"reason": "person|handoff|end_call|silence|fallback", "lang": "en|es"}' }
+                ErrorCode: { type: string }
+      responses:
+        "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
+        "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /webhooks/twilio/relay:
+    get:
+      tags: [Support Assistant]
+      summary: "Natural voice WebSocket (wss) for Twilio ConversationRelay (api/voice-relay.ts, Vercel WebSockets)"
+      description: |
+        Upgrade to WebSocket. Twilio's setup message must carry customParameters {chat, lang, token}; the token is an
+        HMAC bound to CallSid + chat (3 h) or the socket closes with 1008. Plain GET returns a health JSON.
+      operationId: twilioSupportVoiceRelaySocket
+      responses:
+        "101": { description: Switching protocols }
+        "200": { description: Health check }
+
+  /support/voice/relay:
+    post:
+      tags: [Support Assistant]
+      summary: "Internal: one natural-voice step from the relay (streams NDJSON)"
+      description: |
+        Called only by api/voice-relay.ts. Signed with x-relay-ts (±5 min) + x-relay-signature (HMAC of ts.body with a key
+        derived from TWILIO_AUTH_TOKEN) and the session token. Streams lines {"t":"text","text"} | {"t":"lang","lang"} |
+        {"t":"done","end"?}. kind interrupt records what the caller heard.
+      operationId: supportVoiceRelayStep
+      parameters:
+        - { in: header, name: x-relay-ts, required: true, schema: { type: string } }
+        - { in: header, name: x-relay-signature, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, callSid, chat, token]
+              properties:
+                kind: { type: string, enum: [prompt, digit, silence, interrupt] }
+                callSid: { type: string }
+                chat: { type: string }
+                token: { type: string }
+                lang: { type: string, enum: [en, es] }
+                text: { type: string }
+                digit: { type: string }
+                n: { type: integer }
+                spoken: { type: string }
+      responses:
+        "200": { description: NDJSON stream, content: { application/x-ndjson: { schema: { type: string } } } }
+        "403": { description: "code relay_forbidden" }
+        "404": { description: "code relay_chat_not_found" }
 
   /webhooks/twilio/voice/menu:
     post:

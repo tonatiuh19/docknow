@@ -96,6 +96,14 @@ export default {
     localeHint: "\"Ask the caller\" plays an English / Spanish choice first. Texts always follow the person's language.",
     save: "Save",
     cancel: "Cancel",
+    engine: {
+      label: "Voice engine",
+      classic: "Classic",
+      natural: "Natural",
+      classicHint: "Keypad and short spoken answers. Included in normal call minutes.",
+      naturalHint: "Human-sounding voice that answers as it thinks and lets callers interrupt (Twilio ConversationRelay, about $0.07 per minute extra). Falls back to Classic automatically.",
+      paused: "Natural voice is paused after {{count}} failed calls in the last 15 minutes. Calls use Classic until it recovers.",
+    },
     channel: { sms: "Texts", voice: "Calls" },
     locale: { ask: "Ask the caller (EN / ES)", en: "English", es: "Spanish" },
     status: {

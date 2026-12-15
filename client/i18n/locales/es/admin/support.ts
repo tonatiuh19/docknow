@@ -96,6 +96,14 @@ export default {
     localeHint: "\"Preguntar al llamar\" ofrece primero inglés / español. Los mensajes siempre siguen el idioma de la persona.",
     save: "Guardar",
     cancel: "Cancelar",
+    engine: {
+      label: "Motor de voz",
+      classic: "Clásico",
+      natural: "Natural",
+      classicHint: "Teclado y respuestas habladas cortas. Incluido en los minutos normales.",
+      naturalHint: "Voz que suena humana, responde mientras piensa y permite interrumpir (Twilio ConversationRelay, unos $0.07 por minuto extra). Si falla, pasa a Clásico solo.",
+      paused: "La voz natural está en pausa tras {{count}} llamadas fallidas en los últimos 15 minutos. Las llamadas usan Clásico hasta que se recupere.",
+    },
     channel: { sms: "Mensajes", voice: "Llamadas" },
     locale: { ask: "Preguntar al llamar (EN / ES)", en: "Inglés", es: "Español" },
     status: {

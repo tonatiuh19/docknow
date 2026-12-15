@@ -17,6 +17,7 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
+  Sparkles,
   Star,
   Ticket,
   Unplug,
@@ -212,6 +213,12 @@ export default function AdminSupportPhoneLines() {
           </div>
         ) : null}
         {error && !data ? <p className="text-sm text-destructive">{errorText(error)}</p> : null}
+        {data && !data.natural_voice.healthy && lines.some((l) => l.voice_engine === "natural") ? (
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-secondary p-4 text-sm text-secondary-foreground" role="status" data-testid="natural-voice-paused">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <p>{t("admin.support.phoneLines.engine.paused", { count: data.natural_voice.failures_15m })}</p>
+          </div>
+        ) : null}
 
         {data && lines.length > 0 ? (
           <div className="grid grid-cols-3 gap-3">
@@ -367,6 +374,7 @@ function PhoneLineCard({
     ? new Intl.DateTimeFormat(appLocale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(line.stats.last_activity_at))
     : null;
   const canConnect = line.webhook_status !== "connected" && line.webhook_status !== "not_in_account" && line.webhook_status !== "unknown";
+  const engineEditable = line.voice_enabled && line.is_active;
 
   return (
     <Card className={`relative overflow-hidden transition-opacity ${line.is_active ? "" : "opacity-70"}`} data-testid={`phone-line-${line.id}`}>
@@ -437,6 +445,39 @@ function PhoneLineCard({
               </label>
             );
           })}
+        </div>
+
+        <div className="space-y-1.5">
+          <div
+            role="radiogroup"
+            aria-label={t("admin.support.phoneLines.engine.label")}
+            aria-disabled={!engineEditable}
+            className={`grid grid-cols-2 gap-1 rounded-xl bg-secondary/60 p-1 transition-opacity ${engineEditable ? "" : "opacity-60"}`}
+            data-testid="phone-line-engine"
+          >
+            {(["classic", "natural"] as const).map((engine) => {
+              const selected = line.voice_engine === engine;
+              return (
+                <button
+                  key={engine}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={busy || selected || !engineEditable}
+                  onClick={() => onToggle({ voice_engine: engine })}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+                    selected ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {engine === "natural" ? <Sparkles className={`h-3.5 w-3.5 ${selected ? "text-primary" : ""}`} /> : <PhoneCall className="h-3.5 w-3.5" />}
+                  {t(`admin.support.phoneLines.engine.${engine}`)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t(line.voice_engine === "natural" ? "admin.support.phoneLines.engine.naturalHint" : "admin.support.phoneLines.engine.classicHint")}
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">

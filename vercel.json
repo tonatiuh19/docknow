@@ -7,6 +7,9 @@
     "api/index.ts": {
       "includeFiles": "{api/assets/**,node_modules/pdf-parse/**,node_modules/pdfjs-dist/**,node_modules/@napi-rs/**}",
       "maxDuration": 60
+    },
+    "api/voice-relay.ts": {
+      "maxDuration": 1800
     }
   },
   "routes": [
@@ -21,6 +24,10 @@
     {
       "src": "/sitemap.xml",
       "dest": "/api/index.ts"
+    },
+    {
+      "src": "/api/webhooks/twilio/relay",
+      "dest": "/api/voice-relay.ts"
     },
     {
       "src": "/api/(.*)",

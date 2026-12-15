@@ -1240,6 +1240,8 @@ export interface SupportPhoneLine {
   default_locale: "en" | "es" | null;
   sms_enabled: boolean;
   voice_enabled: boolean;
+  /** Calls: classic (keypad/speech loop) or natural (Twilio ConversationRelay, falls back to classic) */
+  voice_engine: "classic" | "natural";
   is_active: boolean;
   /** Number quoted to people and used when a chat has no line */
   is_primary: boolean;
@@ -1276,6 +1278,8 @@ export interface SupportPhoneLinesResponse {
     /** Global switch (Twilio keys + assistant on + SUPPORT_PHONE_ENABLED) */
     phone_enabled: boolean;
     webhooks: { sms: string; voice: string };
+    /** Natural voice (ConversationRelay): circuit breaker + recent usage */
+    natural_voice: { healthy: boolean; failures_15m: number; calls_24h: number };
   };
 }
 
@@ -1284,6 +1288,7 @@ export interface SupportPhoneLineUpdateRequest {
   default_locale?: "en" | "es" | null;
   sms_enabled?: boolean;
   voice_enabled?: boolean;
+  voice_engine?: "classic" | "natural";
   is_active?: boolean;
   is_primary?: true;
 }

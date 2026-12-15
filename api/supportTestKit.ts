@@ -13,13 +13,16 @@ export const callTool = (name: string, input: Record<string, unknown>, text = ""
   stop_reason: "tool_use",
 });
 
+/** Streams `text`, then waits until the request's AbortSignal fires (caller interrupted). */
+export const hang = (text = "Let me think about that"): Scripted => ({ content: [{ type: "text", text }], stop_reason: "hang" });
+
 export function createFakeAnthropic() {
   const script: Scripted[] = [];
   const calls: any[] = [];
   const client = {
     beta: {
       messages: {
-        stream(params: any) {
+        stream(params: any, options?: { signal?: AbortSignal }) {
           calls.push(JSON.parse(JSON.stringify(params)));
           const next = script.shift() ?? say("ok");
           let onText: ((d: string) => void) | null = null;
@@ -31,6 +34,13 @@ export function createFakeAnthropic() {
             async finalMessage() {
               for (const b of next.content) {
                 if (b.type === "text") for (const chunk of b.text.match(/.{1,6}/gs) || []) onText?.(chunk);
+              }
+              if (next.stop_reason === "hang") {
+                await new Promise<void>((resolve) => {
+                  if (options?.signal?.aborted) return resolve();
+                  options?.signal?.addEventListener("abort", () => resolve(), { once: true });
+                });
+                throw Object.assign(new Error("Request was aborted."), { name: "APIUserAbortError" });
               }
               return {
                 id: "msg_test",

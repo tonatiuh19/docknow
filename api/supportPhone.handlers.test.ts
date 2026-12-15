@@ -365,9 +365,36 @@ describe("SMS assistant", () => {
 describe("voice assistant", () => {
   it("answers with a language prompt", async () => {
     const res = await call("", {});
-    expect(res.text).toContain('<Gather input="dtmf" action="/api/webhooks/twilio/voice/language"');
-    expect(res.text).toContain("For English, press 1.");
-    expect(res.text).toContain('<Say voice="Polly.Mia-Neural" language="es-MX">Para español, oprima 2.</Say>');
+    expect(res.text).toContain('<Gather input="dtmf speech" action="/api/webhooks/twilio/voice/language?tries=0"');
+    expect(res.text).toContain('hints="español, espanol, Spanish, English, inglés"');
+    expect(res.text).toContain("For English, press 1 or say English.");
+    expect(res.text).toContain('<Say voice="Polly.Mia-Neural" language="es-MX">Para español, oprima 2 o diga español.</Say>');
+  });
+
+  it("saying \"español\" picks Spanish even when the keypress never arrives", async () => {
+    newPhoneChat({ channel: "voice" });
+    const res = await call("/language?tries=0", { SpeechResult: "Español." });
+    expect(res.text).toContain("Soy Sofía");
+    expect(res.text).toContain('<Say voice="Polly.Joanna-Neural" language="en-US">For English, press 9.</Say>');
+  });
+
+  it("silence asks once more, then a Mexican number defaults to Spanish", async () => {
+    newPhoneChat({ channel: "voice" });
+    const again = await call("/language?tries=0&silent=1", {});
+    expect(again.text).toContain("/api/webhooks/twilio/voice/language?tries=1");
+    expect(again.text).not.toContain("Hi, thanks for calling");
+    const res = await twilio("/api/webhooks/twilio/voice/language?tries=1&silent=1", { CallSid: `CA${seq}`, From: "+525512340000", To: DOCKNOW });
+    expect(res.text).toContain("Soy Sofía");
+    const us = await call("/language?tries=1&silent=1", {});
+    expect(us.text).toContain("I&apos;m Sofía");
+  });
+
+  it("pressing 9 in the menu switches the language", async () => {
+    newPhoneChat({ channel: "voice", call_sid: `CA${seq}` });
+    const res = await call("/menu?lang=en", { Digits: "9" });
+    expect(res.text).toContain("Soy Sofía");
+    expect(res.text).toContain("/api/webhooks/twilio/voice/menu?lang=es");
+    expect(db.find(/INSERT INTO support_chats/)[0].values[10]).toBe("es"); // the call continues in Spanish
   });
 
   it("Spanish menu discloses the AI and offers the options", async () => {

@@ -3967,6 +3967,8 @@ CREATE TABLE `support_chats` (
   `phone_e164` VARCHAR(20) DEFAULT NULL COMMENT 'Caller / texter number for sms + voice chats',
   `call_sid` VARCHAR(64) DEFAULT NULL COMMENT 'Twilio CallSid for voice chats',
   `phone_line_id` INT DEFAULT NULL COMMENT 'support_phone_lines.id the SMS/call came in on (replies go out from it)',
+  `voice_engine` ENUM('classic','natural') DEFAULT NULL COMMENT 'Engine a call used (voice chats)',
+  `relay_failed_at` DATETIME DEFAULT NULL COMMENT 'Natural voice failed on this call (circuit breaker)',
   `status` ENUM('active', 'handed_off', 'closed') NOT NULL DEFAULT 'active',
   `title` VARCHAR(200) DEFAULT NULL,
   `locale` VARCHAR(5) DEFAULT NULL,
@@ -3988,7 +3990,8 @@ CREATE TABLE `support_chats` (
   KEY `idx_support_chats_ticket` (`ticket_id`),
   KEY `idx_support_chats_phone` (`phone_e164`, `channel`, `last_message_at`),
   KEY `idx_support_chats_call` (`call_sid`),
-  KEY `idx_support_chats_line` (`phone_line_id`)
+  KEY `idx_support_chats_line` (`phone_line_id`),
+  KEY `idx_support_chats_relay_failed` (`relay_failed_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Append-only transcript. `api_content` holds the exact Anthropic content blocks so the
@@ -4043,6 +4046,7 @@ CREATE TABLE `support_phone_lines` (
   `default_locale` ENUM('en','es') DEFAULT NULL COMMENT 'Call language; NULL = ask the caller',
   `sms_enabled` TINYINT(1) NOT NULL DEFAULT 1,
   `voice_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `voice_engine` ENUM('classic','natural') NOT NULL DEFAULT 'classic' COMMENT 'classic = Gather/Say loop; natural = ConversationRelay (falls back to classic)',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `is_primary` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Number quoted to people and used when a chat has no line',
   `webhooks_connected_at` DATETIME DEFAULT NULL,

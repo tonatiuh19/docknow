@@ -83,9 +83,11 @@ interface SupportPhoneLinesState {
   error: PhoneLineError | null;
   /** Line id (or "add") currently being saved */
   saving: number | "add" | null;
+  /** Newest update request per line: an older response must not undo a newer optimistic change. */
+  latestUpdate: Record<number, string>;
 }
 
-const initialState: SupportPhoneLinesState = { data: null, loading: false, error: null, saving: null };
+const initialState: SupportPhoneLinesState = { data: null, loading: false, error: null, saving: null, latestUpdate: {} };
 
 const supportPhoneLinesSlice = createSlice({
   name: "supportPhoneLines",
@@ -110,6 +112,7 @@ const supportPhoneLinesSlice = createSlice({
       })
       .addCase(updateSupportPhoneLine.pending, (state, action) => {
         state.saving = action.meta.arg.id;
+        state.latestUpdate[action.meta.arg.id] = action.meta.requestId;
         // Optimistic: toggles feel instant; a failure refetches.
         const line = state.data?.lines.find((l) => l.id === action.meta.arg.id);
         if (line) {
@@ -119,6 +122,8 @@ const supportPhoneLinesSlice = createSlice({
         }
       })
       .addCase(updateSupportPhoneLine.fulfilled, (state, action) => {
+        if (state.latestUpdate[action.meta.arg.id] !== action.meta.requestId) return;
+        delete state.latestUpdate[action.meta.arg.id];
         state.saving = null;
         const line = state.data?.lines.find((l) => l.id === action.payload.id);
         if (line) Object.assign(line, action.payload);

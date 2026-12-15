@@ -13,6 +13,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   default_locale: null,
   sms_enabled: true,
   voice_enabled: true,
+  voice_engine: "classic",
   is_active: true,
   is_primary: true,
   webhooks_connected_at: null,
@@ -40,6 +41,7 @@ test.describe("admin phone lines", () => {
       patches: [] as unknown[],
       connects: [] as unknown[],
       added: [] as unknown[],
+      relayHealthy: true,
     };
     await page.route("**/api/support/admin/phone-lines", async (r) => {
       if (r.request().method() === "POST") {
@@ -62,6 +64,7 @@ test.describe("admin phone lines", () => {
                 ],
             twilio: { configured: true, reachable: true },
             phone_enabled: true,
+            natural_voice: { healthy: state.relayHealthy, failures_15m: state.relayHealthy ? 0 : 3, calls_24h: 4 },
             webhooks: { sms: "https://www.docknow.com/api/webhooks/twilio/sms", voice: "https://www.docknow.com/api/webhooks/twilio/voice" },
           },
         },
@@ -92,8 +95,17 @@ test.describe("admin phone lines", () => {
     await expect(card.getByTestId("phone-line-status")).toHaveText("Connected");
     expect(state.connects).toHaveLength(1);
 
+    // Natural voice: switch the engine; the classic option comes back selectable.
+    const engine = card.getByTestId("phone-line-engine");
+    await expect(engine.getByRole("radio", { name: "Classic" })).toHaveAttribute("aria-checked", "true");
+    await engine.getByRole("radio", { name: "Natural" }).click();
+    await expect.poll(() => state.patches).toContainEqual({ voice_engine: "natural" });
+    await expect(engine.getByRole("radio", { name: "Natural" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("natural-voice-paused")).toHaveCount(0);
+
     await card.getByTestId("phone-line-voice").click();
     await expect.poll(() => state.patches).toContainEqual({ voice_enabled: false });
+    await expect(engine.getByRole("radio", { name: "Classic" })).toBeDisabled();
 
     // Turning the line off asks first.
     await card.getByTestId("phone-line-active").click();
@@ -114,6 +126,27 @@ test.describe("admin phone lines", () => {
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("a tripped natural-voice breaker shows the paused banner", async ({ page }) => {
+    await signInAsPlatformAdmin(page);
+    await page.route("**/api/support/admin/phone-lines", (r) =>
+      r.fulfill({
+        json: {
+          success: true,
+          data: {
+            lines: [line({ voice_engine: "natural", webhook_status: "connected" })],
+            available: [],
+            twilio: { configured: true, reachable: true },
+            phone_enabled: true,
+            natural_voice: { healthy: false, failures_15m: 3, calls_24h: 9 },
+            webhooks: { sms: "https://www.docknow.com/api/webhooks/twilio/sms", voice: "https://www.docknow.com/api/webhooks/twilio/voice" },
+          },
+        },
+      }),
+    );
+    await page.goto("/admin/support/phone-lines");
+    await expect(page.getByTestId("natural-voice-paused")).toContainText("paused after 3 failed calls");
   });
 
   test("hosts who aren't DockNow staff can't see it", async ({ page }) => {

@@ -29998,8 +29998,10 @@ async function supportRunAgentTurn(opts: {
   /** Overall budget for this turn (calls use a shorter one). */
   wallMs?: number;
   maxRounds?: number;
+  /** Natural voice: the caller interrupted / hung up — stop streaming and skip further rounds. */
+  signal?: AbortSignal;
 }): Promise<void> {
-  const { actor, chat, emit } = opts;
+  const { actor, chat, emit, signal } = opts;
   const channel = supportChannelOf(chat);
   const wallMs = opts.wallMs ?? SUPPORT_AI_WALL_MS;
   const maxRounds = opts.maxRounds ?? SUPPORT_AI_MAX_TOOL_ROUNDS;
@@ -30024,6 +30026,7 @@ async function supportRunAgentTurn(opts: {
   let totals = { input: 0, output: 0, cacheRead: 0 };
 
   for (let round = 0; round < maxRounds; round++) {
+    if (signal?.aborted) break;
     if (Date.now() - startedAt > wallMs) {
       emit("error", { code: "support_ai_timeout" });
       break;
@@ -30038,7 +30041,7 @@ async function supportRunAgentTurn(opts: {
       system,
       tools,
       messages,
-    } as Anthropic.Beta.MessageCreateParamsStreaming);
+    } as Anthropic.Beta.MessageCreateParamsStreaming, signal ? { signal } : undefined);
 
     let streamedText = "";
     stream.on("text", (delta: string) => {
@@ -30050,6 +30053,12 @@ async function supportRunAgentTurn(opts: {
     try {
       message = await stream.finalMessage();
     } catch (error) {
+      if (signal?.aborted) {
+        // Interrupted mid-reply: keep what was said so far (history stays valid: text only).
+        const said = streamedText.trim();
+        if (said) await supportInsertMessage(Number(chat.id), { role: "assistant", body: said, api_content: [{ type: "text", text: said }] });
+        break;
+      }
       if (error instanceof Anthropic.APIError) throw error;
       // Unparseable eager tool input / dropped connection: retry this round once.
       if (round === 0 && !streamedText) {
@@ -30702,6 +30711,8 @@ type SupportPhoneLine = {
   defaultLocale: SupportVoiceLang | null;
   sms: boolean;
   voice: boolean;
+  /** Voice engine for calls: classic Gather loop or natural ConversationRelay (falls back to classic). */
+  voiceEngine: "classic" | "natural";
   active: boolean;
   primary: boolean;
 };
@@ -30718,6 +30729,7 @@ function supportLineFromRow(r: RowDataPacket): SupportPhoneLine {
     defaultLocale: r.default_locale === "es" || r.default_locale === "en" ? r.default_locale : null,
     sms: Number(r.sms_enabled) === 1,
     voice: Number(r.voice_enabled) === 1,
+    voiceEngine: r.voice_engine === "natural" ? "natural" : "classic",
     active: Number(r.is_active) === 1,
     primary: Number(r.is_primary) === 1,
   };
@@ -30914,7 +30926,7 @@ function twimlSay(text: string, lang: SupportVoiceLang): string {
   return `<Say voice="${twimlEscape(voice)}" language="${lang === "es" ? "es-MX" : "en-US"}">${twimlEscape(text)}</Say>`;
 }
 
-function twimlGather(opts: { action: string; lang: SupportVoiceLang; inner?: string; speech?: boolean; timeout?: number }): string {
+function twimlGather(opts: { action: string; lang: SupportVoiceLang; inner?: string; speech?: boolean; timeout?: number; hints?: string }): string {
   const attrs = [
     `input="${opts.speech === false ? "dtmf" : "dtmf speech"}"`,
     `action="${twimlEscape(opts.action)}"`,
@@ -30923,6 +30935,7 @@ function twimlGather(opts: { action: string; lang: SupportVoiceLang; inner?: str
     `timeout="${opts.timeout ?? 6}"`,
     opts.speech === false ? "" : `speechTimeout="auto"`,
     opts.speech === false ? "" : `language="${opts.lang === "es" ? "es-MX" : "en-US"}"`,
+    opts.hints && opts.speech !== false ? `hints="${twimlEscape(opts.hints)}"` : "",
   ].filter(Boolean);
   return `<Gather ${attrs.join(" ")}>${opts.inner || ""}</Gather>`;
 }
@@ -31315,12 +31328,15 @@ function supportVoiceContext(req: Request) {
 }
 
 function supportVoiceMenuTwiml(lang: SupportVoiceLang, tries = 0): string {
+  const other: SupportVoiceLang = lang === "es" ? "en" : "es";
   return (
     twimlGather({
       action: `${SUPPORT_VOICE_BASE}/menu?lang=${lang}&tries=${tries}`,
       lang,
       timeout: 6,
-      inner: twimlSay(SUPPORT_VOICE_COPY[lang].menu(supportAiPersonaName()), lang),
+      inner:
+        twimlSay(SUPPORT_VOICE_COPY[lang].menu(supportAiPersonaName()), lang) +
+        twimlSay(other === "es" ? "Para español, oprima 9." : "For English, press 9.", other),
     }) + `<Redirect method="POST">${SUPPORT_VOICE_BASE}/menu?lang=${lang}&amp;tries=${tries}&amp;silent=1</Redirect>`
   );
 }
@@ -31384,37 +31400,66 @@ const handleSupportVoiceIncoming = async (req: Request, res: Response) => {
   if (!line) return sendTwiml(res, twimlSay(SUPPORT_VOICE_COPY.en.off, "en") + "<Hangup/>");
   if (line.defaultLocale) {
     const lang = line.defaultLocale;
+    let chat: RowDataPacket | null = null;
     try {
-      if (v.callSid) await supportVoiceChat(v.callSid, v.from, lang, line);
+      if (v.callSid) chat = (await supportVoiceChat(v.callSid, v.from, lang, line)).chat;
     } catch (error) {
       console.error("[support-phone] voice chat create failed", (error as Error)?.message || error);
     }
     const greet = lang === "es" ? "Hola, gracias por llamar a DockNow." : "Hi, thanks for calling DockNow.";
-    return sendTwiml(res, twimlSay(greet, lang) + supportVoiceMenuTwiml(lang));
+    return sendTwiml(res, twimlSay(greet, lang) + (await supportVoiceStartTwiml(chat, lang, line)));
   }
-  sendTwiml(
-    res,
-    twimlGather({
-      action: `${SUPPORT_VOICE_BASE}/language`,
-      lang: "en",
-      speech: false,
-      timeout: 5,
-      inner: twimlSay("Hi, thanks for calling DockNow. For English, press 1.", "en") + twimlSay("Para español, oprima 2.", "es"),
-    }) + `<Redirect method="POST">${SUPPORT_VOICE_BASE}/language?lang=en</Redirect>`,
-  );
+  sendTwiml(res, supportVoiceLanguageTwiml(0));
 };
+
+/**
+ * EN/ES choice by key OR voice: keypresses (DTMF) get lost on some phones, Wi-Fi calling and
+ * headsets, so "say Spanish / diga español" works too, and silence asks once more.
+ */
+function supportVoiceLanguageTwiml(tries: number): string {
+  return (
+    twimlGather({
+      action: `${SUPPORT_VOICE_BASE}/language?tries=${tries}`,
+      lang: "en",
+      timeout: 5,
+      hints: "español, espanol, Spanish, English, inglés",
+      inner:
+        twimlSay(tries === 0 ? "Hi, thanks for calling DockNow. For English, press 1 or say English." : "For English, press 1 or say English.", "en") +
+        twimlSay("Para español, oprima 2 o diga español.", "es"),
+    }) + `<Redirect method="POST">${SUPPORT_VOICE_BASE}/language?tries=${tries}&amp;silent=1</Redirect>`
+  );
+}
+
+/** Spanish-speaking country codes: their callers default to Spanish when they don't choose. */
+const SUPPORT_SPANISH_CALLING_CODES = /^\+(52|34|57|54|56|51|58|593|502|503|504|505|506|507|591|595|598|53|1809|1829|1849)/;
+
+function supportVoiceLanguageChoice(v: { digits: string; speech: string; from: string | null }): SupportVoiceLang | null {
+  if (v.digits === "2") return "es";
+  if (v.digits === "1") return "en";
+  const said = v.speech.toLowerCase();
+  if (/espa|spanish|span|ñol|castellano/.test(said) || (said && supportLooksSpanish(said))) return "es";
+  if (/english|ingl/.test(said)) return "en";
+  if (v.digits || said) return "en";
+  return null;
+}
 
 /** POST /api/webhooks/twilio/voice/language — sets the call language, then the menu. */
 const handleSupportVoiceLanguage = async (req: Request, res: Response) => {
   if (!twilioRequestValid(req)) return sendTwiml(res, "", 403);
   const v = supportVoiceContext(req);
-  const lang: SupportVoiceLang = v.digits === "2" ? "es" : v.digits ? "en" : v.lang;
+  const tries = Number(req.query.tries || 0) || 0;
+  const chosen = supportVoiceLanguageChoice(v);
+  if (!chosen && tries < 1) return sendTwiml(res, supportVoiceLanguageTwiml(tries + 1));
+  const lang: SupportVoiceLang = chosen ?? (v.from && SUPPORT_SPANISH_CALLING_CODES.test(v.from) ? "es" : "en");
+  let chat: RowDataPacket | null = null;
+  let line: SupportPhoneLine | null = null;
   try {
-    if (v.callSid) await supportVoiceChat(v.callSid, v.from, lang, await supportInboundLine(v.to, "voice"));
+    line = await supportInboundLine(v.to, "voice");
+    if (v.callSid) chat = (await supportVoiceChat(v.callSid, v.from, lang, line)).chat;
   } catch (error) {
     console.error("[support-phone] voice chat create failed", (error as Error)?.message || error);
   }
-  sendTwiml(res, supportVoiceMenuTwiml(lang));
+  sendTwiml(res, chat ? await supportVoiceStartTwiml(chat, lang, line) : supportVoiceMenuTwiml(lang));
 };
 
 /** POST /api/webhooks/twilio/voice/menu — 1 help, 2 list your marina, 3 a person, or free speech. */
@@ -31424,6 +31469,11 @@ const handleSupportVoiceMenu = async (req: Request, res: Response) => {
   const copy = SUPPORT_VOICE_COPY[v.lang];
   try {
     if (!v.callSid) return sendTwiml(res, twimlSay(copy.trouble, v.lang) + "<Hangup/>");
+    if (v.digits === "9") {
+      const lang: SupportVoiceLang = v.lang === "es" ? "en" : "es";
+      await supportVoiceChat(v.callSid, v.from, lang, await supportInboundLine(v.to, "voice"));
+      return sendTwiml(res, supportVoiceMenuTwiml(lang));
+    }
     const { actor, chat } = await supportVoiceChat(v.callSid, v.from, v.lang, await supportInboundLine(v.to, "voice"));
     if (v.digits === "3" || v.digits === "0") {
       const say = await supportVoiceHandoff(actor, chat, v.lang, "Caller pressed 3 (talk to a person) in the phone menu");
@@ -31454,6 +31504,11 @@ const handleSupportVoiceTurn = async (req: Request, res: Response) => {
   const copy = SUPPORT_VOICE_COPY[v.lang];
   try {
     if (!v.callSid) return sendTwiml(res, twimlSay(copy.trouble, v.lang) + "<Hangup/>");
+    if (v.digits === "9") {
+      const lang: SupportVoiceLang = v.lang === "es" ? "en" : "es";
+      await supportVoiceChat(v.callSid, v.from, lang, await supportInboundLine(v.to, "voice"));
+      return sendTwiml(res, supportVoiceMenuTwiml(lang));
+    }
     const { actor, chat } = await supportVoiceChat(v.callSid, v.from, v.lang, await supportInboundLine(v.to, "voice"));
     if (v.digits === "3" || v.digits === "0") {
       const say = await supportVoiceHandoff(actor, chat, v.lang, "Caller pressed 3 (talk to a person) during the call");
@@ -31508,6 +31563,414 @@ const handleSupportVoiceWait = async (req: Request, res: Response) => {
     );
   } catch (error) {
     console.error("[support-phone] voice wait failed", (error as Error)?.message || error);
+    return sendTwiml(res, twimlSay(copy.trouble, v.lang) + twimlSay(copy.bye, v.lang) + "<Hangup/>");
+  }
+};
+
+// ── Natural voice (Twilio ConversationRelay) ──
+// After the EN/ES choice, a line on voice_engine 'natural' hands the call to ConversationRelay:
+// Twilio does speech-to-text / text-to-speech and holds a WebSocket to api/voice-relay.ts (a thin
+// Vercel function, no business logic). For every caller turn the relay POSTs here
+// (/api/support/voice/relay) and streams Sofía's answer back sentence by sentence.
+// Robustness: per-call HMAC token; relay→API requests signed; Twilio reconnects the socket
+// (applicationReconnect) when the relay restarts; when ConversationRelay ends without a clean
+// hand-off, /voice/relay-end continues the call on the classic flow; a circuit breaker keeps
+// calls on classic after repeated relay failures.
+
+const SUPPORT_RELAY_TOKEN_TTL_MS = 3 * 60 * 60 * 1000;
+const SUPPORT_RELAY_BREAKER = { failures: 3, windowMin: 15 };
+const SUPPORT_RELAY_MAX_REENTRIES = 2;
+
+/** Shared secret for the relay ↔ API hop, derived from the Twilio auth token (no extra env). */
+function supportRelayKey(): string | null {
+  const token = twilioCreds()?.token;
+  return token ? crypto.createHash("sha256").update(`docknow-voice-relay:${token}`, "utf8").digest("hex") : null;
+}
+
+function supportRelayHmac(key: string, data: string): string {
+  return crypto.createHmac("sha256", key).update(data, "utf8").digest("base64url");
+}
+
+function supportRelaySafeEqual(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/** Binds a ConversationRelay session to one call + chat: `${exp}.${hmac(callSid.chat.exp)}`. */
+function supportRelayToken(callSid: string, chatPublicId: string): string | null {
+  const key = supportRelayKey();
+  if (!key) return null;
+  const exp = Date.now() + SUPPORT_RELAY_TOKEN_TTL_MS;
+  return `${exp}.${supportRelayHmac(key, `${callSid}.${chatPublicId}.${exp}`)}`;
+}
+
+function supportRelayTokenValid(token: unknown, callSid: string, chatPublicId: string): boolean {
+  const key = supportRelayKey();
+  const [expRaw, mac] = String(token || "").split(".");
+  const exp = Number(expRaw);
+  if (!key || !mac || !Number.isFinite(exp) || exp < Date.now()) return false;
+  return supportRelaySafeEqual(mac, supportRelayHmac(key, `${callSid}.${chatPublicId}.${exp}`));
+}
+
+function supportRelayWsUrl(): string {
+  const override = String(process.env.SUPPORT_RELAY_URL || "").trim();
+  if (override) return override;
+  return `${DOCKNOW_PUBLIC_ORIGIN.replace(/^https:/, "wss:")}/api/webhooks/twilio/relay`;
+}
+
+/** Natural-voice health for the admin page: breaker state + recent natural calls. */
+async function supportRelayStatus(): Promise<{ healthy: boolean; failures_15m: number; calls_24h: number }> {
+  try {
+    const [r] = await query<RowDataPacket[]>(
+      `SELECT SUM(relay_failed_at > DATE_SUB(NOW(), INTERVAL ${SUPPORT_RELAY_BREAKER.windowMin} MINUTE)) AS failures,
+              SUM(voice_engine = 'natural' AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY)) AS calls
+       FROM support_chats WHERE channel = 'voice' AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY)`,
+    );
+    const failures = Number(r?.failures || 0);
+    return { healthy: failures < SUPPORT_RELAY_BREAKER.failures, failures_15m: failures, calls_24h: Number(r?.calls || 0) };
+  } catch {
+    return { healthy: false, failures_15m: 0, calls_24h: 0 };
+  }
+}
+
+/** Closed when several natural calls failed recently: new calls stay on classic for a while. */
+async function supportRelayHealthy(): Promise<boolean> {
+  try {
+    const [r] = await query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM support_chats WHERE relay_failed_at > DATE_SUB(NOW(), INTERVAL ${SUPPORT_RELAY_BREAKER.windowMin} MINUTE)`,
+    );
+    return Number(r?.n || 0) < SUPPORT_RELAY_BREAKER.failures;
+  } catch {
+    return false;
+  }
+}
+
+const SUPPORT_RELAY_COPY = {
+  en: {
+    greeting: (persona: string) =>
+      `I'm ${persona}, DockNow's AI assistant. How can I help you today? You can press 3 at any time to have a person from our team text you.`,
+    back: "Sorry about that, I'm back. Go ahead.",
+    sorry: "Sorry about that. What can I help you with?",
+    switched: "Sure, let's continue in English.",
+  },
+  es: {
+    greeting: (persona: string) =>
+      `Soy ${persona}, la asistente con inteligencia artificial de DockNow. ¿En qué le puedo ayudar? Puede oprimir 3 en cualquier momento para que una persona del equipo le escriba.`,
+    back: "Perdón, ya estoy de vuelta. Adelante.",
+    sorry: "Perdón por eso. ¿En qué le puedo ayudar?",
+    switched: "Claro, seguimos en español.",
+  },
+} as const;
+
+function supportRelayTwiml(chat: RowDataPacket, lang: SupportVoiceLang, reentry = 0): string | null {
+  const callSid = String(chat.call_sid || "");
+  const token = callSid ? supportRelayToken(callSid, String(chat.public_id)) : null;
+  if (!token) return null;
+  const voiceAttr = (l: SupportVoiceLang) => {
+    const v = String(process.env[l === "es" ? "SUPPORT_RELAY_VOICE_ES" : "SUPPORT_RELAY_VOICE_EN"] || "").trim();
+    return v ? ` voice="${twimlEscape(v)}"` : "";
+  };
+  const code = (l: SupportVoiceLang) => (l === "es" ? "es-US" : "en-US");
+  const copy = SUPPORT_RELAY_COPY[lang];
+  const attrs = [
+    `url="${twimlEscape(supportRelayWsUrl())}"`,
+    `language="${code(lang)}"`,
+    `ttsProvider="ElevenLabs"`,
+    `transcriptionProvider="Deepgram"`,
+    `welcomeGreeting="${twimlEscape(reentry ? copy.back : copy.greeting(supportAiPersonaName()))}"`,
+    `welcomeGreetingInterruptible="any"`,
+    `interruptible="any"`,
+    `dtmfDetection="true"`,
+    `applicationReconnect="true"`,
+    `elevenlabsTextNormalization="on"`,
+    `hints="${twimlEscape("DockNow, Sofía, marina, slip, berth, dock, amarre, muelle, yate, velero")}"`,
+  ];
+  const languages = (["en", "es"] as const)
+    .map((l) => `<Language code="${code(l)}" ttsProvider="ElevenLabs"${voiceAttr(l)} transcriptionProvider="Deepgram"/>`)
+    .join("");
+  const params = [
+    ["chat", String(chat.public_id)],
+    ["lang", lang],
+    ["token", token],
+  ]
+    .map(([n, v]) => `<Parameter name="${n}" value="${twimlEscape(v)}"/>`)
+    .join("");
+  return (
+    `<Connect action="${SUPPORT_VOICE_BASE}/relay-end?lang=${lang}&amp;n=${reentry}">` +
+    `<ConversationRelay ${attrs.join(" ")}>${languages}${params}</ConversationRelay></Connect>`
+  );
+}
+
+/** After the language is known: natural voice when the line is on it and the relay is healthy, else the classic menu. */
+async function supportVoiceStartTwiml(chat: RowDataPacket | null, lang: SupportVoiceLang, line: SupportPhoneLine | null): Promise<string> {
+  const natural = !!chat && line?.voiceEngine === "natural" && (await supportRelayHealthy());
+  if (chat) {
+    await query(`UPDATE support_chats SET voice_engine = ? WHERE id = ?`, [natural ? "natural" : "classic", Number(chat.id)]).catch(() => {});
+  }
+  if (natural) {
+    const twiml = supportRelayTwiml(chat!, lang);
+    if (twiml) return twiml;
+  }
+  return supportVoiceMenuTwiml(lang);
+}
+
+/** Streams spoken sentences out of the model's deltas (no Markdown / URLs / [END_CALL]). */
+function supportSentenceStream(onSentence: (text: string) => void) {
+  let buf = "";
+  let raw = "";
+  const flush = (all: boolean) => {
+    for (;;) {
+      const open = buf.lastIndexOf("[");
+      if (!all && open >= 0 && buf.indexOf("]", open) < 0) {
+        // Hold back a possible [END_CALL] marker until it's complete.
+        const head = buf.slice(0, open);
+        const m = head.match(/^[\s\S]*?[.!?…](?=\s)|^[\s\S]*?\n/);
+        if (!m) return;
+        emit(m[0]);
+        buf = buf.slice(m[0].length);
+        continue;
+      }
+      const m = all ? (buf ? [buf] : null) : buf.match(/^[\s\S]*?[.!?…](?=\s)|^[\s\S]*?\n|^[\s\S]{160,}?[,;:](?=\s)/);
+      if (!m) return;
+      emit(m[0]);
+      buf = buf.slice(m[0].length);
+      if (all) return;
+    }
+  };
+  const emit = (chunk: string) => {
+    const text = supportSpeechText(chunk);
+    if (text) onSentence(text);
+  };
+  return {
+    push(delta: string) {
+      raw += delta;
+      buf += delta;
+      flush(false);
+    },
+    end() {
+      flush(true);
+      buf = "";
+      return raw;
+    },
+  };
+}
+
+type SupportRelayRequest = {
+  kind: "prompt" | "digit" | "interrupt" | "silence";
+  callSid: string;
+  chat: string;
+  token: string;
+  lang?: string;
+  text?: string;
+  digit?: string;
+  spoken?: string;
+  n?: number;
+};
+
+/**
+ * POST /api/support/voice/relay — one step of a natural-voice call, called by api/voice-relay.ts.
+ * Signed: x-relay-ts + x-relay-signature = HMAC(relayKey, `${ts}.${JSON body}`), plus the call token.
+ * Responds with NDJSON lines: {t:"text",text} · {t:"lang",lang} · {t:"done",end?:reason}.
+ */
+const handleSupportVoiceRelay = async (req: Request, res: Response) => {
+  const key = supportRelayKey();
+  const ts = Number(req.headers["x-relay-ts"] || 0);
+  const sig = String(req.headers["x-relay-signature"] || "");
+  const body = (req.body || {}) as SupportRelayRequest;
+  if (
+    !key ||
+    !sig ||
+    !Number.isFinite(ts) ||
+    Math.abs(Date.now() - ts) > 5 * 60 * 1000 ||
+    !supportRelaySafeEqual(sig, supportRelayHmac(key, `${ts}.${JSON.stringify(body)}`)) ||
+    !supportRelayTokenValid(body.token, String(body.callSid || ""), String(body.chat || ""))
+  ) {
+    return res.status(403).json({ success: false, code: "relay_forbidden" });
+  }
+  const [chatRow] = await query<RowDataPacket[]>(
+    `${SUPPORT_CHAT_SELECT} WHERE c.public_id = ? AND c.call_sid = ? AND c.channel = 'voice' LIMIT 1`,
+    [String(body.chat), String(body.callSid)],
+  );
+  if (!chatRow) return res.status(404).json({ success: false, code: "relay_chat_not_found" });
+  const lang: SupportVoiceLang = body.lang === "es" ? "es" : body.lang === "en" ? "en" : supportVoiceLang(chatRow.locale);
+  const copy = SUPPORT_VOICE_COPY[lang];
+
+  if (body.kind === "interrupt") {
+    const spoken = String(body.spoken || "").trim().slice(0, 600);
+    await supportInsertMessage(Number(chatRow.id), {
+      role: "event",
+      api_content: [
+        {
+          type: "text",
+          text: spoken
+            ? `<context>The caller interrupted your last reply. They only heard: "${spoken}"</context>`
+            : `<context>The caller interrupted before hearing your last reply.</context>`,
+        },
+      ],
+    });
+    return res.json({ success: true });
+  }
+
+  res.status(200);
+  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Accel-Buffering", "no");
+  (res as any).flushHeaders?.();
+  const write = (line: Record<string, unknown>) => {
+    if (!res.writableEnded) res.write(`${JSON.stringify(line)}\n`);
+  };
+  const done = (end?: string) => {
+    write({ t: "done", ...(end ? { end } : {}) });
+    res.end();
+  };
+
+  try {
+    const from = chatRow.phone_e164 ? String(chatRow.phone_e164) : null;
+    const { actor, chat } = await supportVoiceChat(String(body.callSid), from, lang, null);
+
+    if (body.kind === "silence") {
+      if (Number(body.n || 0) >= 1) return done("silence");
+      write({ t: "text", text: copy.stillThere });
+      return done();
+    }
+
+    let text = String(body.text || "").trim().slice(0, 1000);
+    if (body.kind === "digit") {
+      const d = String(body.digit || "");
+      if (d === "3" || d === "0") return done("person");
+      if (d === "9") {
+        const next: SupportVoiceLang = lang === "es" ? "en" : "es";
+        await query(`UPDATE support_chats SET locale = ? WHERE id = ?`, [next, Number(chat.id)]);
+        write({ t: "lang", lang: next });
+        write({ t: "text", text: SUPPORT_RELAY_COPY[next].switched });
+        return done();
+      }
+      if (d === "1") {
+        write({ t: "text", text: copy.ask });
+        return done();
+      }
+      if (d !== "2") return done();
+      text = copy.listMarina;
+    }
+    if (!text) return done();
+
+    if (Number(chat.user_message_count || 0) >= SUPPORT_VOICE_MAX_TURNS) {
+      const say = await supportVoiceHandoff(actor, chat, lang, "Long call: the assistant reached its turn limit");
+      write({ t: "text", text: say === copy.handoffText ? copy.tooLong : say });
+      return done("handoff");
+    }
+    await supportInsertMessage(Number(chat.id), {
+      role: "user",
+      body: text,
+      api_content: [
+        { type: "text", text: supportContextBlock(actor, { locale: lang }, chat) },
+        { type: "text", text },
+      ],
+    });
+    await query(
+      `UPDATE support_chats SET user_message_count = user_message_count + 1, last_message_at = NOW() WHERE id = ?`,
+      [Number(chat.id)],
+    );
+    if (chat.status === "handed_off" && chat.ticket_id) {
+      await supportForwardToTicket(actor, chat, text);
+      write({ t: "text", text: copy.handoffText });
+      return done("handoff");
+    }
+
+    const controller = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    let spokeAny = false;
+    let handoff = false;
+    let failed = false;
+    const sentences = supportSentenceStream((t) => {
+      spokeAny = true;
+      write({ t: "text", text: t });
+    });
+    await supportRunAgentTurn({
+      actor,
+      chat,
+      signal: controller.signal,
+      wallMs: SUPPORT_VOICE_WALL_MS,
+      maxRounds: SUPPORT_VOICE_MAX_ROUNDS,
+      emit: (event, data: any) => {
+        if (event === "delta" && data?.text) sentences.push(String(data.text));
+        else if (event === "assistant_message") sentences.push(data?.replace && data?.body ? `\n${String(data.body)}\n` : "\n");
+        else if (event === "handoff") handoff = true;
+        else if (event === "error") failed = true;
+      },
+    }).catch((error) => {
+      if (!controller.signal.aborted) {
+        console.error("[support-relay] turn failed", (error as Error)?.message || error);
+        failed = true;
+      }
+    });
+    const raw = sentences.end();
+    if (controller.signal.aborted) return res.end();
+    if (failed && !spokeAny && !handoff) {
+      const say = await supportVoiceHandoff(actor, chat, lang, "The assistant couldn't answer on a natural-voice call");
+      write({ t: "text", text: `${copy.trouble} ${say}` });
+      return done("handoff");
+    }
+    if (handoff) return done("handoff");
+    return done(/\[END_CALL\]/.test(raw) ? "end_call" : undefined);
+  } catch (error) {
+    console.error("[support-relay] step failed", (error as Error)?.message || error);
+    if (!res.writableEnded) done("fallback");
+  }
+};
+
+/**
+ * POST /api/webhooks/twilio/voice/relay-end — ConversationRelay ended (Connect action).
+ * HandoffData {reason} → person / goodbye; no clean reason while the call is up → the call
+ * continues on the classic flow (relay re-entry first when it just restarted).
+ */
+const handleSupportVoiceRelayEnd = async (req: Request, res: Response) => {
+  if (!twilioRequestValid(req)) return sendTwiml(res, "", 403);
+  const v = supportVoiceContext(req);
+  const body = (req.body || {}) as Record<string, string>;
+  const copy = SUPPORT_VOICE_COPY[v.lang];
+  const n = Number(req.query.n || 0) || 0;
+  const callUp = !body.CallStatus || body.CallStatus === "in-progress";
+  let reason = "";
+  try {
+    reason = String(JSON.parse(String(body.HandoffData || "{}"))?.reason || "");
+  } catch {
+    reason = "";
+  }
+  try {
+    if (!v.callSid || !callUp) return sendTwiml(res, "");
+    const { actor, chat } = await supportVoiceChat(v.callSid, v.from, v.lang, await supportInboundLine(v.to, "voice"));
+    if (reason === "person") {
+      const say = await supportVoiceHandoff(actor, chat, v.lang, "Caller pressed 3 (talk to a person) on a natural-voice call");
+      return sendTwiml(res, twimlSay(say, v.lang) + "<Hangup/>");
+    }
+    if (reason === "handoff" || reason === "end_call") return sendTwiml(res, "<Hangup/>");
+    if (reason === "silence") return sendTwiml(res, twimlSay(copy.bye, v.lang) + "<Hangup/>");
+
+    // No clean end: the relay failed or dropped. Count it for the circuit breaker.
+    const errored = !!body.ErrorCode || body.SessionStatus === "failed" || reason === "fallback";
+    if (errored) {
+      console.warn("[support-relay] session ended without hand-off", {
+        status: body.SessionStatus,
+        error: body.ErrorCode,
+        reason: reason || null,
+      });
+      await query(`UPDATE support_chats SET relay_failed_at = NOW(), voice_engine = 'classic' WHERE id = ?`, [Number(chat.id)]);
+    } else if (n < SUPPORT_RELAY_MAX_REENTRIES && (await supportRelayHealthy())) {
+      const twiml = supportRelayTwiml(chat, v.lang, n + 1);
+      if (twiml) return sendTwiml(res, twiml);
+    }
+    const sorry = SUPPORT_RELAY_COPY[v.lang].sorry;
+    return sendTwiml(
+      res,
+      twimlGather({ action: `${SUPPORT_VOICE_BASE}/turn?lang=${v.lang}`, lang: v.lang, timeout: 7, inner: twimlSay(sorry, v.lang) }) +
+        `<Redirect method="POST">${SUPPORT_VOICE_BASE}/turn?lang=${v.lang}&amp;silent=1</Redirect>`,
+    );
+  } catch (error) {
+    console.error("[support-relay] relay-end failed", (error as Error)?.message || error);
     return sendTwiml(res, twimlSay(copy.trouble, v.lang) + twimlSay(copy.bye, v.lang) + "<Hangup/>");
   }
 };
@@ -31785,6 +32248,7 @@ function supportLineRowView(r: RowDataPacket) {
     default_locale: r.default_locale === "en" || r.default_locale === "es" ? (r.default_locale as "en" | "es") : null,
     sms_enabled: Number(r.sms_enabled) === 1,
     voice_enabled: Number(r.voice_enabled) === 1,
+    voice_engine: r.voice_engine === "natural" ? ("natural" as const) : ("classic" as const),
     is_active: Number(r.is_active) === 1,
     is_primary: Number(r.is_primary) === 1,
     webhooks_connected_at: r.webhooks_connected_at || null,
@@ -31864,6 +32328,7 @@ const handleAdminSupportPhoneLines = async (req: Request, res: Response) => {
         twilio,
         phone_enabled: supportPhoneEnabled(),
         webhooks: { sms: SUPPORT_WEBHOOK_SMS, voice: SUPPORT_WEBHOOK_VOICE },
+        natural_voice: await supportRelayStatus(),
       },
     });
   } catch (error) {
@@ -31936,6 +32401,7 @@ const SupportPhoneLineUpdateSchema = z
     default_locale: z.enum(["en", "es"]).nullable().optional(),
     sms_enabled: z.boolean().optional(),
     voice_enabled: z.boolean().optional(),
+    voice_engine: z.enum(["classic", "natural"]).optional(),
     is_active: z.boolean().optional(),
     is_primary: z.literal(true).optional(),
   })
@@ -31975,6 +32441,7 @@ const handleAdminSupportPhoneLineUpdate = async (req: Request, res: Response) =>
     if (p.default_locale !== undefined) { sets.push("default_locale = ?"); params.push(p.default_locale); }
     if (p.sms_enabled !== undefined) { sets.push("sms_enabled = ?"); params.push(p.sms_enabled ? 1 : 0); }
     if (p.voice_enabled !== undefined) { sets.push("voice_enabled = ?"); params.push(p.voice_enabled ? 1 : 0); }
+    if (p.voice_engine !== undefined) { sets.push("voice_engine = ?"); params.push(p.voice_engine); }
     if (p.is_active !== undefined) { sets.push("is_active = ?"); params.push(p.is_active ? 1 : 0); }
     if (p.is_primary) {
       await query(`UPDATE support_phone_lines SET is_primary = 0 WHERE id <> ? AND is_primary = 1`, [id]);
@@ -43808,6 +44275,9 @@ function createServer() {
   expressApp.post("/api/webhooks/twilio/voice/menu", handleSupportVoiceMenu);
   expressApp.post("/api/webhooks/twilio/voice/turn", handleSupportVoiceTurn);
   expressApp.post("/api/webhooks/twilio/voice/wait", handleSupportVoiceWait);
+  expressApp.post("/api/webhooks/twilio/voice/relay-end", handleSupportVoiceRelayEnd);
+  // Natural voice: called by api/voice-relay.ts (signed), streams NDJSON.
+  expressApp.post("/api/support/voice/relay", handleSupportVoiceRelay);
   expressApp.get("/api/marina-onboarding-invites/:token", handleMarinaOnboardingInvite);
   expressApp.get("/api/support/assistant/status", handleSupportAssistantStatus);
   expressApp.get(
