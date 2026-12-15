@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { useTranslation } from "react-i18next";
@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { fetchMarinaOnboardingInvite } from "@/store/slices/marinaOnboardingInviteSlice";
 import {
   nextStep,
   prevStep,
@@ -81,6 +82,7 @@ import {
   CircleDot,
   Leaf,
   Shuffle,
+  Sparkles,
 } from "lucide-react";
 
 // ─── constants ────────────────────────────────────────────────────────────────
@@ -366,6 +368,14 @@ const BecomeHost = () => {
     null,
   );
   const [draftHydrated, setDraftHydrated] = useState(false);
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite");
+  const {
+    invite,
+    status: inviteStatus,
+    token: loadedInviteToken,
+  } = useAppSelector((state) => state.marinaOnboardingInvite);
+  const invitePrefilledRef = useRef<string | null>(null);
   const directionRef = useRef(1);
   const prevStepRef = useRef(currentStep);
 
@@ -386,6 +396,39 @@ const BecomeHost = () => {
     }
     setDraftHydrated(true);
   }, []);
+
+  // Link texted by DockNow's assistant: load what the person already told us.
+  useEffect(() => {
+    if (inviteToken && loadedInviteToken !== inviteToken) {
+      void dispatch(fetchMarinaOnboardingInvite(inviteToken));
+    }
+  }, [dispatch, inviteToken, loadedInviteToken]);
+
+  // Prefill empty fields only (never overwrite what they typed); claims go to the listing.
+  useEffect(() => {
+    if (!invite || inviteStatus !== "ready" || !inviteToken) return;
+    if (invitePrefilledRef.current === inviteToken) return;
+    invitePrefilledRef.current = inviteToken;
+    if (invite.kind === "claim" && invite.marina) {
+      navigate(`/discover/${invite.marina.slug}?claim=${encodeURIComponent(inviteToken)}`, { replace: true });
+      return;
+    }
+    setPendingDraft(null);
+    dispatch(
+      updateFormData({
+        name: formData.name || invite.marina_name,
+        city: formData.city || invite.city || "",
+        state: formData.state || invite.state || "",
+        country: formData.country || invite.country || "",
+        host_name: formData.host_name || invite.contact_name,
+        host_email: formData.host_email || invite.contact_email || "",
+        host_phone: formData.host_phone || invite.contact_phone || "",
+        contact_name: formData.contact_name || invite.contact_name,
+        contact_email: formData.contact_email || invite.contact_email || "",
+        contact_phone: formData.contact_phone || invite.contact_phone || "",
+      }),
+    );
+  }, [invite, inviteStatus, inviteToken, dispatch, navigate, formData]);
 
   // Autosave after hydrate decision (skip while resume banner is pending).
   useEffect(() => {
@@ -500,7 +543,13 @@ const BecomeHost = () => {
       );
       return;
     }
-    void dispatch(submitMarinaRegistration(payload));
+    void dispatch(
+      submitMarinaRegistration(
+        inviteToken && inviteStatus === "ready"
+          ? { ...payload, onboarding_invite: inviteToken }
+          : payload,
+      ),
+    );
   };
 
   const progressPercent = Math.round(
@@ -653,6 +702,31 @@ const BecomeHost = () => {
         description={t("site.becomeHost.metaDescription")}
         url={typeof window !== "undefined" ? window.location.href : ""}
       />
+
+      {inviteToken && (inviteStatus === "ready" || inviteStatus === "invalid") ? (
+        <div
+          className="border-b border-ocean-500/30 bg-ocean-950/80 px-4 py-3 text-sm text-white backdrop-blur"
+          data-testid="onboarding-invite-banner"
+        >
+          <div className="mx-auto flex max-w-4xl items-start gap-3">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-ocean-300" />
+            <div>
+              <p className="font-semibold">
+                {inviteStatus === "ready"
+                  ? t("common.onboarding.inviteBannerTitle", {
+                      name: (invite?.contact_name || "").split(" ")[0],
+                    })
+                  : t("common.onboarding.inviteExpiredTitle")}
+              </p>
+              <p className="text-xs text-navy-200 mt-0.5">
+                {inviteStatus === "ready"
+                  ? t("common.onboarding.inviteBannerBody")
+                  : t("common.onboarding.inviteExpiredBody")}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {pendingDraft ? (
         <div className="border-b border-ocean-500/30 bg-ocean-950/80 px-4 py-3 text-sm text-white backdrop-blur">

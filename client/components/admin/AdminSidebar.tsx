@@ -40,6 +40,7 @@ import {
   ShoppingCart,
   UtensilsCrossed,
   ShieldCheck,
+  PhoneCall,
 } from "lucide-react";
 import {
   Popover,
@@ -741,7 +742,10 @@ export default function AdminSidebar({
           },
           // DockNow staff only: verify owners claiming directory listings.
           ...(host?.is_platform_admin
-            ? [{ name: t("admin.nav.marinaClaims"), href: "/admin/marina-claims", icon: ShieldCheck }]
+            ? [
+                { name: t("admin.nav.marinaClaims"), href: "/admin/marina-claims", icon: ShieldCheck },
+                { name: t("admin.nav.phoneLines"), href: "/admin/support/phone-lines", icon: PhoneCall },
+              ]
             : []),
         ],
       },

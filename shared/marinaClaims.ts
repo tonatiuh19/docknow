@@ -14,6 +14,8 @@ export interface MarinaClaimStartInput {
   phone?: string;
   jobTitle?: string;
   message?: string;
+  /** Token from a link DockNow's assistant texted (attribution only; additive). */
+  onboarding_invite?: string;
 }
 
 export interface MarinaClaimStartResponse {

@@ -259,6 +259,9 @@ const BookingCalendar: React.FC<Props> = ({
           key={day}
           onClick={() => handleDateClick(date)}
           disabled={isPast || availableSlips === 0}
+          // Screen readers hear the full date, not just "12".
+          aria-label={date.toLocaleDateString(appLocale, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+          aria-pressed={!!isSelected}
           className={`
             h-14 rounded-lg transition-all duration-200 relative
             flex flex-col items-center justify-center gap-0.5

@@ -24,12 +24,24 @@ interface ClaimMarinaDialogProps {
   dispute?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Prefill from an onboarding link DockNow's assistant texted. */
+  prefill?: { fullName?: string; email?: string; phone?: string } | null;
+  /** That link's token (sent with the claim for attribution). */
+  inviteToken?: string | null;
 }
 
 const STEPS = ["details", "code", "submitted"] as const;
 
 /** Claim a directory listing: details → 6-digit email code → "DockNow will call the listed phone". */
-export default function ClaimMarinaDialog({ marinaId, marinaName, dispute = false, open, onOpenChange }: ClaimMarinaDialogProps) {
+export default function ClaimMarinaDialog({
+  marinaId,
+  marinaName,
+  dispute = false,
+  open,
+  onOpenChange,
+  prefill = null,
+  inviteToken = null,
+}: ClaimMarinaDialogProps) {
   const { t } = useAppLocale();
   const dispatch = useAppDispatch();
   const flow = useAppSelector((s) => s.marinaClaims.flow[marinaId]);
@@ -45,7 +57,15 @@ export default function ClaimMarinaDialog({ marinaId, marinaName, dispute = fals
   }, [open, flow?.step, dispatch, marinaId]);
 
   const form = useFormik({
-    initialValues: { fullName: "", email: "", phone: "", jobTitle: "", message: "", attest: false },
+    initialValues: {
+      fullName: prefill?.fullName || "",
+      email: prefill?.email || "",
+      phone: prefill?.phone || "",
+      jobTitle: "",
+      message: "",
+      attest: false,
+    },
+    enableReinitialize: true,
     validationSchema: Yup.object({
       fullName: Yup.string().trim().max(255).required(t("claims.dialog.required")),
       email: Yup.string().trim().email(t("claims.dialog.invalidEmail")).max(255).required(t("claims.dialog.required")),
@@ -56,7 +76,9 @@ export default function ClaimMarinaDialog({ marinaId, marinaName, dispute = fals
     }),
     onSubmit: async ({ attest: _attest, ...values }) => {
       setEmail(values.email.trim());
-      const r = await dispatch(startMarinaClaim({ marinaId, ...values }));
+      const r = await dispatch(
+        startMarinaClaim({ marinaId, ...values, ...(inviteToken ? { onboarding_invite: inviteToken } : {}) }),
+      );
       if (startMarinaClaim.rejected.match(r)) toast.error(r.payload || t("conversations.common.failed"));
     },
   });

@@ -58,7 +58,9 @@ export const selectLoadMoreLoading = createSelector(
 
 export const selectIsAnyLoading = createSelector(
   selectDiscoveryState,
-  (discovery) => Object.values(discovery.loading).some((loading) => loading),
+  // The "Where" type-ahead is not page loading: typing must not flash the results' loading states.
+  (discovery) =>
+    Object.entries(discovery.loading).some(([key, loading]) => key !== "suggestions" && loading),
 );
 
 // Error selectors
@@ -151,6 +153,7 @@ export const selectHasActiveFilters = createSelector(
     const {
       city,
       state,
+      country,
       checkIn,
       checkOut,
       minPrice,
@@ -162,11 +165,27 @@ export const selectHasActiveFilters = createSelector(
       minDraft,
       searchTerm,
       featured,
+      bookableOnly,
+      seabedTypes,
+      mooringTypes,
+      pointTypes,
+      anchorageTypes,
+      protectionLevel,
+      marinaFeatures,
     } = params;
+    const any = (list?: unknown[]) => !!list && list.length > 0;
 
     return !!(
       city ||
       state ||
+      country ||
+      bookableOnly ||
+      any(seabedTypes) ||
+      any(mooringTypes) ||
+      any(pointTypes) ||
+      any(anchorageTypes) ||
+      (protectionLevel && protectionLevel !== "all") ||
+      any(marinaFeatures) ||
       checkIn ||
       checkOut ||
       minPrice ||
@@ -225,4 +244,9 @@ export const selectSearchBarData = createSelector(
     loading,
     hasActiveFilters,
   }),
+);
+
+export const selectResultsVersion = createSelector(
+  selectDiscoveryState,
+  (discovery) => discovery.resultsVersion,
 );

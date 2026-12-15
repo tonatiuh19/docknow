@@ -1,7 +1,11 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 import type { RootState } from "../index";
-import type { SupportTicket, SupportTicketStatus } from "@shared/api";
+import type {
+  AdminSupportThreadResponse,
+  SupportTicket,
+  SupportTicketStatus,
+} from "@shared/api";
 
 // ─── Thunks ──────────────────────────────────────────────────────────────────
 
@@ -63,6 +67,51 @@ export const updateTicketStatus = createAsyncThunk(
   },
 );
 
+export const fetchAdminSupportThread = createAsyncThunk(
+  "adminSupport/fetchThread",
+  async (ticketNumber: string, { getState, rejectWithValue }) => {
+    try {
+      const { hostAuth } = getState() as RootState;
+      const { data } = await axios.get<AdminSupportThreadResponse>(
+        `/api/support/admin/tickets/${encodeURIComponent(ticketNumber)}/thread`,
+        { headers: { Authorization: `Bearer ${hostAuth.sessionToken}` } },
+      );
+      return data.data;
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to load ticket",
+      );
+    }
+  },
+);
+
+export const replyAdminSupportTicket = createAsyncThunk(
+  "adminSupport/reply",
+  async (
+    {
+      ticketNumber,
+      message,
+      internal,
+    }: { ticketNumber: string; message: string; internal: boolean },
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    try {
+      const { hostAuth } = getState() as RootState;
+      await axios.post(
+        `/api/support/admin/tickets/${encodeURIComponent(ticketNumber)}/messages`,
+        { message, is_internal_note: internal },
+        { headers: { Authorization: `Bearer ${hostAuth.sessionToken}` } },
+      );
+      await dispatch(fetchAdminSupportThread(ticketNumber));
+      return { ticketNumber, internal };
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to send reply",
+      );
+    }
+  },
+);
+
 // ─── State ───────────────────────────────────────────────────────────────────
 
 interface AdminSupportState {
@@ -76,6 +125,10 @@ interface AdminSupportState {
     priority: string;
     search: string;
   };
+  thread: AdminSupportThreadResponse["data"] | null;
+  threadLoading: boolean;
+  threadError: string | null;
+  replying: boolean;
 }
 
 const initialState: AdminSupportState = {
@@ -84,6 +137,10 @@ const initialState: AdminSupportState = {
   loading: false,
   error: null,
   filters: { status: "", category: "", priority: "", search: "" },
+  thread: null,
+  threadLoading: false,
+  threadError: null,
+  replying: false,
 };
 
 // ─── Slice ───────────────────────────────────────────────────────────────────
@@ -121,6 +178,43 @@ const adminSupportSlice = createSlice({
           (t) => t.ticket_number === ticketNumber,
         );
         if (ticket) ticket.status = status;
+        if (state.thread?.ticket.ticket_number === ticketNumber) {
+          state.thread.ticket.status = status;
+        }
+      })
+      .addCase(fetchAdminSupportThread.pending, (state, action) => {
+        state.threadLoading = true;
+        state.threadError = null;
+        if (state.thread?.ticket.ticket_number !== action.meta.arg) {
+          state.thread = null;
+        }
+      })
+      .addCase(fetchAdminSupportThread.fulfilled, (state, action) => {
+        state.threadLoading = false;
+        state.thread = action.payload;
+      })
+      .addCase(fetchAdminSupportThread.rejected, (state, action) => {
+        state.threadLoading = false;
+        state.threadError = action.payload as string;
+      })
+      .addCase(replyAdminSupportTicket.pending, (state) => {
+        state.replying = true;
+        state.threadError = null;
+      })
+      .addCase(replyAdminSupportTicket.fulfilled, (state, action) => {
+        state.replying = false;
+        if (!action.payload.internal) {
+          const ticket = state.tickets.find(
+            (t) => t.ticket_number === action.payload.ticketNumber,
+          );
+          if (ticket && (ticket.status === "open" || ticket.status === "in_progress")) {
+            ticket.status = "waiting_response";
+          }
+        }
+      })
+      .addCase(replyAdminSupportTicket.rejected, (state, action) => {
+        state.replying = false;
+        state.threadError = action.payload as string;
       });
   },
 });

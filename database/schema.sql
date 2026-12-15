@@ -587,6 +587,28 @@ INSERT INTO `fmm_crew_members` (`id`, `session_id`, `first_name`, `last_name`, `
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `guest_signup_codes`
+-- (verify-first guest sign-up; codes and tokens stored as SHA-256 only)
+--
+
+CREATE TABLE `guest_signup_codes` (
+  `id` int UNSIGNED NOT NULL AUTO_INCREMENT,
+  `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'sha256(email:code)',
+  `failed_attempts` tinyint UNSIGNED NOT NULL DEFAULT '0',
+  `expires_at` datetime NOT NULL COMMENT 'UTC',
+  `verified_at` datetime DEFAULT NULL COMMENT 'UTC; code accepted',
+  `signup_token_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'sha256 of the one-time token that finishes sign-up',
+  `consumed_at` datetime DEFAULT NULL COMMENT 'UTC; account created',
+  `created_at` datetime NOT NULL COMMENT 'UTC',
+  PRIMARY KEY (`id`),
+  KEY `idx_guest_signup_email_created` (`email`,`created_at`),
+  UNIQUE KEY `uq_guest_signup_token` (`signup_token_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `guest_step_submissions`
 --
 
@@ -2131,7 +2153,10 @@ CREATE TABLE `support_tickets` (
   `resolved_at` timestamp NULL DEFAULT NULL,
   `closed_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `source` enum('form','assistant') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'form',
+  `support_chat_id` bigint UNSIGNED DEFAULT NULL,
+  `host_id` int(10) UNSIGNED DEFAULT NULL COMMENT 'Set when a marina host opened the ticket'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -2162,7 +2187,7 @@ CREATE TABLE `support_ticket_attachments` (
 CREATE TABLE `support_ticket_messages` (
   `id` int(10) UNSIGNED NOT NULL,
   `ticket_id` int(10) UNSIGNED NOT NULL,
-  `sender_type` enum('user','admin') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sender_type` enum('user','admin','host','assistant') COLLATE utf8mb4_unicode_ci NOT NULL,
   `sender_id` int(10) UNSIGNED DEFAULT NULL,
   `sender_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `message` text COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2248,6 +2273,7 @@ CREATE TABLE `user_sessions` (
   `user_id` int(10) UNSIGNED NOT NULL,
   `verification_code` varchar(6) COLLATE utf8mb4_unicode_ci NOT NULL,
   `is_verified` tinyint(1) DEFAULT '0',
+  `failed_attempts` tinyint UNSIGNED NOT NULL DEFAULT '0' COMMENT 'wrong guesses; code locks at 5',
   `expires_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -3065,7 +3091,8 @@ ALTER TABLE `support_tickets`
   ADD KEY `priority` (`priority`),
   ADD KEY `category` (`category`),
   ADD KEY `booking_id` (`booking_id`),
-  ADD KEY `assigned_to` (`assigned_to`);
+  ADD KEY `assigned_to` (`assigned_to`),
+  ADD KEY `idx_support_tickets_chat` (`support_chat_id`);
 
 --
 -- Indexes for table `support_ticket_attachments`
@@ -3111,7 +3138,8 @@ ALTER TABLE `user_notifications`
 ALTER TABLE `user_sessions`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_user_code` (`user_id`,`verification_code`),
-  ADD KEY `idx_expires` (`expires_at`);
+  ADD KEY `idx_expires` (`expires_at`),
+  ADD KEY `idx_user_created` (`user_id`,`created_at`);
 
 --
 -- Indexes for table `visitor_checkout_events`
@@ -3926,6 +3954,148 @@ CREATE TABLE `mcp_oauth_tokens` (
 --
 -- Table structure for table `host_ai_audit_logs`
 --
+
+-- Support assistant (20261214_160000_support_assistant.sql)
+CREATE TABLE `support_chats` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` CHAR(24) NOT NULL,
+  `actor_type` ENUM('guest', 'host', 'visitor') NOT NULL,
+  `channel` ENUM('web','sms','voice') NOT NULL DEFAULT 'web',
+  `user_id` INT UNSIGNED DEFAULT NULL,
+  `host_id` INT UNSIGNED DEFAULT NULL,
+  `visitor_key_hash` CHAR(64) DEFAULT NULL COMMENT 'sha256 of the signed-out visitor key kept in the browser',
+  `phone_e164` VARCHAR(20) DEFAULT NULL COMMENT 'Caller / texter number for sms + voice chats',
+  `call_sid` VARCHAR(64) DEFAULT NULL COMMENT 'Twilio CallSid for voice chats',
+  `phone_line_id` INT DEFAULT NULL COMMENT 'support_phone_lines.id the SMS/call came in on (replies go out from it)',
+  `status` ENUM('active', 'handed_off', 'closed') NOT NULL DEFAULT 'active',
+  `title` VARCHAR(200) DEFAULT NULL,
+  `locale` VARCHAR(5) DEFAULT NULL,
+  `ticket_id` INT UNSIGNED DEFAULT NULL COMMENT 'support_tickets.id once handed off to the team',
+  `marina_conversation_id` INT UNSIGNED DEFAULT NULL COMMENT 'marina_conversations.id when routed to a marina',
+  `user_message_count` INT UNSIGNED NOT NULL DEFAULT 0,
+  `input_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `output_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `cache_read_tokens` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `last_message_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_support_chats_public` (`public_id`),
+  KEY `idx_support_chats_user` (`user_id`, `last_message_at`),
+  KEY `idx_support_chats_host` (`host_id`, `last_message_at`),
+  KEY `idx_support_chats_visitor` (`visitor_key_hash`, `last_message_at`),
+  KEY `idx_support_chats_status` (`status`, `last_message_at`),
+  KEY `idx_support_chats_ticket` (`ticket_id`),
+  KEY `idx_support_chats_phone` (`phone_e164`, `channel`, `last_message_at`),
+  KEY `idx_support_chats_call` (`call_sid`),
+  KEY `idx_support_chats_line` (`phone_line_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Append-only transcript. `api_content` holds the exact Anthropic content blocks so the
+-- conversation replays byte-for-byte (thinking blocks, tool calls, tool results).
+--   user      = what the person typed (visible)
+--   assistant = model turn (visible when `body` is set)
+--   staff     = a DockNow team reply mirrored from the ticket thread (visible)
+--   event     = model-only context: tool results, action decisions (hidden)
+CREATE TABLE `support_chat_messages` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `chat_id` BIGINT UNSIGNED NOT NULL,
+  `external_id` VARCHAR(64) DEFAULT NULL COMMENT 'Twilio MessageSid (dedupes webhook retries)',
+  `role` ENUM('user', 'assistant', 'staff', 'event') NOT NULL,
+  `body` TEXT DEFAULT NULL,
+  `api_content` JSON DEFAULT NULL,
+  `meta_json` JSON DEFAULT NULL,
+  `model` VARCHAR(100) DEFAULT NULL,
+  `input_tokens` INT UNSIGNED DEFAULT NULL,
+  `output_tokens` INT UNSIGNED DEFAULT NULL,
+  `cache_read_tokens` INT UNSIGNED DEFAULT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_support_chat_messages_chat` (`chat_id`, `id`),
+  UNIQUE KEY `uq_support_chat_messages_external` (`external_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Actions the assistant proposes; they run only after the person taps Confirm.
+CREATE TABLE `support_chat_actions` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `public_id` CHAR(24) NOT NULL,
+  `chat_id` BIGINT UNSIGNED NOT NULL,
+  `tool_name` VARCHAR(64) NOT NULL,
+  `args_json` JSON NOT NULL,
+  `preview_json` JSON DEFAULT NULL,
+  `status` ENUM('pending', 'confirmed', 'declined', 'expired', 'failed') NOT NULL DEFAULT 'pending',
+  `result_json` JSON DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `decided_at` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_support_chat_actions_public` (`public_id`),
+  KEY `idx_support_chat_actions_chat` (`chat_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One row per spoken caller turn: the webhook answers Twilio at once and polls this row
+-- while the assistant works (keeps every webhook well under Twilio's 15s limit).
+-- DockNow's Twilio support numbers (managed in /admin/support/phone-lines; Twilio keys stay in env)
+CREATE TABLE `support_phone_lines` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `phone_e164` VARCHAR(20) NOT NULL COMMENT 'E.164, e.g. +19498765484',
+  `twilio_sid` VARCHAR(64) DEFAULT NULL COMMENT 'Twilio IncomingPhoneNumber SID (PN…)',
+  `label` VARCHAR(80) DEFAULT NULL COMMENT 'Staff-facing name',
+  `default_locale` ENUM('en','es') DEFAULT NULL COMMENT 'Call language; NULL = ask the caller',
+  `sms_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `voice_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `is_primary` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Number quoted to people and used when a chat has no line',
+  `webhooks_connected_at` DATETIME DEFAULT NULL,
+  `created_by_host_id` INT DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_support_phone_lines_phone` (`phone_e164`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `support_phone_turns` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `chat_id` BIGINT UNSIGNED NOT NULL,
+  `call_sid` VARCHAR(64) NOT NULL,
+  `user_message_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `status` ENUM('pending','done','failed') NOT NULL DEFAULT 'pending',
+  `reply_text` TEXT NULL,
+  `end_call` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_support_phone_turns_call` (`call_sid`, `id`),
+  KEY `idx_support_phone_turns_chat` (`chat_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Secure prefill links the assistant texts to a marina that wants to join:
+-- kind 'new' → /become-a-member?invite=…, kind 'claim' → /discover/<slug>?claim=…
+-- The link only prefills; registration review and the claim email code still apply.
+CREATE TABLE `marina_onboarding_invites` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `token_hash` CHAR(64) NOT NULL COMMENT 'sha256 of the link token',
+  `kind` ENUM('new','claim') NOT NULL DEFAULT 'new',
+  `marina_id` INT UNSIGNED NULL DEFAULT NULL COMMENT 'Directory listing to claim (kind=claim)',
+  `support_chat_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `contact_name` VARCHAR(255) NOT NULL,
+  `contact_email` VARCHAR(255) NULL DEFAULT NULL,
+  `contact_phone` VARCHAR(40) NULL DEFAULT NULL,
+  `marina_name` VARCHAR(255) NOT NULL,
+  `city` VARCHAR(120) NULL DEFAULT NULL,
+  `state` VARCHAR(120) NULL DEFAULT NULL,
+  `country` VARCHAR(120) NULL DEFAULT NULL,
+  `notes` VARCHAR(1000) NULL DEFAULT NULL,
+  `locale` VARCHAR(5) NULL DEFAULT NULL,
+  `status` ENUM('sent','opened','completed','expired') NOT NULL DEFAULT 'sent',
+  `expires_at` DATETIME NOT NULL,
+  `opened_at` DATETIME NULL DEFAULT NULL,
+  `completed_at` DATETIME NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_marina_onboarding_invites_token` (`token_hash`),
+  KEY `idx_marina_onboarding_invites_chat` (`support_chat_id`),
+  KEY `idx_marina_onboarding_invites_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `host_ai_audit_logs` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

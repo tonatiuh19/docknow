@@ -18,7 +18,9 @@ import hostOnboardingReducer from "./slices/hostOnboardingSlice";
 import contentReducer from "./slices/contentSlice";
 import faqReducer from "./slices/faqSlice";
 import supportReducer from "./slices/supportSlice";
+import supportChatReducer from "./slices/supportChatSlice";
 import adminSupportReducer from "./slices/adminSupportSlice";
+import supportPhoneLinesReducer from "./slices/supportPhoneLinesSlice";
 import adminPreCheckoutReducer from "./slices/adminPreCheckoutSlice";
 import fmmConciergeReducer from "./slices/fmmConciergeSlice";
 import adminClientsReducer from "./slices/adminClientsSlice";
@@ -42,6 +44,7 @@ import contractsReducer from "./slices/contractsSlice";
 import hospitalityReducer from "./slices/hospitalitySlice";
 import conversationsReducer from "./slices/conversationsSlice";
 import marinaClaimsReducer from "./slices/marinaClaimsSlice";
+import marinaOnboardingInviteReducer from "./slices/marinaOnboardingInviteSlice";
 
 export const store = configureStore({
   reducer: {
@@ -62,7 +65,9 @@ export const store = configureStore({
     content: contentReducer,
     faq: faqReducer,
     support: supportReducer,
+    supportChat: supportChatReducer,
     adminSupport: adminSupportReducer,
+    supportPhoneLines: supportPhoneLinesReducer,
     adminPreCheckout: adminPreCheckoutReducer,
     fmmConcierge: fmmConciergeReducer,
     adminClients: adminClientsReducer,
@@ -86,6 +91,7 @@ export const store = configureStore({
     hospitality: hospitalityReducer,
     conversations: conversationsReducer,
     marinaClaims: marinaClaimsReducer,
+    marinaOnboardingInvite: marinaOnboardingInviteReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

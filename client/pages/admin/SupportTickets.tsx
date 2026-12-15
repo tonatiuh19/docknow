@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   LifeBuoy,
   Search,
@@ -12,8 +12,10 @@ import {
   Users,
   XCircle,
   CheckSquare,
+  PhoneCall,
 } from "lucide-react";
 import AdminErrorMessage from "@/components/admin/AdminErrorMessage";
+import AdminSupportThread from "@/components/admin/AdminSupportThread";
 import AdminLayout from "@/components/admin/AdminLayout";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import AdminSectionCard from "@/components/admin/AdminSectionCard";
@@ -63,6 +65,11 @@ const STATUS_STYLE: Record<
     labelKey: "status.support.inProgress",
     className: "bg-secondary text-secondary-foreground border-border",
     icon: <Clock className="w-3 h-3" />,
+  },
+  waiting_response: {
+    labelKey: "status.support.waiting",
+    className: "bg-muted text-muted-foreground border-border",
+    icon: <Users className="w-3 h-3" />,
   },
   waiting_customer: {
     labelKey: "status.support.waiting",
@@ -163,6 +170,7 @@ const AdminSupportTickets: React.FC = () => {
     (state) => state.adminSupport,
   );
   const marinas = useAppSelector((state) => state.adminBookings.marinas);
+  const isPlatformAdmin = useAppSelector((state) => !!state.hostAuth.host?.is_platform_admin);
 
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(
     null,
@@ -234,7 +242,7 @@ const AdminSupportTickets: React.FC = () => {
   const statusOptions = [
     { value: "open", labelKey: "status.support.open" },
     { value: "in_progress", labelKey: "status.support.inProgress" },
-    { value: "waiting_customer", labelKey: "status.support.waiting" },
+    { value: "waiting_response", labelKey: "status.support.waiting" },
     { value: "resolved", labelKey: "status.support.resolved" },
     { value: "closed", labelKey: "status.support.closed" },
   ] as const;
@@ -368,12 +376,22 @@ const AdminSupportTickets: React.FC = () => {
           title={t("admin.support.pageTitle")}
           description={t("admin.support.pageDescription", { total })}
           actions={
-            <Button variant="outline" size="sm" onClick={load}>
-              <RefreshCw
-                className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`}
-              />
-              {t("admin.support.refresh")}
-            </Button>
+            <>
+              {isPlatformAdmin ? (
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/admin/support/phone-lines" data-testid="support-phone-lines-link">
+                    <PhoneCall className="w-4 h-4 mr-2" />
+                    {t("admin.nav.phoneLines")}
+                  </Link>
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" onClick={load}>
+                <RefreshCw
+                  className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`}
+                />
+                {t("admin.support.refresh")}
+              </Button>
+            </>
           }
         />
 
@@ -526,11 +544,16 @@ const AdminSupportTickets: React.FC = () => {
         open={!!selectedTicket}
         onOpenChange={(open) => !open && setSelectedTicket(null)}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <MessageSquare className="w-5 h-5 text-primary" />
               {selectedTicket?.ticket_number}
+              {selectedTicket?.source === "assistant" ? (
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                  {t("admin.support.thread.fromAssistant")}
+                </span>
+              ) : null}
             </DialogTitle>
           </DialogHeader>
           {selectedTicket && (
@@ -567,11 +590,9 @@ const AdminSupportTickets: React.FC = () => {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-1">
-                  {t("admin.support.detail.message")}
+                  {t("admin.support.detail.conversation")}
                 </p>
-                <p className="leading-relaxed bg-muted/50 rounded-xl p-3">
-                  {selectedTicket.message}
-                </p>
+                <AdminSupportThread ticketNumber={selectedTicket.ticket_number} />
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-1">
@@ -599,7 +620,7 @@ const AdminSupportTickets: React.FC = () => {
                   <SelectContent>
                     {statusOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.value === "waiting_customer"
+                        {option.value === "waiting_response"
                           ? t("admin.support.detail.waitingForCustomer")
                           : t(option.labelKey)}
                       </SelectItem>

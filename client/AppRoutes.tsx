@@ -1,11 +1,17 @@
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import { restoreScroll, takeReturnScroll } from "@/lib/authReturn";
 import Index from "./pages/Index";
 
 const ScrollToTop = () => {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
+    // Coming back from the sign-in page: same spot as before, not the top.
+    const y = takeReturnScroll(`${pathname}${search}`);
+    if (y != null) restoreScroll(y);
+    else window.scrollTo({ top: 0, behavior: "instant" });
+    // Path changes only (filters / tabs in the query must not jump to the top).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
   return null;
 };
@@ -44,6 +50,9 @@ import DeleteAccount from "./pages/DeleteAccount";
 import Help from "./pages/Help";
 import ApiDevelopers from "./pages/ApiDevelopers";
 import AdminSupportTickets from "./pages/admin/SupportTickets";
+import AdminSupportPhoneLines from "./pages/admin/SupportPhoneLines";
+import Support from "./pages/Support";
+import { SupportLauncher } from "@/components/support/SupportLauncher";
 import AdminTasks from "./pages/admin/Tasks";
 import AdminReminderFlows from "./pages/admin/ReminderFlows";
 import AdminClients from "./pages/admin/Clients";
@@ -74,6 +83,7 @@ import SsoCallback from "./pages/SsoCallback";
 const AppRoutes = () => (
   <>
     <ScrollToTop />
+    <SupportLauncher />
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={<Index />} />
@@ -85,8 +95,10 @@ const AppRoutes = () => (
       <Route path="/for-marinas" element={<ForMarinas />} />
       <Route path="/pricing" element={<Pricing />} />
       <Route path="/help" element={<Help />} />
+      <Route path="/support" element={<Support />} />
       <Route path="/developers" element={<ApiDevelopers />} />
       <Route path="/sign-in" element={<SignInPage />} />
+      <Route path="/sign-up" element={<SignInPage intent="signup" />} />
       <Route path="/sso-callback" element={<SsoCallback />} />
 
       {/* User Protected Routes */}
@@ -467,6 +479,14 @@ const AppRoutes = () => (
         element={
           <HostAuthGuard>
             <AdminSupportTickets />
+          </HostAuthGuard>
+        }
+      />
+      <Route
+        path="/admin/support/phone-lines"
+        element={
+          <HostAuthGuard>
+            <AdminSupportPhoneLines />
           </HostAuthGuard>
         }
       />

@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
-import SignInModal from "@/components/SignInModal";
+import { useGoToSignIn } from "@/lib/authReturn";
 import DockNowLogo from "@/components/DockNowLogo";
 import NotificationBell from "@/components/NotificationBell";
 import GuestMessagesButton from "@/components/conversations/GuestMessagesButton";
@@ -36,77 +36,19 @@ import GuestSignOutItem from "@/components/GuestSignOutItem";
 import GuestSignOutButton from "@/components/GuestSignOutButton";
 import { markGuestIntentionalLogout } from "@/utils/guestSessionLogout";
 import { useGuestLocale } from "@/i18n/useGuestLocale";
-import type { AppLocale } from "@/i18n/localeStorage";
+import GuestLanguageSwitcher from "@/components/GuestLanguageSwitcher";
 import { cn } from "@/lib/utils";
 
-function GuestLanguageSwitcher({
-  className,
-  compact,
-}: {
-  className?: string;
-  compact?: boolean;
-}) {
-  const { t, appLocale, setGuestLocale } = useGuestLocale();
-  const locales: AppLocale[] = ["en", "es"];
-
-  if (compact) {
-    return (
-      <div className={cn("flex gap-0.5 rounded-lg border border-white/10 p-0.5", className)}>
-        {locales.map((locale) => (
-          <button
-            key={locale}
-            type="button"
-            onClick={() => void setGuestLocale(locale)}
-            title={locale === "en" ? t("common.english") : t("common.spanish")}
-            className={cn(
-              "rounded-md px-2 py-1 text-[10px] font-bold uppercase transition-colors",
-              appLocale === locale
-                ? "bg-white/10 text-white"
-                : "text-white/40 hover:bg-white/[0.06] hover:text-white/70",
-            )}
-          >
-            {locale}
-          </button>
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className={cn("px-2 py-1", className)}>
-      <p className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wider text-white/40">
-        {t("common.language")}
-      </p>
-      <div className="flex gap-1 rounded-xl border border-white/[0.08] bg-white/[0.02] p-1">
-        {locales.map((locale) => (
-          <button
-            key={locale}
-            type="button"
-            onClick={() => void setGuestLocale(locale)}
-            className={cn(
-              "flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
-              appLocale === locale
-                ? "bg-white/10 text-white"
-                : "text-white/50 hover:text-white/80",
-            )}
-          >
-            {locale === "en" ? t("common.english") : t("common.spanish")}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const Navigation = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [showSignInModal, setShowSignInModal] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { user, isAuthenticated } = useAppSelector((state) => state.auth);
   const { t } = useGuestLocale();
+  const goToSignIn = useGoToSignIn();
   const showGuestLanguageSwitcher =
     !location.pathname.startsWith("/admin") &&
     !location.pathname.startsWith("/host");
@@ -114,7 +56,6 @@ const Navigation = () => {
   const handleSignOut = () => {
     markGuestIntentionalLogout();
     dispatch(logout());
-    setShowSignInModal(false);
     setIsOpen(false);
     navigate("/discover", { replace: true });
   };
@@ -283,7 +224,7 @@ const Navigation = () => {
               </>
             ) : (
               <Button
-                onClick={() => setShowSignInModal(true)}
+                onClick={() => goToSignIn()}
                 className="bg-gradient-ocean hover:shadow-glow text-white border-none rounded-xl px-6 transition-all duration-300 hover:scale-105 active:scale-95"
               >
                 {t("site.shell.nav.signIn")}
@@ -381,8 +322,8 @@ const Navigation = () => {
                       </Link>
                       <Button
                         onClick={() => {
-                          setShowSignInModal(true);
                           setIsOpen(false);
+                          goToSignIn();
                         }}
                         className="bg-gradient-ocean text-white border-none rounded-xl py-6 mt-2"
                       >
@@ -396,14 +337,6 @@ const Navigation = () => {
           )}
         </AnimatePresence>
       </div>
-
-      {/* Sign In Modal */}
-      <SignInModal
-        isOpen={showSignInModal}
-        onClose={() => setShowSignInModal(false)}
-        onSuccess={() => setShowSignInModal(false)}
-        returnTo={`${location.pathname}${location.search}`}
-      />
     </nav>
   );
 };

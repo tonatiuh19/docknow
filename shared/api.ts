@@ -264,8 +264,53 @@ export interface MarinaSearchParams {
   anchorageTypes?: number[];
   protectionLevel?: string; // 'excellent' | 'good' | 'moderate'
   marinaFeatures?: string[]; // Array of feature keys like 'has_fuel_dock', 'has_pump_out', etc.
+  /** Hide directory listings even when the website includes them ("Bookable now"). */
+  bookableOnly?: boolean;
+  /** Omitted = recommended order (mobile app default). */
+  sort?: MarinaSearchSort;
   limit?: number;
   offset?: number;
+}
+
+export type MarinaSearchSort = "rating" | "price_asc" | "price_desc" | "name";
+
+/** GET /api/marinas/suggest — grouped type-ahead for the Discover "Where" box. */
+export interface MarinaSuggestCountry {
+  country: string;
+  count: number;
+  bookable: number;
+}
+export interface MarinaSuggestState {
+  /** 2-letter code for US/Canada, full name elsewhere: the value for the search `state` filter. */
+  code: string;
+  name: string;
+  country: string;
+  count: number;
+  bookable: number;
+}
+export interface MarinaSuggestCity {
+  city: string;
+  state: string;
+  stateName: string;
+  country: string;
+  count: number;
+  bookable: number;
+}
+export interface MarinaSuggestMarina {
+  id: number;
+  slug: string;
+  name: string;
+  city: string;
+  state: string;
+  country: string;
+  is_directory_only: boolean;
+}
+export interface MarinaSuggestResponse {
+  query: string;
+  countries: MarinaSuggestCountry[];
+  states: MarinaSuggestState[];
+  cities: MarinaSuggestCity[];
+  marinas: MarinaSuggestMarina[];
 }
 
 // Marina search response
@@ -754,6 +799,28 @@ export interface MarinaRegistrationRequest {
   cover_image_url?: string;
   gallery_image_urls?: string[]; // JSON-serialised array stored in marinas.gallery_image_urls
   temp_upload_id?: string; // Temp folder ID used for image uploads, e.g. "marina-temp-1234"
+  /** Token from a link DockNow's assistant texted (marks the invite completed; additive). */
+  onboarding_invite?: string;
+}
+
+/** GET /api/marina-onboarding-invites/:token — prefill for an assistant-sent onboarding link. */
+export interface MarinaOnboardingInvite {
+  kind: "new" | "claim";
+  contact_name: string;
+  contact_email: string | null;
+  contact_phone: string | null;
+  marina_name: string;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  marina: { slug: string; name: string } | null;
+  completed: boolean;
+  expires_at: string;
+}
+
+export interface MarinaOnboardingInviteResponse {
+  success: boolean;
+  data: MarinaOnboardingInvite;
 }
 
 export interface MarinaRegistrationResponse {
@@ -778,6 +845,7 @@ export type PopularDestinationsApiResponse = ApiResponse<PopularDestination[]>;
 export type HealthResponse = ApiResponse<{ status: string; timestamp: string }>;
 export type MarinaSearchApiResponse = ApiResponse<MarinaSearchResponse>;
 export type MarinaFiltersApiResponse = ApiResponse<MarinaFiltersResponse>;
+export type MarinaSuggestApiResponse = ApiResponse<MarinaSuggestResponse>;
 export type MarinaDetailsApiResponse = ApiResponse<any>;
 export type MarinaAvailabilityApiResponse = ApiResponse<AvailabilityResponse>;
 export type PaymentIntentApiResponse = ApiResponse<PaymentIntentResponse>;
@@ -840,6 +908,8 @@ export type SupportTicketPriority = "low" | "medium" | "high" | "urgent";
 export type SupportTicketStatus =
   | "open"
   | "in_progress"
+  | "waiting_response"
+  /** Legacy client value; the API maps it to "waiting_response". */
   | "waiting_customer"
   | "resolved"
   | "closed";
@@ -861,11 +931,13 @@ export interface SupportTicket {
   created_at: string;
   updated_at: string;
   resolved_at?: string;
+  /** "assistant" = opened by the AI support assistant hand-off. */
+  source?: "form" | "assistant";
 }
 
 export interface SupportTicketMessage {
   id: number;
-  sender_type: "user" | "admin";
+  sender_type: "user" | "admin" | "host" | "assistant";
   sender_name: string;
   message: string;
   is_internal_note: boolean;
@@ -1014,3 +1086,204 @@ export type {
   SlipStudioMeterReading,
   SlipDeviceAdapterContract,
 } from "./slipStudio";
+
+// ─────────────────────────────────────────────────────────────
+// Support assistant (AI-first support chat) — /api/support/assistant/*
+// ─────────────────────────────────────────────────────────────
+
+export type SupportChatStatus = "active" | "handed_off" | "closed";
+
+export interface SupportChatSummary {
+  id: string;
+  title: string | null;
+  status: SupportChatStatus;
+  ticket_number: string | null;
+  ticket_status: string | null;
+  last_message_at: string;
+  created_at: string;
+}
+
+export interface SupportChatMessage {
+  id: number;
+  role: "user" | "assistant" | "staff";
+  body: string;
+  sender_name: string | null;
+  action_ids: string[];
+  created_at: string;
+}
+
+export type SupportActionStatus =
+  | "pending"
+  | "confirmed"
+  | "declined"
+  | "expired"
+  | "failed";
+
+export interface SupportChatAction {
+  id: string;
+  tool: "message_marina" | "request_booking_cancellation" | string;
+  preview: Record<string, unknown>;
+  status: SupportActionStatus;
+  result: Record<string, unknown> | null;
+  created_at?: string;
+}
+
+export interface SupportAssistantStatusResponse {
+  success: boolean;
+  data: { enabled: boolean; persona_name: string };
+}
+
+export interface SupportChatsResponse {
+  success: boolean;
+  data: { chats: SupportChatSummary[] };
+}
+
+export interface SupportChatResponse {
+  success: boolean;
+  data: {
+    chat: SupportChatSummary;
+    messages: SupportChatMessage[];
+    actions: SupportChatAction[];
+  };
+}
+
+export interface SupportMessageContext {
+  path?: string | null;
+  marina_slug?: string | null;
+  booking_id?: number | null;
+  locale?: "en" | "es" | null;
+}
+
+export interface SupportMessageRequest {
+  chat_id?: string | null;
+  message?: string;
+  action?: { id: string; decision: "confirm" | "decline" };
+  context?: SupportMessageContext;
+}
+
+/** Server-Sent Events emitted by POST /api/support/assistant/messages. */
+export type SupportStreamEvent =
+  | { event: "chat"; data: SupportChatSummary }
+  | { event: "user_message"; data: { id: number; body: string } }
+  | { event: "status"; data: { phase: "thinking" | "working" | "tool" | "acting"; tool?: string } }
+  | { event: "delta"; data: { text: string } }
+  | { event: "assistant_message"; data: { id: number; body: string; action_ids?: string[]; replace?: boolean } }
+  | { event: "action"; data: SupportChatAction }
+  | { event: "action_update"; data: { id: string; status: SupportActionStatus; result: Record<string, unknown> | null } }
+  | { event: "handoff"; data: { kind: "ticket" | "marina"; ticket_number?: string | null; queued?: boolean } }
+  | { event: "usage"; data: { input_tokens: number; output_tokens: number; cache_read_tokens: number } }
+  | { event: "error"; data: { code: string } }
+  | { event: "done"; data: Record<string, never> };
+
+export interface AdminSupportThreadResponse {
+  success: boolean;
+  data: {
+    ticket: {
+      id: number;
+      ticket_number: string;
+      name: string;
+      email: string;
+      phone: string | null;
+      subject: string;
+      category: string;
+      priority: string;
+      status: string;
+      source: "form" | "assistant";
+      booking_id: number | null;
+      user_id: number | null;
+      host_id: number | null;
+      message: string;
+      created_at: string;
+      updated_at: string;
+    };
+    messages: Array<{
+      id: number;
+      sender_type: "user" | "admin" | "host" | "assistant";
+      sender_name: string;
+      message: string;
+      is_internal_note: boolean;
+      created_at: string;
+    }>;
+    chat_id: string | null;
+    /** Where the linked assistant chat happened (additive). */
+    chat_channel?: "web" | "sms" | "voice" | null;
+    /** Phone number for sms / voice chats; staff replies are texted there. */
+    chat_phone?: string | null;
+    /** DockNow support line the reply is texted from (the one they used, else the primary). */
+    chat_line_phone?: string | null;
+    transcript: SupportChatMessage[];
+  };
+}
+
+// ── Support phone lines (DockNow's Twilio numbers; platform admins) ──
+
+export type SupportPhoneLineWebhookStatus =
+  /** SMS + voice webhooks point at DockNow */
+  | "connected"
+  /** only one of them does */
+  | "partial"
+  /** no webhooks: texts/calls get Twilio's default behaviour */
+  | "not_connected"
+  /** another app's webhooks (see used_by) */
+  | "elsewhere"
+  /** the number isn't in DockNow's Twilio account */
+  | "not_in_account"
+  /** Twilio couldn't be reached */
+  | "unknown";
+
+export interface SupportPhoneLine {
+  id: number;
+  phone_e164: string;
+  twilio_sid: string | null;
+  label: string | null;
+  /** Call language; null = callers choose EN/ES */
+  default_locale: "en" | "es" | null;
+  sms_enabled: boolean;
+  voice_enabled: boolean;
+  is_active: boolean;
+  /** Number quoted to people and used when a chat has no line */
+  is_primary: boolean;
+  webhooks_connected_at: string | null;
+  created_at: string;
+}
+
+export interface SupportPhoneLineStatus extends SupportPhoneLine {
+  webhook_status: SupportPhoneLineWebhookStatus;
+  used_by: string | null;
+  capabilities: { sms: boolean; voice: boolean; mms: boolean } | null;
+  /** Messaging Service that sends this number's texts to its own webhook (DockNow won't receive SMS) */
+  sms_routed_by_service: string | null;
+  stats: { sms_chats_30d: number; calls_30d: number; open_tickets: number; last_activity_at: string | null };
+}
+
+export interface TwilioAvailableNumber {
+  sid: string;
+  phone_e164: string;
+  friendly_name: string | null;
+  capabilities: { sms: boolean; voice: boolean; mms: boolean };
+  sms_target: "docknow" | "none" | "elsewhere";
+  voice_target: "docknow" | "none" | "elsewhere";
+  /** Hostname of another app using this number (can't be added) */
+  used_by: string | null;
+}
+
+export interface SupportPhoneLinesResponse {
+  success: boolean;
+  data: {
+    lines: SupportPhoneLineStatus[];
+    available: TwilioAvailableNumber[];
+    twilio: { configured: boolean; reachable: boolean };
+    /** Global switch (Twilio keys + assistant on + SUPPORT_PHONE_ENABLED) */
+    phone_enabled: boolean;
+    webhooks: { sms: string; voice: string };
+  };
+}
+
+export interface SupportPhoneLineUpdateRequest {
+  label?: string | null;
+  default_locale?: "en" | "es" | null;
+  sms_enabled?: boolean;
+  voice_enabled?: boolean;
+  is_active?: boolean;
+  is_primary?: true;
+}

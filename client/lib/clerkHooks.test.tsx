@@ -17,16 +17,21 @@ describe("Clerk hooks without a Clerk key", () => {
     expect(renderToString(<Probe />)).toContain("true|true|false");
   });
 
-  it("SignInModal renders without <ClerkProvider> (regression: blank docknow.com)", async () => {
+  it("sign-in page and navbar render without <ClerkProvider> (regression: blank docknow.com)", async () => {
     const { store } = await import("@/store");
-    const { default: SignInModal } = await import("@/components/SignInModal");
+    const { default: SignInPage } = await import("@/pages/SignInPage");
+    const { default: Navigation } = await import("@/components/Navigation");
+    const { HelmetProvider } = await import("react-helmet-async");
     const render = () =>
       renderToString(
-        <Provider store={store}>
-          <MemoryRouter>
-            <SignInModal isOpen={false} onClose={() => undefined} onSuccess={() => undefined} />
-          </MemoryRouter>
-        </Provider>,
+        <HelmetProvider>
+          <Provider store={store}>
+            <MemoryRouter initialEntries={["/sign-in?returnTo=%2Fdiscover"]}>
+              <Navigation />
+              <SignInPage />
+            </MemoryRouter>
+          </Provider>
+        </HelmetProvider>,
       );
     expect(render).not.toThrow();
   });

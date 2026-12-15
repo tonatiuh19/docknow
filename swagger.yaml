@@ -71,8 +71,74 @@ components:
       bearerFormat: JWT
       description: JWT token issued to authenticated guests (alias of UserAuth used for some routes).
 
+  parameters:
+    SupportVisitorHeader:
+      in: header
+      name: X-Support-Visitor
+      required: false
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{24,128}$" }
+      description: Random per-browser key identifying a signed-out visitor's support chats (hashed server-side).
+
   # ─── Reusable Schemas ──────────────────────────────────────────────────────
   schemas:
+    SupportPhoneLine:
+      type: object
+      properties:
+        id: { type: integer }
+        phone_e164: { type: string }
+        twilio_sid: { type: string, nullable: true }
+        label: { type: string, nullable: true }
+        default_locale: { type: string, enum: [en, es], nullable: true }
+        sms_enabled: { type: boolean }
+        voice_enabled: { type: boolean }
+        is_active: { type: boolean }
+        is_primary: { type: boolean }
+        webhooks_connected_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    SupportPhoneLineStatus:
+      allOf:
+        - $ref: "#/components/schemas/SupportPhoneLine"
+        - type: object
+          properties:
+            webhook_status: { type: string, enum: [connected, partial, not_connected, elsewhere, not_in_account, unknown] }
+            used_by: { type: string, nullable: true }
+            capabilities: { type: object, nullable: true }
+            sms_routed_by_service: { type: string, nullable: true }
+            stats:
+              type: object
+              properties:
+                sms_chats_30d: { type: integer }
+                calls_30d: { type: integer }
+                open_tickets: { type: integer }
+                last_activity_at: { type: string, nullable: true }
+    SupportChatSummary:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string, nullable: true }
+        status: { type: string, enum: [active, handed_off, closed] }
+        ticket_number: { type: string, nullable: true }
+        ticket_status: { type: string, nullable: true }
+        last_message_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    SupportChatMessage:
+      type: object
+      properties:
+        id: { type: integer }
+        role: { type: string, enum: [user, assistant, staff] }
+        body: { type: string }
+        sender_name: { type: string, nullable: true }
+        action_ids: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time }
+    SupportChatAction:
+      type: object
+      properties:
+        id: { type: string }
+        tool: { type: string, enum: [message_marina, request_booking_cancellation] }
+        preview: { type: object, additionalProperties: true }
+        status: { type: string, enum: [pending, confirmed, declined, expired, failed] }
+        result: { type: object, nullable: true, additionalProperties: true }
+        created_at: { type: string, format: date-time }
     SuccessBoolean:
       type: object
       properties:
@@ -140,6 +206,13 @@ components:
           nullable: true
           example: "Includes launch service"
 
+    GuestCodeRateLimit:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        error: { type: string }
+        code: { type: string, enum: [cooldown, rate_limited] }
+        retryAfterSeconds: { type: integer, example: 60 }
     ErrorResponse:
       type: object
       properties:
@@ -1077,6 +1150,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: "Additive (Dec 2026). code=cooldown (a code was sent < 60 s ago) or rate_limited (6 codes in the last hour); retryAfterSeconds says when to try again. Never for test@docknow.com."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuestCodeRateLimit" }
 
   /auth/verify-guest-code:
     post:
@@ -1109,11 +1187,199 @@ paths:
                   user:
                     $ref: "#/components/schemas/UserPublic"
         "401":
-          description: Invalid or expired code
+          description: "Invalid or expired code. Additive `code`: invalid_code (each counts an attempt) | expired. Messages unchanged."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: "Additive (Dec 2026). code=too_many_attempts: the latest code took 5 wrong tries and is locked; request a new one (send-guest-code)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /auth/signup/send-code:
+    post:
+      tags: [Auth (User)]
+      summary: "Verify-first sign-up, step 1: email a code to an address with no account yet (website)"
+      description: >
+        Additive (Dec 2026). No user row is created until /auth/signup/complete. Existing accounts
+        keep using check-guest → send-guest-code → verify-guest-code.
+      operationId: signupSendCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+                locale: { type: string, enum: [en, es], description: "Language of the email" }
+      responses:
+        "200":
+          description: Code sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  expiresInMinutes: { type: integer, example: 15 }
+                  resendInSeconds: { type: integer, example: 60 }
+                  debug_code: { type: string, nullable: true, description: "Development only" }
+        "400":
+          description: "code=invalid_email"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: "code=email_exists: sign in instead"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: "code=cooldown | rate_limited"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuestCodeRateLimit" }
+
+  /auth/signup/verify:
+    post:
+      tags: [Auth (User)]
+      summary: "Verify-first sign-up, step 2: check the code, get a one-time signupToken"
+      operationId: signupVerify
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, example: "123456" }
+      responses:
+        "200":
+          description: Email verified
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  signupToken: { type: string, description: "64 hex chars; valid 30 minutes, single use" }
+                  expiresInMinutes: { type: integer, example: 30 }
+        "401":
+          description: "code=invalid_code (counts an attempt) | expired"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: "code=too_many_attempts (5 wrong tries): request a new code"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /auth/signup/complete:
+    post:
+      tags: [Auth (User)]
+      summary: "Verify-first sign-up, step 3: create the guest (email already verified) and sign in"
+      operationId: signupComplete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signupToken, fullName, phone, phoneCode, countryCode, adultConfirmed]
+              properties:
+                signupToken: { type: string }
+                fullName: { type: string, minLength: 2, maxLength: 255 }
+                phone: { type: string, description: "National number (non-digits are stripped)" }
+                phoneCode: { type: string, example: "+52" }
+                countryCode: { type: string, example: "MX", description: "ISO country of the phone number" }
+                adultConfirmed: { type: boolean, description: "Must be true: the guest confirms they are 18 or older" }
+                locale: { type: string, enum: [en, es], description: "Saved as preferred_locale (language of guest emails)" }
+      responses:
+        "201":
+          description: Account created; same shape as verify-guest-code plus isNew
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  token: { type: string, description: "Bearer JWT" }
+                  isNew: { type: boolean }
+                  user:
+                    $ref: "#/components/schemas/UserPublic"
+        "400":
+          description: "Invalid profile: code=must_be_adult | invalid_phone, or name/country errors"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401":
+          description: "code=signup_expired: token unknown, used, or older than 30 minutes. Start again."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: "code=email_exists"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /auth/complete-profile:
+    post:
+      tags: [Auth (User)]
+      summary: "Signed-in guest adds name + phone (sign-in page 'Almost there' step, e.g. new Google sign-ups)"
+      description: >-
+        Updates only full_name, phone, phone_code and country_code. Unlike PUT /profile/me it never
+        clears profile photo, date of birth or notification preferences. Same validation and error codes
+        as /auth/signup/complete.
+      operationId: completeGuestProfile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, phone, phoneCode, countryCode, adultConfirmed]
+              properties:
+                fullName: { type: string, minLength: 2, maxLength: 255 }
+                phone: { type: string, description: "National number (non-digits are stripped)" }
+                phoneCode: { type: string, example: "+52" }
+                countryCode: { type: string, example: "MX", description: "ISO country of the phone number" }
+                adultConfirmed: { type: boolean, description: "Must be true: the guest confirms they are 18 or older" }
+      responses:
+        "200":
+          description: Profile saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  user:
+                    allOf:
+                      - $ref: "#/components/schemas/UserPublic"
+                      - type: object
+                        properties:
+                          phone: { type: string }
+                          phone_code: { type: string }
+                          country_code: { type: string }
+        "400":
+          description: "Invalid profile: code=must_be_adult | invalid_phone, or name/country errors"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401":
+          description: Missing or invalid guest session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
   /auth/clerk/guest:
     post:
       tags: [Auth (User)]
@@ -1506,6 +1772,82 @@ paths:
   # ════════════════════════════════════════════════════════
   # BOOKINGS
   # ════════════════════════════════════════════════════════
+  /push/register:
+    post:
+      tags: [Notifications]
+      summary: Register an Expo push token for the authenticated guest's device
+      description: >
+        Upserts by token (a token re-registered by another user moves to that user).
+        Pushes mirror guest in-app notifications and marina chat messages, and are
+        skipped when users.general_notifications is false.
+      operationId: registerPushToken
+      security:
+        - UserAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }
+                platform: { type: string, enum: [ios, android] }
+                locale: { type: string, example: "es" }
+      responses:
+        "200":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+        "400":
+          description: Invalid Expo push token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /push/unregister:
+    post:
+      tags: [Notifications]
+      summary: Remove an Expo push token (called on logout)
+      operationId: unregisterPushToken
+      security:
+        - UserAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+        "400":
+          description: token is required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
   /bookings/my-bookings:
     get:
       tags: [Bookings]
@@ -1852,22 +2194,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
-                type: object
-                properties:
-                  success: { type: boolean }
-                  clientSecret: { type: string }
-                  bookingId: { type: integer }
-                  totalAmount: { type: number }
-        "404":
-          description: Marina not found
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
-        "500":
-          description: Stripe error
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /bookings/confirm:
     post:
@@ -2160,6 +2486,47 @@ paths:
                   success: { type: boolean }
                   pre_checkout_completed: { type: boolean }
 
+  /fmm/events:
+    post:
+      tags: [FMM]
+      summary: Record FMM Concierge analytics events (first-party, batched)
+      description: >
+        Auth optional — a valid guest token attaches user_id. Up to 50 events per
+        request; unknown event names are dropped; props are capped at 2 KB and
+        may include bookingId / marinaId (indexed).
+      operationId: recordFmmEvents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                platform: { type: string, enum: [ios, android, web] }
+                appVersion: { type: string, example: "1.0.2" }
+                events:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [event]
+                    properties:
+                      event: { type: string, example: fmm_pdf_download }
+                      occurredAt: { type: string, format: date-time }
+                      props:
+                        type: object
+                        additionalProperties: true
+      responses:
+        "200":
+          description: Events stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  accepted: { type: integer }
   /fmm/ports:
     get:
       tags: [FMM]
@@ -2308,6 +2675,8 @@ paths:
         The listing will be reviewed and activated by the DockNow team.
         Latitude/longitude must be finite numbers in range; `0,0` is allowed.
         Unknown amenity_ids / seabed_type_id values are ignored (not FK-fatal).
+        Optional `onboarding_invite` (token from a link DockNow's assistant texted) marks that
+        invite completed; it never skips review (additive).
       operationId: submitMarinaRegistration
       requestBody:
         required: true
@@ -2391,6 +2760,16 @@ paths:
                 total_slips:
                   type: integer
                   example: 50
+                min_slip_price:
+                  type: number
+                  nullable: true
+                  description: Cheapest available slip's nightly price (search results; "from $X" on cards)
+                  example: 274.0
+                min_rate_per_foot:
+                  type: number
+                  nullable: true
+                  description: Lowest per-foot nightly rate for per_foot_tiered marinas ("from $X/ft")
+                  example: 2.1
                 max_boat_length_meters:
                   type: number
                   example: 30.0
@@ -2596,6 +2975,16 @@ paths:
           name: featured
           schema: { type: string, enum: ["true", "false"] }
         - in: query
+          name: bookableOnly
+          required: false
+          schema: { type: boolean }
+          description: "Additive. true hides directory listings (is_directory_only=1) even when includeDirectory=true (website 'Bookable now' chip)."
+        - in: query
+          name: sort
+          required: false
+          schema: { type: string, enum: [rating, price_asc, price_desc, name] }
+          description: "Additive. Omitted or unknown = the original recommended order (unchanged for the mobile app). rating = DockNow review average, falling back to the Google rating, unrated last. price_asc / price_desc keep bookable marinas first (directory listings have no DockNow price). Explicit sorts end on id for stable pagination."
+        - in: query
           name: seabedTypes
           schema:
             type: array
@@ -2667,6 +3056,87 @@ paths:
                         type: array
                         items: { type: object }
                       pagination: { $ref: "#/components/schemas/Pagination" }
+
+  /marinas/suggest:
+    get:
+      tags: [Marinas]
+      summary: Type-ahead suggestions for the Discover "Where" box
+      operationId: suggestMarinas
+      description: >
+        Grouped suggestions for a free-text query: countries, states/provinces, cities (accent-insensitive,
+        from the same cached location tree as /marinas/filters, with marina counts) and marinas by name.
+        Each place maps 1:1 to the exact country / state / city filters of /marinas/search.
+        Queries shorter than 2 characters return empty groups.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, maxLength: 80 }
+        - in: query
+          name: includeDirectory
+          required: false
+          schema: { type: boolean }
+          description: "Include directory listings in counts and marina matches. Default false (bookable only). The website passes true."
+      responses:
+        "200":
+          description: Grouped suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      query: { type: string }
+                      countries:
+                        type: array
+                        maxItems: 3
+                        items:
+                          type: object
+                          properties:
+                            country: { type: string }
+                            count: { type: integer }
+                            bookable: { type: integer }
+                      states:
+                        type: array
+                        maxItems: 4
+                        items:
+                          type: object
+                          properties:
+                            code: { type: string, description: "2-letter code for US/Canada, full name elsewhere (value for the search `state` filter)" }
+                            name: { type: string }
+                            country: { type: string }
+                            count: { type: integer }
+                            bookable: { type: integer }
+                      cities:
+                        type: array
+                        maxItems: 6
+                        items:
+                          type: object
+                          properties:
+                            city: { type: string }
+                            state: { type: string }
+                            stateName: { type: string }
+                            country: { type: string }
+                            count: { type: integer }
+                            bookable: { type: integer }
+                      marinas:
+                        type: array
+                        maxItems: 5
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            slug: { type: string }
+                            name: { type: string }
+                            city: { type: string }
+                            state: { type: string }
+                            country: { type: string }
+                            is_directory_only: { type: boolean }
+        "500":
+          description: Server error
 
   /marinas/filters:
     get:
@@ -3237,8 +3707,13 @@ paths:
   /support/tickets/{ticketNumber}:
     get:
       tags: [Support]
-      summary: Get full ticket details including messages
+      summary: Get full ticket details including messages (ticket owner only)
+      description: |
+        Requires the guest session of the person who opened the ticket. Tickets created by
+        another account return 403; internal staff notes are never included.
       operationId: getTicketDetails
+      security:
+        - UserAuth: []
       parameters:
         - in: path
           name: ticketNumber
@@ -3268,16 +3743,59 @@ paths:
                                 sender_name: { type: string }
                                 message: { type: string }
                                 created_at: { type: string, format: date-time }
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "403":
+          description: The ticket belongs to another account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
         "404":
           description: Ticket not found
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
 
+  /support/tickets/{ticketNumber}/messages:
+    post:
+      tags: [Support]
+      summary: Ticket owner replies on their ticket
+      description: Re-opens a ticket waiting for the person and alerts the DockNow team.
+      operationId: guestReplySupportTicket
+      security:
+        - UserAuth: []
+      parameters:
+        - { in: path, name: ticketNumber, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 5000 }
+      responses:
+        "200":
+          description: Reply stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: object, properties: { id: { type: integer } } }
+        "400": { description: "code support_message_required", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: "code ticket_not_found", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
   /support/admin/tickets:
     get:
       tags: [Support]
       summary: Admin — list all support tickets with optional filters
+      description: DockNow staff only (`hosts.is_platform_admin`); other hosts get 403. Each ticket carries `source` (`form` or `assistant`).
       operationId: adminGetAllTickets
       security:
         - bearerAuth: []
@@ -3318,6 +3836,7 @@ paths:
     patch:
       tags: [Support]
       summary: Admin — update ticket status
+      description: DockNow staff only. Resolving or closing hands a linked AI support chat back to the assistant.
       operationId: adminUpdateTicketStatus
       security:
         - bearerAuth: []
@@ -3336,7 +3855,8 @@ paths:
               properties:
                 status:
                   type: string
-                  enum: [open, in_progress, waiting_customer, resolved, closed]
+                  enum: [open, in_progress, waiting_response, waiting_customer, resolved, closed]
+                  description: "`waiting_customer` is a legacy alias stored as `waiting_response`."
       responses:
         "200":
           description: Status updated
@@ -3351,6 +3871,570 @@ paths:
                     properties:
                       ticketNumber: { type: string }
                       status: { type: string }
+
+  /support/admin/tickets/{ticketNumber}/thread:
+    get:
+      tags: [Support]
+      summary: Admin — ticket with full thread (incl. internal notes) and linked AI chat transcript
+      operationId: adminGetSupportThread
+      security:
+        - HostAuth: []
+      parameters:
+        - { in: path, name: ticketNumber, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Thread
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      ticket: { $ref: "#/components/schemas/SupportTicket" }
+                      messages:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            sender_type: { type: string, enum: [user, admin, host, assistant] }
+                            sender_name: { type: string }
+                            message: { type: string }
+                            is_internal_note: { type: boolean }
+                            created_at: { type: string, format: date-time }
+                      chat_id: { type: string, nullable: true }
+                      chat_channel: { type: string, enum: [web, sms, voice], nullable: true, description: Where the linked assistant chat happened }
+                      chat_phone: { type: string, nullable: true, description: "E.164 number for sms / voice chats; staff replies are texted there" }
+                      chat_line_phone: { type: string, nullable: true, description: "DockNow support line the reply is texted from (the one they used, else the primary line)" }
+                      transcript:
+                        type: array
+                        items: { $ref: "#/components/schemas/SupportChatMessage" }
+        "403": { description: DockNow staff only, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: "code ticket_not_found", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /support/admin/tickets/{ticketNumber}/messages:
+    post:
+      tags: [Support]
+      summary: Admin — reply to the person or add an internal note
+      description: |
+        Public replies set the ticket to `waiting_response`, appear in the person's AI support chat
+        (as a `staff` message) when the ticket came from the assistant, and are emailed to them.
+      operationId: adminReplySupportTicket
+      security:
+        - HostAuth: []
+      parameters:
+        - { in: path, name: ticketNumber, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 5000 }
+                is_internal_note: { type: boolean, default: false, description: Staff-only note; not emailed or shown to the person }
+      responses:
+        "200":
+          description: Reply stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: object, properties: { id: { type: integer } } }
+        "400": { description: "code support_message_required", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: DockNow staff only, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: "code ticket_not_found", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /support/assistant/status:
+    get:
+      tags: [Support Assistant]
+      summary: Whether the AI support assistant is available, and its persona name
+      operationId: supportAssistantStatus
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      enabled: { type: boolean }
+                      persona_name: { type: string, example: Sofía }
+
+  /support/assistant/chats:
+    get:
+      tags: [Support Assistant]
+      summary: The caller's 20 most recent support chats
+      description: |
+        Identity: a guest (`UserAuth`) or host (`HostAuth`) bearer token, or for signed-out visitors the
+        `X-Support-Visitor` header (random client key). Visitor chats are claimed by the account on sign-in.
+      operationId: listSupportChats
+      security:
+        - {}
+        - UserAuth: []
+        - HostAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SupportVisitorHeader"
+      responses:
+        "200":
+          description: Chats
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      chats:
+                        type: array
+                        items: { $ref: "#/components/schemas/SupportChatSummary" }
+
+  /support/assistant/chats/{chatId}:
+    get:
+      tags: [Support Assistant]
+      summary: One chat's visible transcript and action cards
+      operationId: getSupportChat
+      security:
+        - {}
+        - UserAuth: []
+        - HostAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SupportVisitorHeader"
+        - { in: path, name: chatId, required: true, schema: { type: string }, description: Public chat id }
+        - { in: query, name: after, schema: { type: integer }, description: Only messages with id greater than this (polling) }
+      responses:
+        "200":
+          description: Transcript
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      chat: { $ref: "#/components/schemas/SupportChatSummary" }
+                      messages:
+                        type: array
+                        items: { $ref: "#/components/schemas/SupportChatMessage" }
+                      actions:
+                        type: array
+                        items: { $ref: "#/components/schemas/SupportChatAction" }
+        "404": { description: "code support_chat_not_found", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /support/assistant/chats/{chatId}/resume:
+    post:
+      tags: [Support Assistant]
+      summary: Hand a chat back to the assistant after a hand-off to the team
+      operationId: resumeSupportChat
+      security:
+        - {}
+        - UserAuth: []
+        - HostAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SupportVisitorHeader"
+        - { in: path, name: chatId, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Chat is active again
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: object, properties: { chat: { $ref: "#/components/schemas/SupportChatSummary" } } }
+        "404": { description: "code support_chat_not_found", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /support/assistant/messages:
+    post:
+      tags: [Support Assistant]
+      summary: Send a message (or confirm/decline an action card) and stream the assistant's reply
+      description: |
+        Responds with `text/event-stream`. Each event is `event: <type>` + `data: <json>`; types:
+        `chat`, `user_message`, `status`, `delta`, `assistant_message`, `action`, `action_update`,
+        `handoff`, `usage`, `error`, `done` (always last). Validation errors happen before the stream
+        and return JSON with a `code`. Actions (message the marina, request a cancellation) run only
+        after `action.decision = confirm`; the assistant never charges money. In a chat handed off to
+        the team, messages go to the ticket thread and no AI reply is generated.
+      operationId: sendSupportMessage
+      security:
+        - {}
+        - UserAuth: []
+        - HostAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SupportVisitorHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                chat_id: { type: string, description: Omit to start a new chat }
+                message: { type: string, maxLength: 2000 }
+                action:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    decision: { type: string, enum: [confirm, decline] }
+                context:
+                  type: object
+                  properties:
+                    path: { type: string }
+                    marina_slug: { type: string }
+                    booking_id: { type: integer }
+                    locale: { type: string, enum: [en, es] }
+      responses:
+        "200":
+          description: Server-sent event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { description: "code support_message_required | support_message_too_long", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: "code support_chat_not_found", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "409": { description: "code support_chat_full", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "429": { description: "code support_rate_limited", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "503": { description: "code support_ai_disabled", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /support/admin/phone-lines:
+    get:
+      tags: [Support Assistant]
+      summary: DockNow support phone lines with live Twilio status (platform admins)
+      description: |
+        Lines from support_phone_lines plus each number's Twilio webhook status (connected | partial | not_connected |
+        elsewhere | not_in_account | unknown), 30-day activity, and the account's other numbers that can be added
+        (`used_by` = another app's webhook host; those can't be added). Twilio keys stay in env.
+      operationId: adminSupportPhoneLines
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Lines + available numbers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      lines: { type: array, items: { $ref: "#/components/schemas/SupportPhoneLineStatus" } }
+                      available:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            sid: { type: string }
+                            phone_e164: { type: string }
+                            friendly_name: { type: string, nullable: true }
+                            capabilities: { type: object, properties: { sms: { type: boolean }, voice: { type: boolean }, mms: { type: boolean } } }
+                            sms_target: { type: string, enum: [docknow, none, elsewhere] }
+                            voice_target: { type: string, enum: [docknow, none, elsewhere] }
+                            used_by: { type: string, nullable: true }
+                      twilio: { type: object, properties: { configured: { type: boolean }, reachable: { type: boolean } } }
+                      phone_enabled: { type: boolean }
+                      webhooks: { type: object, properties: { sms: { type: string }, voice: { type: string } } }
+        "401": { description: Not signed in }
+        "403": { description: "code platform_admin_required" }
+    post:
+      tags: [Support Assistant]
+      summary: Add a number from DockNow's Twilio account as a support line (platform admins)
+      description: Doesn't change Twilio; use /connect after. The first active line becomes primary.
+      operationId: adminSupportPhoneLineCreate
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [twilio_sid]
+              properties:
+                twilio_sid: { type: string, pattern: "^PN[0-9a-fA-F]{32}$" }
+                label: { type: string, maxLength: 80, nullable: true }
+                default_locale: { type: string, enum: [en, es], nullable: true, description: "Call language; null = ask the caller" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { success: { type: boolean }, data: { $ref: "#/components/schemas/SupportPhoneLine" } } } } } }
+        "400": { description: "code invalid_request" }
+        "403": { description: "code platform_admin_required" }
+        "404": { description: "code twilio_number_not_found" }
+        "409": { description: "code twilio_number_in_use (used_by) | phone_line_exists | twilio_not_configured" }
+
+  /support/admin/phone-lines/{id}:
+    patch:
+      tags: [Support Assistant]
+      summary: Update a support line (label, call language, SMS/calls, on/off, primary)
+      operationId: adminSupportPhoneLineUpdate
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label: { type: string, maxLength: 80, nullable: true }
+                default_locale: { type: string, enum: [en, es], nullable: true }
+                sms_enabled: { type: boolean }
+                voice_enabled: { type: boolean }
+                is_active: { type: boolean }
+                is_primary: { type: boolean, enum: [true], description: "Makes this the only primary line" }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { success: { type: boolean }, data: { $ref: "#/components/schemas/SupportPhoneLine" } } } } } }
+        "400": { description: "code invalid_request | phone_line_no_channel" }
+        "403": { description: "code platform_admin_required" }
+        "404": { description: "code phone_line_not_found" }
+        "409": { description: "code phone_line_primary (make another line primary first) | phone_line_inactive" }
+
+  /support/admin/phone-lines/{id}/connect:
+    post:
+      tags: [Support Assistant]
+      summary: Point the number's SMS + voice webhooks at DockNow (Twilio)
+      description: A number whose webhooks point to another app returns 409 twilio_number_in_use unless `force` is true.
+      operationId: adminSupportPhoneLineConnect
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { force: { type: boolean } } }
+      responses:
+        "200":
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      webhook_status: { type: string }
+                      sms_routed_by_service: { type: string, nullable: true, description: "Messaging Service that keeps texts on its own webhook" }
+        "403": { description: "code platform_admin_required" }
+        "404": { description: "code phone_line_not_found | twilio_number_not_found" }
+        "409": { description: "code twilio_number_in_use | twilio_not_configured" }
+        "502": { description: "code twilio_request_failed" }
+
+  /support/admin/phone-lines/{id}/disconnect:
+    post:
+      tags: [Support Assistant]
+      summary: Clear the number's webhooks that point at DockNow (others are left alone)
+      operationId: adminSupportPhoneLineDisconnect
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Disconnected }
+        "403": { description: "code platform_admin_required" }
+        "404": { description: "code phone_line_not_found" }
+        "502": { description: "code twilio_request_failed" }
+
+  /webhooks/twilio/sms:
+    post:
+      tags: [Support Assistant]
+      summary: Twilio inbound SMS to DockNow's support number (assistant over text)
+      description: |
+        Signed by Twilio (`X-Twilio-Signature`, HMAC-SHA1 with TWILIO_AUTH_TOKEN); unsigned requests get 403.
+        Acks at once with empty TwiML; the assistant answers in the background with an outbound SMS from
+        the support line that was texted (`To` must be an active, SMS-enabled row in support_phone_lines;
+        texts from DockNow's own lines are ignored). The texter is matched to exactly one DockNow guest/host by phone number,
+        otherwise treated as an unknown number (no account data). Action cards become "reply CONFIRM / SKIP".
+        Carrier keywords (STOP, HELP, …) are left to Twilio. Retries are deduped by MessageSid.
+      operationId: twilioSupportSms
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                MessageSid: { type: string }
+                From: { type: string }
+                To: { type: string }
+                Body: { type: string }
+                NumMedia: { type: string }
+      responses:
+        "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
+        "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /webhooks/twilio/voice:
+    post:
+      tags: [Support Assistant]
+      summary: Twilio incoming call to DockNow's support number — EN/ES language prompt
+      operationId: twilioSupportVoice
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                CallSid: { type: string }
+                From: { type: string }
+                To: { type: string }
+                Digits: { type: string }
+                SpeechResult: { type: string }
+      responses:
+        "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
+        "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /webhooks/twilio/voice/language:
+    post:
+      tags: [Support Assistant]
+      summary: "Call language chosen (Digits 1 = English, 2 = Spanish) → menu: 1 help, 2 list your marina, 3 a person texts you back, or speak"
+      operationId: twilioSupportVoiceLanguage
+      parameters:
+        - { in: query, name: lang, schema: { type: string, enum: [en, es] } }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                CallSid: { type: string }
+                From: { type: string }
+                To: { type: string }
+                Digits: { type: string }
+                SpeechResult: { type: string }
+      responses:
+        "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
+        "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /webhooks/twilio/voice/menu:
+    post:
+      tags: [Support Assistant]
+      summary: Menu choice or free speech. 3/0 opens a ticket and texts the caller back; speech starts an assistant turn
+      operationId: twilioSupportVoiceMenu
+      parameters:
+        - { in: query, name: lang, schema: { type: string, enum: [en, es] } }
+        - { in: query, name: tries, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                CallSid: { type: string }
+                From: { type: string }
+                To: { type: string }
+                Digits: { type: string }
+                SpeechResult: { type: string }
+      responses:
+        "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
+        "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /webhooks/twilio/voice/turn:
+    post:
+      tags: [Support Assistant]
+      summary: Caller spoke (SpeechResult) or pressed 3/0 during the conversation
+      description: Answers at once with a short filler and a redirect to /voice/wait while the assistant works in the background.
+      operationId: twilioSupportVoiceTurn
+      parameters:
+        - { in: query, name: lang, schema: { type: string, enum: [en, es] } }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                CallSid: { type: string }
+                From: { type: string }
+                To: { type: string }
+                Digits: { type: string }
+                SpeechResult: { type: string }
+      responses:
+        "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
+        "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /webhooks/twilio/voice/wait:
+    post:
+      tags: [Support Assistant]
+      summary: Polls an assistant turn (by turn id + the call's CallSid) and speaks the answer when ready
+      operationId: twilioSupportVoiceWait
+      parameters:
+        - { in: query, name: turn, required: true, schema: { type: integer } }
+        - { in: query, name: n, schema: { type: integer }, description: Poll count (gives up after ~26) }
+        - { in: query, name: lang, schema: { type: string, enum: [en, es] } }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                CallSid: { type: string }
+                From: { type: string }
+                To: { type: string }
+                Digits: { type: string }
+                SpeechResult: { type: string }
+      responses:
+        "200": { description: TwiML, content: { text/xml: { schema: { type: string } } } }
+        "403": { description: Missing or invalid X-Twilio-Signature }
+
+  /marina-onboarding-invites/{token}:
+    get:
+      tags: [Marinas]
+      summary: Prefill for a marina onboarding link DockNow's assistant sent (SMS / call / web chat)
+      description: |
+        Public, token-gated (only the sha256 is stored; links expire after 14 days). kind=new opens
+        /become-a-member?invite=…, kind=claim opens /discover/<slug>?claim=…. Prefill only: registration
+        review and the claim email code still apply. Rate limited per IP.
+      operationId: getMarinaOnboardingInvite
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string, pattern: "^[A-Za-z0-9_-]{24,64}$" } }
+      responses:
+        "200":
+          description: Prefill
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      kind: { type: string, enum: [new, claim] }
+                      contact_name: { type: string }
+                      contact_email: { type: string, nullable: true }
+                      contact_phone: { type: string, nullable: true }
+                      marina_name: { type: string }
+                      city: { type: string, nullable: true }
+                      state: { type: string, nullable: true }
+                      country: { type: string, nullable: true }
+                      marina:
+                        type: object
+                        nullable: true
+                        properties:
+                          slug: { type: string }
+                          name: { type: string }
+                      completed: { type: boolean }
+                      expires_at: { type: string, format: date-time }
+        "404": { description: "code onboarding_invite_not_found (unknown or expired)", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "429": { description: Rate limited }
 
   # ════════════════════════════════════════════════════════
   # STRIPE
@@ -3828,26 +4912,23 @@ paths:
               schema:
                 type: object
                 properties:
-                  enabled: {
+                  enabled:
                     type: boolean
                     description: ADMIN_AI_ENABLED — shared kill switch for Ask + MCP routes
-                  }
-                  configured: {
+                  configured:
                     type: boolean
                     description: >
                       Ask-only — true when ADMIN_AI_ASK_API_KEY or legacy
                       ANTHROPIC_API_KEY is set. MCP does not require this; the
                       admin Ask edge tag is hidden when false.
-                  }
                   scope: { type: string }
-                  platform: {
+                  platform:
                     type: boolean
                     description: >
                       True when the host is marina_hosts.role=primary on at least
                       PLATFORM_MCP_MIN_PRIMARY bookable marinas (default 3;
                       is_directory_only listings excluded). Unlocks platform MCP
                       tools on the same /api/mcp endpoint.
-                  }
                   primary_marina_count: { type: integer }
                   platform_min_primary: { type: integer }
 
@@ -11141,7 +12222,7 @@ paths:
   /marinas/{marinaId}/claims:
     post:
       tags: [Marina Claims]
-      summary: "Claim a directory listing {fullName, email, phone?, jobTitle?, message?}. Emails a 6-digit code (15 min). On an already claimed marina this files an ownership_dispute. 409 code=not_claimable for marinas already managed on DockNow; 429 after 5/hour per email or 10/hour per IP."
+      summary: "Claim a directory listing {fullName, email, phone?, jobTitle?, message?, onboarding_invite?}. onboarding_invite = token from an assistant-sent link (marks it completed; additive). Emails a 6-digit code (15 min). On an already claimed marina this files an ownership_dispute. 409 code=not_claimable for marinas already managed on DockNow; 429 after 5/hour per email or 10/hour per IP."
       operationId: startMarinaClaim
       parameters:
         - in: path

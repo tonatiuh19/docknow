@@ -31,22 +31,30 @@ KEY FEATURES TO TEST
    - Example search to test: "Topolobampo" or "La Paz, BCS"
    - Apply filters for service type (transient slip, dry storage, fuel, etc.), boat size, and amenities.
 
-3. MAKE A TEST RESERVATION
-   - From a marina detail page, select an available slip or service and choose arrival/departure dates.
-   - Proceed through the booking flow. When prompted for a vessel, tap "Add a new vessel" and enter any test values (name and length are required).
-   - At the payment screen, use the following Stripe test card:
+3. REQUEST A TEST RESERVATION (version 1.0.2+)
+   - Bookings are "request to book": the guest saves a card and the marina reviews
+     the request. NOTHING IS CHARGED until the marina confirms, and the app runs in
+     Stripe test mode during review.
+   - Search "Vallarta", open Marina Vallarta, tap "Choose dates to continue", pick
+     arrival and departure dates, then "Continue with Marina Slip". (This marina
+     assigns slips itself, so there is no slip picker; price is per foot + IVA.)
+   - Add a vessel when prompted (name, model, length, beam and draft are required).
+   - On the review step, add the Stripe test card and tap "Request to book":
 
        Card Number:  4242 4242 4242 4242
        Expiry:       03/37
        CVV:          123
        ZIP:          Any 5-digit number (e.g., 92663)
 
-   - Tap "Confirm Booking" to complete the reservation.
-   - The confirmed booking will appear under "My Reservations."
+   - The success screen says "Request sent!".
 
-4. MY RESERVATIONS
-   - All confirmed and past bookings are listed under "My Reservations."
-   - Tap a reservation to view full details including marina info, dates, slip assignment, and booking status.
+4. MY RESERVATIONS, MESSAGES & NOTIFICATIONS
+   - The request appears under "Reservations" with the status "Awaiting marina".
+   - Tap it to see details, the marina's document requests ("Marina documents"),
+     and "Message" to chat with the marina. The inbox and bell icons in the
+     Reservations header open Messages and Notifications.
+   - For Mexican marinas, "Complete FMM for arrival" opens the optional Mexico
+     immigration (FMM) form helper.
 
 5. HELP & SUPPORT
    - The Help section includes a searchable FAQ organized by category.

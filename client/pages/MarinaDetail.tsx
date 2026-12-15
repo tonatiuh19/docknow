@@ -4,7 +4,8 @@
  *       → BookingFlow (boat → pre-checkout → payment → confirmation)
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { recordRecentlyViewed } from "@/lib/recentlyViewed";
 import { Link, useParams, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import MetaHelmet from "@/components/MetaHelmet";
@@ -44,7 +45,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import BookingCalendar from "@/components/BookingCalendar";
-import SignInModal from "@/components/SignInModal";
+import { takePendingAuthAction, useGoToSignIn } from "@/lib/authReturn";
 import MessageMarinaButton from "@/components/conversations/MessageMarinaButton";
 import DirectoryListingCard from "@/components/marina/DirectoryListingCard";
 import MapSnapshot from "@/components/marina/MapSnapshot";
@@ -167,12 +168,20 @@ const MarinaDetail: React.FC = () => {
   const bookingDuration = useAppSelector(selectBookingDuration);
   const authUser = useAppSelector((s) => s.auth.user);
   const isCheckingAuth = useAppSelector((s) => s.auth.isLoading);
+  const availabilityLoading = useAppSelector((s) => s.marinaDetail.loading.availability);
+  const goToSignIn = useGoToSignIn();
 
   // ── Local state ──────────────────────────────────────────────────────────
   const [showImageGallery, setShowImageGallery] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
-  const [showSignInModal, setShowSignInModal] = useState(false);
+  /** Signed in from "Message marina": open the message box once back here. */
+  const [autoOpenMessage, setAutoOpenMessage] = useState(false);
+  /**
+   * Signed in from "Reserve": selections restored ("restored"), then the availability fetch for those dates
+   * starts ("loading") and finishes: only then open the booking flow (never on the previous, date-less list).
+   */
+  const resumeBookingRef = useRef<"idle" | "restored" | "loading">("idle");
   const [showBookingFlow, setShowBookingFlow] = useState(false);
   const [selectedServiceType, setSelectedServiceType] =
     useState<BookingServiceType | null>(null);
@@ -210,6 +219,18 @@ const MarinaDetail: React.FC = () => {
   useEffect(() => {
     dispatch(checkAuthStatus());
   }, [dispatch]);
+
+  // Discover's "Recently viewed" (per browser).
+  useEffect(() => {
+    if (!marina?.slug || marina.slug !== slug) return;
+    recordRecentlyViewed({
+      slug: marina.slug,
+      name: marina.name,
+      city: marina.city,
+      region: marina.state || marina.country,
+      imageUrl: marina.primary_image_url || undefined,
+    });
+  }, [marina?.slug, marina?.name, marina?.city, marina?.state, marina?.country, marina?.primary_image_url, slug]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────
   const handleDateSelect = (dates: {
@@ -255,18 +276,55 @@ const MarinaDetail: React.FC = () => {
 
   const handleReserveClick = () => {
     if (!canStartBookingFlow) return;
-    if (!authUser) setShowSignInModal(true);
-    else setShowBookingFlow(true);
+    if (authUser) {
+      setShowBookingFlow(true);
+      return;
+    }
+    // Full sign-in page; the booking resumes here afterwards (selections survive even the Google redirect).
+    goToSignIn({
+      action: {
+        type: "book",
+        serviceType: selectedServiceType as string,
+        checkIn: selectedDateRange.checkIn as string,
+        checkOut: selectedDateRange.checkOut as string,
+        slipId: selectedSlip ?? null,
+      },
+    });
   };
 
-  const handleAuthSuccess = () => {
-    // Ignore stale onSuccess emissions when modal isn't actively open.
-    if (!showSignInModal) return;
-    setShowSignInModal(false);
-    if (canStartBookingFlow) {
-      setShowBookingFlow(true);
+  // Back from the sign-in page: pick up what the guest was doing on this marina.
+  useEffect(() => {
+    if (!authUser || !marina?.id || marina.slug !== slug) return;
+    const action = takePendingAuthAction(location.pathname);
+    if (!action) return;
+    if (action.type === "message") {
+      setAutoOpenMessage(true);
+      return;
     }
-  };
+    setSelectedServiceType(action.serviceType as BookingServiceType);
+    dispatch(setSelectedDateRange({ checkIn: action.checkIn, checkOut: action.checkOut }));
+    dispatch(setSelectedSlip(action.slipId));
+    resumeBookingRef.current = "restored";
+  }, [authUser, marina?.id, marina?.slug, slug, location.pathname, dispatch]);
+
+  // Open the restored booking once the slips for those dates are known; a slip taken meanwhile is
+  // cleared instead, so the guest picks another one (no flow on a stale slip).
+  useEffect(() => {
+    if (resumeBookingRef.current === "restored" && availabilityLoading) resumeBookingRef.current = "loading";
+    if (resumeBookingRef.current !== "loading" || availabilityLoading || !availability) return;
+    const slipGone =
+      selectedServiceType === "slip" &&
+      !hostAssignsSlip &&
+      selectedSlip != null &&
+      !availableSlips.some((s) => s.id === selectedSlip);
+    if (slipGone) {
+      resumeBookingRef.current = "idle";
+      dispatch(setSelectedSlip(null));
+      return;
+    }
+    resumeBookingRef.current = "idle";
+    if (canStartBookingFlow) setShowBookingFlow(true);
+  }, [availabilityLoading, availability, availableSlips, selectedSlip, selectedServiceType, hostAssignsSlip, canStartBookingFlow, dispatch]);
 
   useEffect(() => {
     // Safety net: if hot-reload or state drift opens flow without required
@@ -1220,7 +1278,9 @@ const MarinaDetail: React.FC = () => {
                     <MessageMarinaButton
                       marinaId={marina.id}
                       marinaName={marina.name}
-                      onRequireSignIn={() => setShowSignInModal(true)}
+                      onRequireSignIn={() => goToSignIn({ action: { type: "message" } })}
+                      autoOpen={autoOpenMessage}
+                      onAutoOpened={() => setAutoOpenMessage(false)}
                     />
                   )}
                 </motion.div>
@@ -1368,15 +1428,6 @@ const MarinaDetail: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* ═══════════════════════════════════════════════════════════════════
-          Sign-in modal
-      ═══════════════════════════════════════════════════════════════════ */}
-      <SignInModal
-        isOpen={showSignInModal}
-        onClose={() => setShowSignInModal(false)}
-        onSuccess={handleAuthSuccess}
-        returnTo={`${location.pathname}${location.search}`}
-      />
     </div>
   );
 };

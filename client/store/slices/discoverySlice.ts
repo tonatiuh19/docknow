@@ -6,6 +6,8 @@ import type {
   MarinaSearchApiResponse,
   MarinaFiltersApiResponse,
   MarinaFiltersResponse,
+  MarinaSuggestApiResponse,
+  MarinaSuggestResponse,
   Pagination,
   PopularDestination,
   PopularDestinationsApiResponse,
@@ -81,6 +83,21 @@ export const searchMarinas = createAsyncThunk(
   },
 );
 
+/** Discover "Where" type-ahead. Callers abort the previous request (thunk promise .abort()) on each keystroke. */
+export const fetchLocationSuggestions = createAsyncThunk(
+  "discovery/fetchLocationSuggestions",
+  async (q: string, { signal }) => {
+    const { data } = await axios.get<MarinaSuggestApiResponse>(
+      `${apiBaseURL}/api/marinas/suggest`,
+      { params: { q, ...WEB_DIRECTORY }, signal },
+    );
+    if (!data.success || !data.data) {
+      throw new Error(data.error || "Failed to load suggestions");
+    }
+    return data.data;
+  },
+);
+
 export const fetchPopularDestinations = createAsyncThunk(
   "discovery/fetchPopularDestinations",
   async (limit: number = 8) => {
@@ -118,7 +135,8 @@ export const loadMoreMarinas = createAsyncThunk(
       throw new Error(data.error || "Failed to load more marinas");
     }
 
-    return data.data;
+    // The search this page belongs to: if filters changed meanwhile, the reducer drops it.
+    return { ...data.data, searchRequestId: state.discovery.latestSearchRequestId };
   },
 );
 
@@ -127,6 +145,12 @@ export interface DiscoveryState {
   marinas: Marina[];
   popularDestinations: PopularDestination[];
   filters: MarinaFiltersResponse | null;
+  /** Latest "Where" type-ahead result (null until the first query of 2+ characters). */
+  suggestions: MarinaSuggestResponse | null;
+  /** requestId of the newest search: older responses that arrive late are ignored. */
+  latestSearchRequestId: string | null;
+  /** Bumped each time a search replaces the results (0 = nothing loaded yet): drives the reveal animation. */
+  resultsVersion: number;
   searchParams: MarinaSearchParams;
   pagination: Pagination;
   loading: {
@@ -135,6 +159,7 @@ export interface DiscoveryState {
     search: boolean;
     loadMore: boolean;
     popularDestinations: boolean;
+    suggestions: boolean;
   };
   errors: {
     marinas: string | null;
@@ -142,6 +167,7 @@ export interface DiscoveryState {
     search: string | null;
     loadMore: string | null;
     popularDestinations: string | null;
+    suggestions: string | null;
   };
   viewType: "list" | "map";
   selectedMarina: Marina | null;
@@ -152,6 +178,9 @@ const initialState: DiscoveryState = {
   marinas: [],
   popularDestinations: [],
   filters: null,
+  suggestions: null,
+  latestSearchRequestId: null,
+  resultsVersion: 0,
   searchParams: {
     limit: 20,
     offset: 0,
@@ -168,6 +197,7 @@ const initialState: DiscoveryState = {
     search: false,
     loadMore: false,
     popularDestinations: false,
+    suggestions: false,
   },
   errors: {
     marinas: null,
@@ -175,6 +205,7 @@ const initialState: DiscoveryState = {
     search: null,
     loadMore: null,
     popularDestinations: null,
+    suggestions: null,
   },
   viewType: "list",
   selectedMarina: null,
@@ -263,18 +294,39 @@ const discoverySlice = createSlice({
 
     // Search marinas
     builder
-      .addCase(searchMarinas.pending, (state) => {
+      .addCase(searchMarinas.pending, (state, action) => {
         state.loading.search = true;
         state.errors.search = null;
+        state.latestSearchRequestId = action.meta.requestId;
       })
       .addCase(searchMarinas.fulfilled, (state, action) => {
+        // Filters change faster than the API answers: only the newest search may set the results.
+        if (action.meta.requestId !== state.latestSearchRequestId) return;
         state.loading.search = false;
         state.marinas = action.payload.marinas;
         state.pagination = action.payload.pagination;
+        state.resultsVersion += 1;
       })
       .addCase(searchMarinas.rejected, (state, action) => {
+        if (action.meta.requestId !== state.latestSearchRequestId) return;
         state.loading.search = false;
         state.errors.search = action.error.message || "Search failed";
+      });
+
+    // "Where" type-ahead (aborted requests are superseded by a newer one: ignore them)
+    builder
+      .addCase(fetchLocationSuggestions.pending, (state) => {
+        state.loading.suggestions = true;
+        state.errors.suggestions = null;
+      })
+      .addCase(fetchLocationSuggestions.fulfilled, (state, action) => {
+        state.loading.suggestions = false;
+        state.suggestions = action.payload;
+      })
+      .addCase(fetchLocationSuggestions.rejected, (state, action) => {
+        if (action.meta.aborted) return;
+        state.loading.suggestions = false;
+        state.errors.suggestions = action.error.message || "Failed to load suggestions";
       });
 
     // Load more marinas
@@ -285,6 +337,8 @@ const discoverySlice = createSlice({
       })
       .addCase(loadMoreMarinas.fulfilled, (state, action) => {
         state.loading.loadMore = false;
+        // A page of an older search (filters changed while it loaded) must not be appended.
+        if (action.payload.searchRequestId !== state.latestSearchRequestId) return;
         state.marinas = [...state.marinas, ...action.payload.marinas];
         state.pagination = action.payload.pagination;
       })

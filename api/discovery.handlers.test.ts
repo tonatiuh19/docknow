@@ -69,6 +69,82 @@ describe("discovery: directory listings are opt-in (protects the shipped mobile 
     expect(tree.find((c: any) => c.country === "Grenada").states[0]).toMatchObject({ code: "", count: 2 });
   });
 
+  it("search: no sort keeps the original recommended order (mobile app contract)", async () => {
+    await api.request("GET", "/api/marinas/search?limit=5");
+    const search = db.find(/FROM marinas m/).find((c) => /LIMIT/.test(c.sql));
+    expect(search?.sql).toMatch(/m\.is_featured DESC,\s+avg_rating DESC,\s+m\.created_at DESC/);
+    // Same order, plus a unique last key so LIMIT/OFFSET pages never overlap.
+    expect(search?.sql).toMatch(/m\.created_at DESC,\s+m\.id DESC/);
+  });
+
+  it("search: sort=price_asc keeps bookable first then cheapest, with a stable tiebreak", async () => {
+    await api.request("GET", "/api/marinas/search?includeDirectory=true&sort=price_asc");
+    const search = db.find(/FROM marinas m/).find((c) => /LIMIT/.test(c.sql));
+    expect(search?.sql).toMatch(/ORDER BY m\.is_directory_only ASC, m\.price_per_day ASC, m\.id ASC/);
+  });
+
+  it("search: unknown sort values fall back to the recommended order", async () => {
+    await api.request("GET", "/api/marinas/search?sort=;DROP");
+    const search = db.find(/FROM marinas m/).find((c) => /LIMIT/.test(c.sql));
+    expect(search?.sql).not.toMatch(/DROP/);
+    expect(search?.sql).toMatch(/m\.created_at DESC/);
+  });
+
+  it("search: bookableOnly hides directory listings even with includeDirectory", async () => {
+    await api.request("GET", "/api/marinas/search?includeDirectory=true&bookableOnly=true");
+    const search = db.find(/FROM marinas m/).find((c) => /LIMIT/.test(c.sql));
+    expect(search?.sql).toMatch(/m\.is_directory_only = 0/);
+  });
+
+  it("search with dates: availability is driven from slips (fast) with check-out/check-in params in order", async () => {
+    const res = await api.request("GET", "/api/marinas/search?checkIn=2027-03-10&checkOut=2027-03-14");
+    expect(res.status).toBe(200);
+    const search = db.find(/FROM marinas m/).find((c) => /LIMIT/.test(c.sql))!;
+    // Regression: a marinas-first correlated EXISTS took ~45 s on TiDB.
+    expect(search.sql).toMatch(/SELECT DISTINCT s\.marina_id\s+FROM slips s/);
+    expect(search.sql).not.toMatch(/SELECT DISTINCT m\.id as marina_id/);
+    expect(search.values).toEqual(expect.arrayContaining(["2027-03-14", "2027-03-10"]));
+    const i = search.values.indexOf("2027-03-14");
+    expect(search.values.slice(i, i + 4)).toEqual(["2027-03-14", "2027-03-10", "2027-03-10", "2027-03-14"]);
+  });
+
+  it("suggest: short queries return empty groups without touching the database", async () => {
+    const res = await api.request("GET", "/api/marinas/suggest?q=a&includeDirectory=true");
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ countries: [], states: [], cities: [], marinas: [] });
+    expect(db.find(/FROM marinas/)).toHaveLength(0);
+  });
+
+  it("suggest: groups places (accent-insensitive, state codes) and marinas", async () => {
+    db.on(/GROUP BY country, IFNULL/, [
+      { country: "Mexico", state: "Quintana Roo", city: "Cancún", n: 3, bookable: 1 },
+      { country: "United States", state: "FL", city: "Miami", n: 40, bookable: 0 },
+      { country: "United States", state: "FL", city: "Fort Lauderdale", n: 30, bookable: 0 },
+    ]);
+    db.on(/SELECT id, slug, name, city, state, country, is_directory_only/, [
+      { id: 7, slug: "marina-cancun", name: "Marina Cancún", city: "Cancún", state: "Quintana Roo", country: "Mexico", is_directory_only: 0 },
+    ]);
+    const res = await api.request("GET", "/api/marinas/suggest?q=cancun&includeDirectory=true");
+    expect(res.status).toBe(200);
+    expect(res.body.data.cities).toEqual([
+      { city: "Cancún", state: "Quintana Roo", stateName: "Quintana Roo", country: "Mexico", count: 3, bookable: 1 },
+    ]);
+    expect(res.body.data.marinas[0]).toMatchObject({ slug: "marina-cancun", is_directory_only: false });
+    const sql = db.find(/SELECT id, slug, name, city, state, country, is_directory_only/)[0];
+    expect(sql.values).toEqual(["%cancun%", "cancun%"]);
+
+    db.reset();
+    db.on(/GROUP BY country, IFNULL/, [{ country: "United States", state: "FL", city: "Miami", n: 40, bookable: 0 }]);
+    const fl = await api.request("GET", "/api/marinas/suggest?q=fl");
+    expect(fl.body.data.states[0]).toMatchObject({ code: "FL", name: "Florida", country: "United States", count: 40 });
+    expect(db.find(/SELECT id, slug, name/)[0].sql).toMatch(/is_directory_only = 0/);
+  });
+
+  it("suggest: LIKE wildcards in the query are escaped", async () => {
+    await api.request("GET", "/api/marinas/suggest?q=50%25_off");
+    expect(db.find(/SELECT id, slug, name/)[0].values[0]).toBe("%50\\%\\_off%");
+  });
+
   it("popular destinations only count bookable marinas", async () => {
     await api.request("GET", "/api/marinas/popular-destinations?limit=4");
     const q = db.find(/AS marina_count/)[0];

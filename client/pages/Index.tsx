@@ -462,8 +462,13 @@ const Index = () => {
                     transition={{ delay: index * 0.1 }}
                     className="group cursor-pointer"
                     onClick={() =>
+                      // Exact place filters (shown as the picked place on Discover) instead of a text search.
                       navigate(
-                        `/discover?searchTerm=${encodeURIComponent(dest.city)}`,
+                        `/discover?${new URLSearchParams({
+                          country: dest.country,
+                          ...(dest.state?.trim() ? { state: dest.state.trim() } : {}),
+                          city: dest.city,
+                        }).toString()}`,
                       )
                     }
                   >

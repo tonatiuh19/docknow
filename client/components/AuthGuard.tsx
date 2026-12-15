@@ -1,16 +1,19 @@
 import React, { useEffect, ReactNode } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
 import { checkAuthStatus } from "@/store/slices/authSlice";
 import { AuthVerifySkeleton } from "@/components/ui/page-skeletons";
-import SignInModal from "@/components/SignInModal";
+import { signInHref } from "@/lib/authReturn";
 
 interface AuthGuardProps {
   children: ReactNode;
 }
 
+/**
+ * Guest-only pages. A saved session is verified first (skeleton); without one the guest goes to the
+ * full sign-in page, which brings them straight back here. `replace`: Back never lands on this guard again.
+ */
 const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
-  const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useAppDispatch();
   const { isAuthenticated, isLoading, user } = useAppSelector(
@@ -38,21 +41,7 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   }
 
   if (!isAuthenticated || !user) {
-    return (
-      <>
-        <div className="min-h-screen bg-background" />
-        <SignInModal
-          isOpen
-          returnTo={`${location.pathname}${location.search}`}
-          onClose={() => {
-            navigate("/discover");
-          }}
-          onSuccess={() => {
-            dispatch(checkAuthStatus());
-          }}
-        />
-      </>
-    );
+    return <Navigate to={signInHref(`${location.pathname}${location.search}${location.hash}`)} replace />;
   }
 
   return <>{children}</>;

@@ -12,7 +12,10 @@ interface User {
   id: number;
   email: string;
   full_name: string;
-  phone?: string;
+  phone?: string | null;
+  phone_code?: string | null;
+  country_code?: string | null;
+  profile_image_url?: string | null;
   user_type: string;
 }
 
@@ -26,6 +29,8 @@ interface AuthState {
   isLoading: boolean;
   syncingClerk: boolean;
   error: string | null;
+  /** Verify-first sign-up: one-time token after the emailed code was accepted (profile step). */
+  signupToken: string | null;
 }
 
 const initialState: AuthState = {
@@ -38,6 +43,7 @@ const initialState: AuthState = {
   isLoading: false,
   syncingClerk: false,
   error: null,
+  signupToken: null,
 };
 
 // Check if user exists
@@ -93,6 +99,80 @@ export const sendGuestCode = createAsyncThunk(
       return rejectWithValue(
         toApiErrorMessage(error, "Failed to send code"),
       );
+    }
+  },
+);
+
+const currentLocale = () => (String(i18n.language || "en").startsWith("es") ? "es" : "en");
+
+/** Verify-first sign-up, step 1: email a code to an address that has no account yet. */
+export const startSignup = createAsyncThunk(
+  "auth/startSignup",
+  async (email: string, { rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(`${apiBaseURL}/api/auth/signup/send-code`, {
+        email,
+        locale: currentLocale(),
+      });
+      return data as { success: boolean; expiresInMinutes: number; resendInSeconds: number };
+    } catch (error: unknown) {
+      return rejectWithValue(toApiErrorMessage(error, "Failed to send verification code"));
+    }
+  },
+);
+
+/** Step 2: the code proves the inbox; returns the token that unlocks the profile step. */
+export const verifySignupCode = createAsyncThunk(
+  "auth/verifySignupCode",
+  async ({ email, code }: { email: string; code: string }, { rejectWithValue }) => {
+    try {
+      const { data } = await axios.post(`${apiBaseURL}/api/auth/signup/verify`, { email, code });
+      return data as { success: boolean; signupToken: string };
+    } catch (error: unknown) {
+      return rejectWithValue(toApiErrorMessage(error, "Invalid code"));
+    }
+  },
+);
+
+/** Step 3: create the verified guest and sign in (same result as verifyGuestCode). */
+export const completeSignup = createAsyncThunk(
+  "auth/completeSignup",
+  async (
+    profile: { fullName: string; phone: string; phoneCode: string; countryCode: string; adultConfirmed: boolean },
+    { getState, rejectWithValue },
+  ) => {
+    try {
+      const { signupToken } = (getState() as { auth: AuthState }).auth;
+      const { data } = await axios.post(`${apiBaseURL}/api/auth/signup/complete`, {
+        ...profile,
+        signupToken,
+        locale: currentLocale(),
+      });
+      if (data.token) localStorage.setItem("authToken", data.token);
+      return data;
+    } catch (error: unknown) {
+      return rejectWithValue(toApiErrorMessage(error, "Failed to register"));
+    }
+  },
+);
+
+/** Signed-in guest adds name + phone (sign-in page "Almost there", e.g. new Google sign-ups). */
+export const completeGuestProfile = createAsyncThunk(
+  "auth/completeGuestProfile",
+  async (
+    profile: { fullName: string; phone: string; phoneCode: string; countryCode: string; adultConfirmed: boolean },
+    { getState, rejectWithValue },
+  ) => {
+    try {
+      const token = (getState() as { auth: AuthState }).auth.token || localStorage.getItem("authToken");
+      const { data } = await axios.post<{ success: boolean; user: User }>(
+        `${apiBaseURL}/api/auth/complete-profile`,
+        profile,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      return data;
+    } catch (error: unknown) {
+      return rejectWithValue(toApiErrorMessage(error, "Failed to update profile"));
     }
   },
 );
@@ -228,6 +308,7 @@ const authSlice = createSlice({
       state.isAuthenticated = false;
       state.error = null;
       state.syncingClerk = false;
+      state.signupToken = null;
       localStorage.removeItem("authToken");
     },
     clearError: (state) => {
@@ -235,6 +316,14 @@ const authSlice = createSlice({
     },
     setUserId: (state, action: PayloadAction<number>) => {
       state.userId = action.payload;
+    },
+    /** Back to the email step ("use a different email"): forget the half-finished attempt. */
+    resetAuthFlow: (state) => {
+      state.userId = null;
+      state.userExists = false;
+      state.hasSocialLogin = false;
+      state.signupToken = null;
+      state.error = null;
     },
   },
   extraReducers: (builder) => {
@@ -299,6 +388,60 @@ const authSlice = createSlice({
       state.error = action.payload as string;
     });
 
+    // Verify-first sign-up
+    builder.addCase(startSignup.pending, (state) => {
+      state.isLoading = true;
+      state.error = null;
+    });
+    builder.addCase(startSignup.fulfilled, (state) => {
+      state.isLoading = false;
+      state.signupToken = null;
+    });
+    builder.addCase(startSignup.rejected, (state, action) => {
+      state.isLoading = false;
+      state.error = action.payload as string;
+    });
+    builder.addCase(verifySignupCode.pending, (state) => {
+      state.isLoading = true;
+      state.error = null;
+    });
+    builder.addCase(verifySignupCode.fulfilled, (state, action) => {
+      state.isLoading = false;
+      state.signupToken = action.payload.signupToken;
+    });
+    builder.addCase(verifySignupCode.rejected, (state, action) => {
+      state.isLoading = false;
+      state.error = action.payload as string;
+    });
+    builder.addCase(completeSignup.pending, (state) => {
+      state.isLoading = true;
+      state.error = null;
+    });
+    builder.addCase(completeSignup.fulfilled, (state, action) => {
+      state.isLoading = false;
+      state.user = action.payload.user;
+      state.token = action.payload.token;
+      state.isAuthenticated = true;
+      state.signupToken = null;
+    });
+    builder.addCase(completeSignup.rejected, (state, action) => {
+      state.isLoading = false;
+      state.error = action.payload as string;
+    });
+
+    builder.addCase(completeGuestProfile.pending, (state) => {
+      state.isLoading = true;
+      state.error = null;
+    });
+    builder.addCase(completeGuestProfile.fulfilled, (state, action) => {
+      state.isLoading = false;
+      state.user = state.user ? { ...state.user, ...action.payload.user } : action.payload.user;
+    });
+    builder.addCase(completeGuestProfile.rejected, (state, action) => {
+      state.isLoading = false;
+      state.error = action.payload as string;
+    });
+
     // Check auth status
     builder.addCase(checkAuthStatus.pending, (state) => {
       state.isLoading = true;
@@ -340,5 +483,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { logout, clearError, setUserId } = authSlice.actions;
+export const { logout, clearError, setUserId, resetAuthFlow } = authSlice.actions;
 export default authSlice.reducer;

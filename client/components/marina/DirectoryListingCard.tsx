@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useFormik } from "formik";
 import * as Yup from "yup";
@@ -9,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useAppLocale } from "@/i18n/useAppLocale";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { watchMarina } from "@/store/slices/marinaClaimsSlice";
+import { fetchMarinaOnboardingInvite } from "@/store/slices/marinaOnboardingInviteSlice";
 import ClaimMarinaDialog from "@/components/marina/ClaimMarinaDialog";
 
 interface DirectoryListingCardProps {
@@ -38,6 +40,23 @@ export default function DirectoryListingCard({
   const dispatch = useAppDispatch();
   const submitting = useAppSelector((s) => s.marinaClaims.submitting);
   const [claimOpen, setClaimOpen] = useState(false);
+  // ?claim=<token>: a link DockNow's assistant texted — open the claim form prefilled.
+  const [searchParams] = useSearchParams();
+  const claimToken = searchParams.get("claim");
+  const { invite, status: inviteStatus, token: loadedInviteToken } = useAppSelector((s) => s.marinaOnboardingInvite);
+  const autoOpenedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (claimToken && loadedInviteToken !== claimToken) void dispatch(fetchMarinaOnboardingInvite(claimToken));
+  }, [dispatch, claimToken, loadedInviteToken]);
+  const claimInvite =
+    claimToken && inviteStatus === "ready" && invite?.kind === "claim" && loadedInviteToken === claimToken ? invite : null;
+  useEffect(() => {
+    if (!claimToken || autoOpenedRef.current === claimToken || claimStatus === "claimed") return;
+    if (claimInvite || inviteStatus === "invalid") {
+      autoOpenedRef.current = claimToken;
+      setClaimOpen(true);
+    }
+  }, [claimToken, claimInvite, inviteStatus, claimStatus]);
   const [watching, setWatching] = useState(false);
   const claimed = claimStatus === "claimed";
 
@@ -163,7 +182,19 @@ export default function DirectoryListingCard({
         )}
       </motion.div>
 
-      <ClaimMarinaDialog marinaId={marinaId} marinaName={marinaName} dispute={claimed} open={claimOpen} onOpenChange={setClaimOpen} />
+      <ClaimMarinaDialog
+        marinaId={marinaId}
+        marinaName={marinaName}
+        dispute={claimed}
+        open={claimOpen}
+        onOpenChange={setClaimOpen}
+        prefill={
+          claimInvite
+            ? { fullName: claimInvite.contact_name, email: claimInvite.contact_email || "", phone: claimInvite.contact_phone || "" }
+            : null
+        }
+        inviteToken={claimInvite ? claimToken : null}
+      />
     </div>
   );
 }

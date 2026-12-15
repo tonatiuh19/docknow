@@ -84,7 +84,11 @@ async function sign(payload: Record<string, unknown>): Promise<string> {
 }
 
 export interface ApiClient {
+  /** Base URL of the running server, e.g. http://127.0.0.1:53211 */
+  url: string;
   request(method: string, path: string, opts?: { token?: string; body?: unknown; headers?: Record<string, string> }): Promise<{ status: number; body: any }>;
+  /** application/x-www-form-urlencoded POST (webhooks such as Twilio). Returns the raw text body. */
+  postForm(path: string, form: Record<string, string>, headers?: Record<string, string>): Promise<{ status: number; text: string }>;
   close(): Promise<void>;
 }
 
@@ -97,6 +101,15 @@ export async function startApi(): Promise<ApiClient> {
   });
   const { port } = server.address() as AddressInfo;
   return {
+    url: `http://127.0.0.1:${port}`,
+    async postForm(path, form, headers = {}) {
+      const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+        body: new URLSearchParams(form).toString(),
+      });
+      return { status: res.status, text: await res.text() };
+    },
     async request(method, path, opts = {}) {
       const res = await fetch(`http://127.0.0.1:${port}${path}`, {
         method,

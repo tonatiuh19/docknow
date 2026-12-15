@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
@@ -21,15 +21,24 @@ interface Props {
   onRequireSignIn: () => void;
   defaultCheckIn?: string | null;
   defaultCheckOut?: string | null;
+  /** Open the message box by itself (the guest tapped this, signed in, and came back). */
+  autoOpen?: boolean;
+  onAutoOpened?: () => void;
 }
 
 /** "Message the marina" → pre-booking inquiry that opens the guest thread. */
-export default function MessageMarinaButton({ marinaId, marinaName, onRequireSignIn, defaultCheckIn, defaultCheckOut }: Props) {
+export default function MessageMarinaButton({ marinaId, marinaName, onRequireSignIn, defaultCheckIn, defaultCheckOut, autoOpen, onAutoOpened }: Props) {
   const { t, appLocale } = useAppLocale();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const user = useAppSelector((s) => s.auth.user);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!autoOpen || !user) return;
+    setOpen(true);
+    onAutoOpened?.();
+  }, [autoOpen, user, onAutoOpened]);
 
   const formik = useFormik({
     initialValues: { body: "", checkIn: defaultCheckIn || "", checkOut: defaultCheckOut || "" },

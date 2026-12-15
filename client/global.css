@@ -519,4 +519,8 @@
   .docknow-berth-arriving {
     animation: none;
   }
+  /* Skeletons stay as calm static blocks. */
+  .skeleton-shimmer {
+    animation: none;
+  }
 }

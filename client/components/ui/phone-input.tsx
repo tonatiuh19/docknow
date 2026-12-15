@@ -10,6 +10,9 @@ interface PhoneInputProps {
   disabled?: boolean;
   className?: string;
   defaultCountry?: string;
+  /** Lets a <label htmlFor> reach the number field. */
+  id?: string;
+  "aria-invalid"?: boolean;
 }
 
 const CustomPhoneInput: React.FC<PhoneInputProps> = ({
@@ -19,6 +22,8 @@ const CustomPhoneInput: React.FC<PhoneInputProps> = ({
   disabled = false,
   className,
   defaultCountry = "US",
+  id,
+  "aria-invalid": ariaInvalid,
 }) => {
   return (
     <div className={cn("phone-input-wrapper", className)}>
@@ -101,7 +106,11 @@ const CustomPhoneInput: React.FC<PhoneInputProps> = ({
         placeholder={placeholder}
         disabled={disabled}
         international
-        countryCallingCodeEditable={false}
+        // Editable on purpose: pasting / autofilling "+52 669…" must switch the country (MX), not become
+        // "+1 52669…"; the flag picker follows whatever code is typed.
+        countryCallingCodeEditable
+        id={id}
+        aria-invalid={ariaInvalid}
       />
     </div>
   );

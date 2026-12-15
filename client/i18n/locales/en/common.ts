@@ -92,13 +92,10 @@ export default {
     draftResume: "Continue",
     draftDiscard: "Start over",
     draftSavedHint: "Progress saved on this device",
-  },
-  locationFilter: {
-    country: "Country",
-    state: "State or province",
-    city: "City",
-    allCountries: "All countries",
-    allStates: "All states / provinces",
-    allCities: "All cities",
+    inviteBannerTitle: "Welcome aboard, {{name}}! We filled in what you told us",
+    inviteBannerBody:
+      "Check the details, add your map pin, photos and facilities, then submit. The DockNow team reviews new marinas before they go live.",
+    inviteExpiredTitle: "This link has expired",
+    inviteExpiredBody: "No problem, you can still list your marina with the form below.",
   },
 } as const;

@@ -92,13 +92,10 @@ export default {
     draftResume: "Continuar",
     draftDiscard: "Empezar de nuevo",
     draftSavedHint: "Progreso guardado en este dispositivo",
-  },
-  locationFilter: {
-    country: "País",
-    state: "Estado o provincia",
-    city: "Ciudad",
-    allCountries: "Todos los países",
-    allStates: "Todos los estados / provincias",
-    allCities: "Todas las ciudades",
+    inviteBannerTitle: "¡Te damos la bienvenida a bordo, {{name}}! Ya llenamos lo que nos contaste",
+    inviteBannerBody:
+      "Revisa los datos, agrega la ubicación en el mapa, fotos e instalaciones y envíalo. El equipo de DockNow revisa cada marina nueva antes de publicarla.",
+    inviteExpiredTitle: "Este enlace ya expiró",
+    inviteExpiredBody: "No pasa nada, puedes registrar tu marina con el formulario de abajo.",
   },
 } as const;

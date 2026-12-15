@@ -31,6 +31,7 @@ import errors from "./errors";
 import reservations from "./guest/reservations";
 import arrival from "./guest/arrival";
 import conversations from "./conversations";
+import supportChat from "./supportChat";
 import claims from "./claims";
 import site_shell from "./site/shell";
 import site_auth from "./site/auth";
@@ -57,6 +58,7 @@ export default mergeDeep(
   { weather },
   { errors },
   { conversations },
+  { supportChat },
   { claims },
   {
     site: {

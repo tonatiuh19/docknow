@@ -1,6 +1,7 @@
 export default {
   nav: {
     marinaClaims: "Reclamos de marinas",
+    phoneLines: "Líneas telefónicas",
     conversations: "Conversaciones",
     overview: "Resumen",
     insights: "Insights",

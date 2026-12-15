@@ -43,3 +43,7 @@ dist-ssr
 .vercel
 api/server.mjs
 .env*
+
+# Playwright e2e artifacts
+e2e/.report/
+e2e/.results/

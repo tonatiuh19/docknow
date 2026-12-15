@@ -7,7 +7,9 @@ import {
   useSignIn,
   useSignUp,
 } from "@clerk/clerk-react";
-import { AuthVerifySkeleton } from "@/components/ui/page-skeletons";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { CloudOff, Compass } from "lucide-react";
+import OceanScene from "@/components/auth/OceanScene";
 import DockNowLogo from "@/components/DockNowLogo";
 import { isClerkEnabled } from "@/lib/clerk";
 import { clerkOAuthCallbackParams } from "@/utils/clerkOAuthRouting";
@@ -185,29 +187,86 @@ function SsoCallbackInner() {
     return () => window.clearTimeout(timer);
   }, [clerkCallbackReady, error, hasClerkSession, isLoaded]);
 
-  if (error) {
-    const clerkMissing = error.includes("Clerk is not configured");
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center">
-        <DockNowLogo className="h-10 w-20" />
-        <p className="max-w-sm text-sm text-destructive">
-          {clerkMissing
-            ? t("site.auth.sso.googleUnavailable")
-            : translateError(error)}
-        </p>
-        <Link to="/sign-in" className="text-sm font-medium text-primary hover:underline">
-          {t("site.auth.sso.backToSignIn")}
-        </Link>
-      </div>
-    );
-  }
-
+  const clerkMissing = !!error && error.includes("Clerk is not configured");
   return (
-    <div className="relative min-h-screen bg-background">
-      <div id="clerk-captcha" className="absolute opacity-0 pointer-events-none" />
-      <AuthVerifySkeleton />
-      <p className="sr-only">{statusMessage}</p>
-    </div>
+    <SsoStage>
+      <div id="clerk-captcha" className="pointer-events-none absolute opacity-0" />
+      <AnimatePresence mode="wait">
+        {error ? (
+          <motion.div
+            key="error"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="flex flex-col items-center gap-4"
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15 text-destructive">
+              <CloudOff className="h-6 w-6" />
+            </span>
+            <p role="alert" className="text-sm leading-relaxed text-white/85">
+              {clerkMissing ? t("site.auth.sso.googleUnavailable") : translateError(error)}
+            </p>
+            <Link
+              to="/sign-in"
+              className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-navy-900 transition-transform hover:scale-[1.03]"
+            >
+              {t("site.auth.sso.backToSignIn")}
+            </Link>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="loading"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="flex flex-col items-center gap-5"
+          >
+            {/* Sonar ping around a compass while Google + DockNow sync */}
+            <span className="relative flex h-16 w-16 items-center justify-center">
+              {[0, 1].map((i) => (
+                <motion.span
+                  key={i}
+                  className="absolute inset-0 rounded-full border border-ocean-300/60"
+                  initial={{ scale: 0.6, opacity: 0.8 }}
+                  animate={{ scale: 1.8, opacity: 0 }}
+                  transition={{ duration: 2.2, repeat: Infinity, delay: i * 1.1, ease: "easeOut" }}
+                />
+              ))}
+              <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-ocean-400/20 text-ocean-100 ring-1 ring-white/20">
+                <Compass className="h-6 w-6 animate-[spin_6s_linear_infinite] motion-reduce:animate-none" />
+              </span>
+            </span>
+            <AnimatePresence mode="wait">
+              <motion.p
+                key={statusMessage}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                aria-live="polite"
+                className="text-sm font-medium text-white/85"
+              >
+                {statusMessage}
+              </motion.p>
+            </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </SsoStage>
+  );
+}
+
+/** Full-screen night sea with a glass card: same world as /sign-in so the Google round-trip feels continuous. */
+function SsoStage({ children }: { children: React.ReactNode }) {
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-6">
+        <OceanScene variant="panel" />
+        <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6 rounded-3xl bg-navy-950/40 px-8 py-10 text-center ring-1 ring-white/10 backdrop-blur-xl">
+          <DockNowLogo className="h-10 w-20" />
+          {children}
+        </div>
+      </div>
+    </MotionConfig>
   );
 }
 
